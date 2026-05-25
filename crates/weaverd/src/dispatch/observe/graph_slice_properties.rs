@@ -1,27 +1,50 @@
 //! Property tests for the `observe graph-slice` invariants this change relies on.
 //!
-//! Three behaviours are documented as holding for *any* input rather than for a
-//! handful of fixtures:
+//! Five behaviours hold for *any* input rather than a handful of fixtures:
 //!
 //! - the non-blank line count the discovery-cap event reports must agree with the positions
 //!   `candidate_positions` actually considers,
 //! - the budget partition must split candidates into included and frontier cards without losing or
-//!   duplicating any, and
-//! - `truncated` must report both causes: an excluded candidate or a capped discovery.
+//!   duplicating any,
+//! - `truncated` must report both causes: an excluded candidate or a capped discovery,
+//! - `stable_card_order` must sort any permutation of the same cards to one order, and
+//! - `discover_same_file_cards` must never return the same `symbol_id` twice.
 //!
 //! Fixed-example tests cannot establish any of these, so they use `proptest`.
 
-use proptest::prelude::*;
-use weaver_cards::{SourcePosition, SymbolCard, graph_slice::SliceSpillover};
+use std::collections::HashSet;
+
+use proptest::{collection::vec, prelude::*};
+use tempfile::TempDir;
+use url::Url;
+use weaver_cards::{
+    CardSymbolKind,
+    DetailLevel,
+    GraphSliceRequest,
+    SourcePosition,
+    SymbolCard,
+    graph_slice::SliceSpillover,
+};
 
 use super::{
     super::{
         MAX_SAME_FILE_DISCOVERY_POSITIONS,
+        SliceDocument,
         budget::apply_card_budget,
         candidate_positions,
+        discover_same_file_cards,
+        stable_card_order,
         trace::line_counts,
     },
-    support::render_padded_functions,
+    support::{
+        backends_fixture,
+        detail_value,
+        dispatch_payload,
+        make_request,
+        render_functions,
+        render_padded_functions,
+        write_source,
+    },
 };
 use crate::dispatch::observe::enrich::enrich_test_utils::test_symbol_card_with_pos;
 
@@ -70,6 +93,79 @@ fn frontier_ids(spillover: &SliceSpillover) -> Vec<String> {
         .iter()
         .map(|candidate| candidate.symbol_id.clone())
         .collect()
+}
+
+/// Returns the symbol IDs of `cards`, in order.
+fn ordered_symbol_ids(cards: &[SymbolCard]) -> Vec<String> {
+    cards
+        .iter()
+        .map(|card| card.symbol.symbol_id.clone())
+        .collect()
+}
+
+/// Generates a card whose container, kind, and range vary independently, so
+/// [`stable_card_order`] sees partial ties.
+fn ordering_card_strategy() -> impl Strategy<Value = SymbolCard> {
+    (
+        prop::option::of("[a-z]{0,6}"),
+        prop_oneof![
+            Just(CardSymbolKind::Function),
+            Just(CardSymbolKind::Method),
+            Just(CardSymbolKind::Class),
+        ],
+        0_u32..=50,
+        0_u32..=50,
+    )
+        .prop_map(|(container, kind, start_line, end_line)| {
+            let mut card = test_symbol_card_with_pos(
+                SourcePosition {
+                    line: start_line,
+                    column: 0,
+                },
+                SourcePosition {
+                    line: end_line,
+                    column: 1,
+                },
+            );
+            card.symbol.symbol_ref.container = container;
+            card.symbol.symbol_ref.kind = kind;
+            card
+        })
+}
+
+/// A card vector and a random permutation; names are distinct so
+/// [`stable_card_order`] is a total order.
+fn permuted_card_pair_strategy(
+    min: usize,
+    max: usize,
+) -> impl Strategy<Value = (Vec<SymbolCard>, Vec<SymbolCard>)> {
+    vec(ordering_card_strategy(), min..=max).prop_flat_map(|cards| {
+        let named_cards = cards
+            .into_iter()
+            .enumerate()
+            .map(|(index, mut card)| {
+                card.symbol.symbol_ref.name = format!("symbol_{index}");
+                card
+            })
+            .collect::<Vec<_>>();
+        let original = named_cards.clone();
+        Just(named_cards)
+            .prop_shuffle()
+            .prop_map(move |permuted| (original.clone(), permuted))
+    })
+}
+
+/// Writes `source` into `temp_dir` and returns its path and `file://` URI.
+fn written_source(
+    temp_dir: &TempDir,
+    filename: &str,
+    source: &str,
+) -> Result<(camino::Utf8PathBuf, String), TestCaseError> {
+    let path = write_source(temp_dir, filename, source).map_err(TestCaseError::fail)?;
+    let uri = Url::from_file_path(&path)
+        .map(|uri| uri.to_string())
+        .map_err(|()| TestCaseError::fail("file uri"))?;
+    Ok((path, uri))
 }
 
 /// A blank/non-blank layout that reaches below, at, and above the discovery cap.
@@ -196,5 +292,108 @@ proptest! {
         // The entry candidate is reported at depth 0, siblings at depth 1.
         prop_assert_eq!(spillover.frontier.first().map(|candidate| candidate.depth), Some(0));
         prop_assert!(spillover.frontier.iter().skip(1).all(|candidate| candidate.depth == 1));
+    }
+
+    /// `stable_card_order` sorts every permutation of the same cards alike.
+    #[test]
+    fn stable_card_order_is_permutation_invariant(
+        (cards, permuted) in permuted_card_pair_strategy(0, 80),
+    ) {
+        let mut first = cards;
+        let mut second = permuted;
+
+        first.sort_by(stable_card_order);
+        second.sort_by(stable_card_order);
+
+        prop_assert_eq!(ordered_symbol_ids(&first), ordered_symbol_ids(&second));
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(32))]
+
+    /// The handler must not repeat a `symbol_id` in one same-file slice.
+    #[test]
+    fn handler_never_returns_duplicate_symbol_ids(function_count in 2_usize..=20) {
+        let (mut backends, temp_dir) = backends_fixture().map_err(TestCaseError::fail)?;
+        let source = render_functions(function_count);
+        let (_, uri) = written_source(&temp_dir, "generated.rs", &source)?;
+        let request = make_request(&[
+            "--uri",
+            &uri,
+            "--position",
+            "1:4",
+            "--max-cards",
+            "64",
+            "--entry-detail",
+            detail_value(DetailLevel::Structure),
+            "--node-detail",
+            detail_value(DetailLevel::Structure),
+        ])
+        .map_err(TestCaseError::fail)?;
+
+        let (status, payload) =
+            dispatch_payload(&request, &mut backends).map_err(TestCaseError::fail)?;
+
+        prop_assert_eq!(status, 0, "expected success exit status");
+        prop_assert_eq!(payload.get("status").and_then(|v| v.as_str()), Some("success"));
+        prop_assert_eq!(
+            payload.get("schema_version").and_then(|v| v.as_str()),
+            Some("graph_slice.v1")
+        );
+        let cards = payload
+            .get("cards")
+            .and_then(|v| v.as_array())
+            .ok_or_else(|| TestCaseError::fail("cards array"))?;
+        let symbol_ids = cards
+            .iter()
+            .map(|card| {
+                card.get("symbol")
+                    .and_then(|symbol| symbol.get("symbol_id"))
+                    .and_then(|id| id.as_str())
+                    .ok_or_else(|| TestCaseError::fail("card should include symbol.symbol_id"))
+            })
+            .collect::<Result<HashSet<_>, _>>()?;
+
+        prop_assert_eq!(cards.len(), function_count);
+        prop_assert_eq!(symbol_ids.len(), cards.len());
+    }
+
+    /// Discovery must deduplicate by `symbol_id` before cards reach the budget.
+    #[test]
+    fn discover_same_file_cards_never_returns_duplicate_symbol_ids(
+        function_count in 2_usize..=20,
+    ) {
+        let (backends, temp_dir) = backends_fixture().map_err(TestCaseError::fail)?;
+        let source = render_functions(function_count);
+        let (path, uri) = written_source(&temp_dir, "direct.rs", &source)?;
+        let request = GraphSliceRequest::parse(&[
+            String::from("--uri"),
+            uri,
+            String::from("--position"),
+            String::from("1:4"),
+            String::from("--node-detail"),
+            String::from("structure"),
+        ])
+        .map_err(|error| TestCaseError::fail(error.to_string()))?;
+
+        let (cards, _discovery_capped) = discover_same_file_cards(
+            &request,
+            SliceDocument {
+                path: path.as_std_path(),
+                source: &source,
+            },
+            "",
+            &backends,
+        )
+        .map_err(|error| TestCaseError::fail(error.to_string()))?;
+        let symbol_ids = cards
+            .iter()
+            .map(|card| card.symbol.symbol_id.as_str())
+            .collect::<HashSet<_>>();
+
+        // Uniqueness is only meaningful if every generated function survived.
+        prop_assert_eq!(cards.len(), function_count);
+        prop_assert_eq!(symbol_ids.len(), cards.len());
     }
 }
