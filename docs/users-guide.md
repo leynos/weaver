@@ -169,7 +169,8 @@ selector. If it names a missing, unreadable, malformed, or disabled-format
 file, Weaver exits non-zero even when another candidate, such as an XDG
 configuration, exists. This is stricter than the pre-v0.12 behaviour, which
 could fall back to the next discovered file. To use automatic discovery, omit
-`--config-path` or set `WEAVER_CONFIG_PATH` to an empty value.
+`--config-path` and also unset `WEAVER_CONFIG_PATH` or set it to an empty
+value; leaving either selector non-empty keeps it required.
 
 An `extends` entry is also strict. If a parent file is missing, Weaver exits
 non-zero and names both the configuration file containing `extends` and the

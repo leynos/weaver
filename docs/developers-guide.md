@@ -1310,14 +1310,19 @@ The environment provider deep-merges sibling keys under one object. For example,
 `WEAVER_DAEMON_SOCKET__PORT` combine into one `daemon_socket` value. Setting a
 scalar parent (`WEAVER_DAEMON_SOCKET`) and a nested child at the same time is a
 configuration error rather than an enumeration-order-dependent result. The same
-rules apply at every depth, and comma-separated leaves become arrays.
+rules apply at every depth; an unquoted, unstructured comma-separated leaf
+becomes an array, while quoted and structured values keep their literal form.
 
 Documentation IR stays at version 2.0 and agent context stays at schema version
 `1`. The v0.11.0 and v0.12.0 releases add optional `renderer`, `output`, and
 `profile_field` metadata slots. Weaver deliberately leaves them absent (`None`)
 because it declares no renderer contract, structured-output declaration, or
-profile-field exposure; an absent slot is omitted from the wire, so existing
-generated output is unchanged.
+profile-field exposure. In documentation IR an absent slot is omitted from the
+wire, so the serialized command metadata and generated man page are unchanged.
+Agent context has a different rule: every command carries a `renderer` object
+even when it declares nothing, while `output` is omitted when absent. Weaver
+does not generate agent context, so that difference affects no artefact this
+repository ships.
 
 An explicit CLI value takes precedence even when it equals the clap default.
 OrthoConfig derives accept an attached value for boolean fields, such as
