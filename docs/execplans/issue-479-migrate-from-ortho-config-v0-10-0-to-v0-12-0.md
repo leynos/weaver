@@ -78,12 +78,14 @@ subcommand contracts as applicable.
 
 ## Tolerances (exception triggers)
 
-Comparison base: `b7c5309c9ffebde450b7ce893992fd2ad1c7562d`. Counting is against
-`git diff --numstat b7c5309c9ffebde450b7ce893992fd2ad1c7562d` on tracked and
-untracked non-ExecPlan files. This ExecPlan and the three verbatim imported
-upstream documents are excluded from every category count. The three imported
-files are provenance artefacts whose size and content are fixed by the pinned
-commit; local prose is counted separately.
+Comparison base: `b7c5309c9ffebde450b7ce893992fd2ad1c7562d`. Count tracked
+changes with `git diff --numstat b7c5309c9ffebde450b7ce893992fd2ad1c7562d` and
+untracked files with `git ls-files --others --exclude-standard`, because
+`git diff --numstat` omits untracked paths. Count untracked lines with `wc -l`
+(or `git diff --no-index --numstat /dev/null <path>`). This ExecPlan and the
+three verbatim imported upstream documents are excluded from every category
+count. The three imported files are provenance artefacts whose size and content
+are fixed by the pinned commit; local prose is counted separately.
 
 - Files: if more than 24 non-ExecPlan, non-imported files change, stop and
   escalate.
@@ -213,6 +215,18 @@ releases and their additional metadata fields.
   to `_with_env` unless the migration makes the old form invalid. Rationale:
   the v0.11.0 guide states `_with_sources` keeps working; a mechanical rewrite
   would enlarge the diff without changing behaviour. Date/Author: 2026-12-02,
+  session agent.
+- D6. Decision: do not rewrite the three `v0-12-0-migration-guide.md` links in
+  the imported user's guide, even though they do not resolve under Weaver's
+  prefixed local names. Rationale: issue #479 requires byte-for-byte imports
+  and explicitly permits a recorded relative-link mapping. The mapping table
+  above names the literal targets, their upstream paths, and the local reading
+  targets, including the three affected line numbers. Editing the import would
+  break the SHA-256 provenance that the same requirement demands. Date/Author:
+  2026-12-02, session agent.
+- D7. Decision: count untracked files separately in the tolerance checks.
+  Rationale: `git diff --numstat` omits untracked paths, so a new source file
+  could otherwise escape the file and code budgets. Date/Author: 2026-12-02,
   session agent.
 
 ## Outcomes & retrospective
@@ -466,22 +480,22 @@ Update `docs/contents.md` to index the imported guides and this ExecPlan.
 Relative links inside the imported copies stay byte-identical. The following
 map is authoritative for reading them locally:
 
-| Imported source              | Literal relative target                                                                  | Upstream target at the pinned commit                   | Local mapped target                                                                  |
-| ---------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| v0.11.0 guide                | `users-guide.md#<anchor>`                                                                | `docs/users-guide.md#<anchor>`                         | `docs/ortho-config-users-guide.md#<anchor>`                                          |
-| v0.11.0 guide                | `v0-12-0-migration-guide.md#<anchor>`                                                    | `docs/v0-12-0-migration-guide.md#<anchor>`             | `docs/ortho-config-v0-12-0-migration-guide.md#<anchor>`                              |
-| v0.12.0 guide                | `users-guide.md#<anchor>`                                                                | `docs/users-guide.md#<anchor>`                         | `docs/ortho-config-users-guide.md#<anchor>`                                          |
-| v0.12.0 guide                | `adrs/adr-0029-windows-path-shapes-in-injected-working-directories.md`                   | Same path under upstream `docs/`                       | Same upstream path at the pinned commit                                              |
-| v0.12.0 guide                | `cargo-orthohelp-api-guide.md`                                                           | Same path under upstream `docs/`                       | Same upstream path at the pinned commit                                              |
-| user's guide                 | `v0-9-0-migration-guide.md#<anchor>`                                                     | `docs/v0-9-0-migration-guide.md#<anchor>`              | `docs/ortho-config-v0-9-0-migration-guide.md#<anchor>`                               |
-| user's guide                 | `v0-10-0-migration-guide.md#<anchor>`                                                    | `docs/v0-10-0-migration-guide.md#<anchor>`             | `docs/ortho-config-v0-10-0-migration-guide.md#<anchor>`                              |
-| user's guide                 | `v0-11-0-migration-guide.md#<anchor>`                                                    | `docs/v0-11-0-migration-guide.md#<anchor>`             | `docs/ortho-config-v0-11-0-migration-guide.md#<anchor>`                              |
-| user's guide                 | `v0-12-0-migration-guide.md#<anchor>`                                                    | `docs/v0-12-0-migration-guide.md#<anchor>`             | `docs/ortho-config-v0-12-0-migration-guide.md#<anchor>`                              |
-| user's guide / v0.11.0 guide | `developers-guide.md`                                                                    | Upstream `docs/developers-guide.md`                    | Weaver's `docs/developers-guide.md` is a different document; use the upstream commit |
-| user's guide / v0.11.0 guide | `adrs/adr-0004-...`, `adrs/adr-0016-...`                                                 | Upstream `docs/adrs/...`                               | Not imported; read at the pinned commit                                              |
-| user's guide / v0.12.0 guide | `cargo-orthohelp-design.md`, `cargo-orthohelp-api-guide.md`                              | Upstream `docs/...`                                    | Not imported; read at the pinned commit                                              |
-| user's guide                 | `../README.md`, `../CHANGELOG.md`, `../examples/hello_world/`, `../ortho_l10n/README.md` | Repository root and sibling paths at the pinned commit | Same upstream paths at the pinned commit                                             |
-| Any imported guide           | `#<anchor>`                                                                              | Anchor in the same upstream page                       | Same anchor in the byte-identical local copy                                         |
+| Imported source              | Literal relative target                                                                  | Upstream target at the pinned commit                   | Local mapped target                                                                                          |
+| ---------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| v0.11.0 guide                | `users-guide.md#<anchor>`                                                                | `docs/users-guide.md#<anchor>`                         | `docs/ortho-config-users-guide.md#<anchor>`                                                                  |
+| v0.11.0 guide                | `v0-12-0-migration-guide.md#<anchor>`                                                    | `docs/v0-12-0-migration-guide.md#<anchor>`             | `docs/ortho-config-v0-12-0-migration-guide.md#<anchor>`                                                      |
+| v0.12.0 guide                | `users-guide.md#<anchor>`                                                                | `docs/users-guide.md#<anchor>`                         | `docs/ortho-config-users-guide.md#<anchor>`                                                                  |
+| v0.12.0 guide                | `adrs/adr-0029-windows-path-shapes-in-injected-working-directories.md`                   | Same path under upstream `docs/`                       | Same upstream path at the pinned commit                                                                      |
+| v0.12.0 guide                | `cargo-orthohelp-api-guide.md`                                                           | Same path under upstream `docs/`                       | Same upstream path at the pinned commit                                                                      |
+| user's guide                 | `v0-9-0-migration-guide.md#<anchor>`                                                     | `docs/v0-9-0-migration-guide.md#<anchor>`              | `docs/ortho-config-v0-9-0-migration-guide.md#<anchor>`                                                       |
+| user's guide                 | `v0-10-0-migration-guide.md#<anchor>`                                                    | `docs/v0-10-0-migration-guide.md#<anchor>`             | `docs/ortho-config-v0-10-0-migration-guide.md#<anchor>`                                                      |
+| user's guide                 | `v0-11-0-migration-guide.md#<anchor>`                                                    | `docs/v0-11-0-migration-guide.md#<anchor>`             | `docs/ortho-config-v0-11-0-migration-guide.md#<anchor>`                                                      |
+| user's guide                 | `v0-12-0-migration-guide.md#<anchor>` (lines 13, 1445, 3370)                             | `docs/v0-12-0-migration-guide.md#<anchor>`             | `docs/ortho-config-v0-12-0-migration-guide.md#<anchor>`; the literal link does not resolve locally by design |
+| user's guide / v0.11.0 guide | `developers-guide.md`                                                                    | Upstream `docs/developers-guide.md`                    | Weaver's `docs/developers-guide.md` is a different document; use the upstream commit                         |
+| user's guide / v0.11.0 guide | `adrs/adr-0004-...`, `adrs/adr-0016-...`                                                 | Upstream `docs/adrs/...`                               | Not imported; read at the pinned commit                                                                      |
+| user's guide / v0.12.0 guide | `cargo-orthohelp-design.md`, `cargo-orthohelp-api-guide.md`                              | Upstream `docs/...`                                    | Not imported; read at the pinned commit                                                                      |
+| user's guide                 | `../README.md`, `../CHANGELOG.md`, `../examples/hello_world/`, `../ortho_l10n/README.md` | Repository root and sibling paths at the pinned commit | Same upstream paths at the pinned commit                                                                     |
+| Any imported guide           | `#<anchor>`                                                                              | Anchor in the same upstream page                       | Same anchor in the byte-identical local copy                                                                 |
 
 Add a short local provenance note to this plan only; do not annotate the
 imported files. Verify with:
