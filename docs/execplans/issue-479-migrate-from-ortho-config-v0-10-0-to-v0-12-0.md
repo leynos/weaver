@@ -256,7 +256,7 @@ releases and their additional metadata fields.
   `crates/weaver-cli/tests/main_entry.rs`. Report the upstream documentation
   defect to the maintainer rather than changing the imported copy. After a
   second review suggested a local remedy, a linked
-  [imported-document erratum](ortho-config-errata.md) was added outside the
+  [imported-document erratum](../ortho-config-errata.md) was added outside the
   import, indexed from `docs/contents.md`, so readers get a corrected
   non-zero-exit example while the imported bytes stay exact. Date/Author:
   2026-12-02, session agent.
