@@ -21,6 +21,49 @@ fn canonical_projection_matches_the_independent_command_contract() {
     assert_canonical_command(&canonical_projection(), &metadata, "weaver");
 }
 
+#[test]
+fn projection_omits_undeclared_optional_metadata_from_the_wire() {
+    let metadata =
+        project(command_tree::root()).expect("the built-in command tree should be bounded");
+    let value = serde_json::to_value(&metadata).expect("metadata should serialize");
+
+    assert_metadata_value_omits_optional_slots(&value);
+}
+
+/// Recursively asserts that undeclared optional metadata is absent from the
+/// serialized command tree, rather than present as a `null` key.
+fn assert_metadata_value_omits_optional_slots(value: &serde_json::Value) {
+    let object = value
+        .as_object()
+        .expect("each command node should serialize as an object");
+    assert!(
+        !object.contains_key("renderer"),
+        "renderer should be omitted"
+    );
+    assert!(!object.contains_key("output"), "output should be omitted");
+
+    if let Some(fields) = object.get("fields").and_then(serde_json::Value::as_array) {
+        for field_value in fields {
+            let field = field_value
+                .as_object()
+                .expect("each field should serialize as an object");
+            assert!(
+                !field.contains_key("profile_field"),
+                "profile_field should be omitted"
+            );
+        }
+    }
+
+    if let Some(subcommands) = object
+        .get("subcommands")
+        .and_then(serde_json::Value::as_array)
+    {
+        for subcommand in subcommands {
+            assert_metadata_value_omits_optional_slots(subcommand);
+        }
+    }
+}
+
 /// Builds the expected metadata for the built-in command tree by hand.
 /// Keeping the expectation independent of the production projection means a
 /// regression in that code cannot silently rewrite what the test asserts.

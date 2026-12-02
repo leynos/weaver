@@ -195,7 +195,12 @@ releases and their additional metadata fields.
   direction. The release suite covers the same tests and is authoritative.
   Local CodeScene delta reports no issues across all 21 modified files.
 - [ ] `EP-M5` Push over SSH, create the draft PR, obtain CodeRabbit equilibrium,
-  and merge.
+  and merge. Draft PR #482 is open on head `cbaa1c8c` with green hosted CI and
+  CodeScene. The ExecPlan and original-issue assessments reported no confirmed
+  correctness defect but asked for stronger selector coverage, an explicit
+  metadata wire-omission check, a complete v0.11 applicability record, and a
+  named test-inventory reconciliation. Those repairs are implemented locally
+  and are being prepared for one follow-up push and reassessment.
 - [ ] Post-merge: confirm the merge commit and leave release to the maintainer.
 
 ## Surprises & discoveries
@@ -326,6 +331,17 @@ releases and their additional metadata fields.
   `cs delta origin/main issue-479-... --output-format json --include-metadata`
   reported `status: no-issues-found` across all 21 modified files, including
   the six code-health eligible files. Date/Author: 2026-12-02, session agent.
+- D15. Decision: treat the CodeRabbit assessment findings as in-scope coverage
+  work and implement them before readiness. Rationale: both assessments found
+  no confirmed correctness defect but withheld completeness for four reasons:
+  missing binary-level selector coverage beside a valid automatic candidate; no
+  explicit metadata wire-omission assertion; an incomplete v0.11 guide
+  applicability record; and an unreconciled test inventory. The repairs add
+  `configuration_selector.rs` (three broken-selector cases plus a control), a
+  recursive wire-omission assertion in `canonical_projection.rs`, the missing
+  v0.11 applicability rows, and a named inventory comparison. These are
+  evidence-strengthening changes, not behaviour changes. Date/Author:
+  2026-12-02, session agent.
 
 ## Outcomes & retrospective
 
@@ -351,6 +367,13 @@ fixtures, so the release lane is the reliable local full-suite evidence when
 the queue is busy. The coordinator also stopped the debug fallback on a misread
 hang; the log showed it was still passing tests. Future babysitting should read
 the per-binary result lines before stopping a slow fallback.
+
+The two CodeRabbit assessments found no confirmed correctness defect but
+withheld completeness pending stronger evidence. The follow-up repairs add
+binary-level selector coverage, an explicit wire-omission assertion, the
+missing v0.11 applicability rows, and a named inventory reconciliation. This is
+the right outcome for an assessment: the implementation was sound, but the
+evidence needed to say so unambiguously was incomplete.
 
 ## Context and orientation
 
@@ -661,39 +684,53 @@ fields and derive attributes before editing.
 Apply the two migration guides section by section. The applicability matrix is
 the working record:
 
-| Guide section                              | Weaver decision                                                                                                                                                                                                      | Evidence                                                                                                                                    |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Update dependencies                        | Apply: workspace requirement and lockfile at 0.12.0.                                                                                                                                                                 | `cargo tree`, lockfile.                                                                                                                     |
-| Nested environment keys                    | Applied: `WEAVER_DAEMON_SOCKET__{TRANSPORT,HOST,PORT}` merge into one socket value; a scalar parent plus a nested child conflicts.                                                                                   | `configuration_sources::nested_environment_siblings_merge_under_one_object`, `scalar_and_object_environment_keys_conflict`.                 |
-| CLI and key precedence                     | Preserve; the existing explicit-default scenario already covers it.                                                                                                                                                  | `configuration_precedence`.                                                                                                                 |
-| Missing required values                    | Inapplicable to production: Weaver has no derived required fields. Do not match on the new variant.                                                                                                                  | Derive inventory.                                                                                                                           |
-| Subcommand bounds (`RequiredConfigSchema`) | Inapplicable: no typed subcommand loader.                                                                                                                                                                            | Symbol inventory.                                                                                                                           |
-| Explicit configuration selectors           | Applied: a missing explicit selector fails beside a valid XDG candidate; an empty selector still permits automatic discovery.                                                                                        | `configuration_sources::missing_explicit_selector_fails_even_when_an_automatic_candidate_loads`, `empty_explicit_selector_selects_nothing`. |
-| Windows path shapes                        | Inapplicable on Linux; confirm no test asserts the old process-drive behaviour. Record the upstream contract as an axiom.                                                                                            | Platform audit.                                                                                                                             |
-| Deep `extends` chains                      | Applied: a three-file chain loads and a chain of `MAX_EXTENDS_DEPTH + 1` files fails with the depth diagnostic.                                                                                                      | `configuration_sources::extends_chain_within_the_depth_limit_loads`, `extends_chain_beyond_the_depth_limit_fails`.                          |
-| Nested `cli(...)` keys and spellings       | Review every attribute: Weaver uses only `long`, `value_name`; no near-miss keys.                                                                                                                                    | Attribute inventory.                                                                                                                        |
-| Metadata construction                      | Applied: `DocMetadata` carries `renderer: None` and `output: None`; `FieldMetadata` carries `profile_field: None`; the canonical projection compares all three, and the downstream fixture asserts they stay absent. | `command_ir` tests, `main_entry`, `public_api` trybuild.                                                                                    |
-| Roff helper calls                          | Inapplicable: Weaver does not depend on `cargo-orthohelp`.                                                                                                                                                           | Manifest audit.                                                                                                                             |
-| Generated documentation                    | Regenerate the man page through the build; no committed snapshots contain IR JSON.                                                                                                                                   | `main_entry` test.                                                                                                                          |
-| Adopt new capabilities                     | None adopted; record D3.                                                                                                                                                                                             | Diff review.                                                                                                                                |
-| Fluent isolation marks                     | Not adopted: leaving the builder unset preserves bundle settings.                                                                                                                                                    | Localizer audit.                                                                                                                            |
+| Guide section                              | Weaver decision                                                                                                                                                                                                                                                | Evidence                                                                                                                                                                           |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Update dependencies                        | Apply: workspace requirement and lockfile at 0.12.0.                                                                                                                                                                                                           | `cargo tree`, lockfile.                                                                                                                                                            |
+| Nested environment keys                    | Applied: `WEAVER_DAEMON_SOCKET__{TRANSPORT,HOST,PORT}` merge into one socket value; a scalar parent plus a nested child conflicts.                                                                                                                             | `configuration_sources::nested_environment_siblings_merge_under_one_object`, `scalar_and_object_environment_keys_conflict`.                                                        |
+| CLI and key precedence                     | Preserve; the existing explicit-default scenario already covers it.                                                                                                                                                                                            | `configuration_precedence`.                                                                                                                                                        |
+| Missing required values                    | Inapplicable to production: Weaver has no derived required fields. Do not match on the new variant.                                                                                                                                                            | Derive inventory.                                                                                                                                                                  |
+| Subcommand bounds (`RequiredConfigSchema`) | Inapplicable: no typed subcommand loader.                                                                                                                                                                                                                      | Symbol inventory.                                                                                                                                                                  |
+| Explicit configuration selectors           | Applied: missing, malformed, and broken-`extends` `--config-path` values fail beside a valid XDG candidate; an empty selector still permits automatic discovery.                                                                                               | `configuration_selector` binary cases, `configuration_sources::missing_explicit_selector_fails_even_when_an_automatic_candidate_loads`, `empty_explicit_selector_selects_nothing`. |
+| Windows path shapes                        | Inapplicable on Linux; confirm no test asserts the old process-drive behaviour. Record the upstream contract as an axiom.                                                                                                                                      | Platform audit.                                                                                                                                                                    |
+| Deep `extends` chains                      | Applied: a three-file chain loads and a chain of `MAX_EXTENDS_DEPTH + 1` files fails with the depth diagnostic.                                                                                                                                                | `configuration_sources::extends_chain_within_the_depth_limit_loads`, `extends_chain_beyond_the_depth_limit_fails`.                                                                 |
+| Nested `cli(...)` keys and spellings       | Review every attribute: Weaver uses only `long`, `value_name`; no near-miss keys.                                                                                                                                                                              | Attribute inventory.                                                                                                                                                               |
+| Metadata construction                      | Applied: `DocMetadata` carries `renderer: None` and `output: None`; `FieldMetadata` carries `profile_field: None`; the canonical projection compares all three, the serialized tree omits all three keys, and the downstream fixture asserts they stay absent. | `command_ir` tests, `projection_omits_undeclared_optional_metadata_from_the_wire`, `main_entry`, `public_api` trybuild.                                                            |
+| Roff helper calls                          | Inapplicable: Weaver does not depend on `cargo-orthohelp`.                                                                                                                                                                                                     | Manifest audit.                                                                                                                                                                    |
+| Generated documentation                    | Regenerate the man page through the build; no committed snapshots contain IR JSON.                                                                                                                                                                             | `main_entry` test.                                                                                                                                                                 |
+| Adopt new capabilities                     | None adopted; record D3.                                                                                                                                                                                                                                       | Diff review.                                                                                                                                                                       |
+| Fluent isolation marks                     | Not adopted: leaving the builder unset preserves bundle settings.                                                                                                                                                                                              | Localizer audit.                                                                                                                                                                   |
+| v0.11 renderer metadata                    | Applied as absent: documentation IR names `renderer: None`; Weaver builds no `AgentCommand` or `AgentContext` literals, so no `RendererContract` is supplied.                                                                                                  | `command_ir`, `public_api` trybuild.                                                                                                                                               |
+| v0.11 bridge-cache metrics                 | Not adopted: Weaver neither depends on nor invokes `cargo-orthohelp`, and the optional `metrics` feature is unused.                                                                                                                                            | Manifest and CI audit.                                                                                                                                                             |
+| v0.11 shared subprocess helpers            | Not adopted: Weaver has no `ortho_config_test_helpers` dependency; the e2e harness owns its process handling.                                                                                                                                                  | Manifest audit.                                                                                                                                                                    |
+| v0.11 Figment Jail helpers                 | Inapplicable: no `ortho_config_test_helpers` dependency; Figment remains only a transitive dependency.                                                                                                                                                         | Manifest and lockfile audit.                                                                                                                                                       |
+| v0.11 process-mutating test helpers        | Inapplicable: `clippy.toml` bans `std::env` mutation and `set_current_dir`; the sandbox environment guard is the sole reasoned exception.                                                                                                                      | `clippy.toml`, `weaver-sandbox/src/env_guard.rs`.                                                                                                                                  |
+| v0.11 `_with_env` loaders                  | Not adopted: `_with_sources` remains supported and is used by the focused tests; the single-map form adds no required behaviour.                                                                                                                               | `configuration_sources.rs`, `configuration_precedence.rs`.                                                                                                                         |
+| v0.11 Windows path shapes                  | Superseded by the v0.12 row: upstream-only on this Linux host and not exercised.                                                                                                                                                                               | Platform audit.                                                                                                                                                                    |
 
 Source edits expected:
 
-1. `crates/weaver-cli/src/command_ir/mod.rs`: add `renderer: None` and
+1. `Cargo.toml` and `Cargo.lock`: declare and resolve the OrthoConfig family
+   at 0.12.0.
+2. `crates/weaver-cli/src/command_ir/mod.rs`: add `renderer: None` and
    `output: None` to `DocMetadata`; add `profile_field: None` to
    `FieldMetadata`.
-2. `crates/weaver-cli/src/command_ir/tests/canonical_projection.rs`: mirror the
-   same fields in the expected fixture and compare `renderer`/`output` in
-   `assert_canonical_options`.
-3. `crates/weaver-cli/src/help_tests.rs`: add `profile_field: None`.
-4. If the derive emits additional fields the hand-built comparison needs, add
-   them there too.
-5. `crates/weaver-config/tests/configuration_precedence.rs`: add the
-   fail-closed selector scenario and any nested-environment fixture test.
-6. `crates/weaver-config/tests/features/configuration_precedence.feature`:
-   update the feature title to v0.12.0 and add the new scenario if the BDD
-   harness is the chosen home.
+3. `crates/weaver-cli/src/command_ir/tests/canonical_projection.rs`: mirror the
+   same fields in the expected fixture, compare `renderer`/`output` in
+   `assert_canonical_options`, and add the recursive wire-omission assertion.
+4. `crates/weaver-cli/src/help_tests.rs`: add `profile_field: None`.
+5. `crates/weaver-config/tests/configuration_sources.rs`: add the library-level
+   source-contract regressions for selectors, environment siblings, append
+   ordering, null resets, and `extends` chains.
+6. `crates/weaver-cli/tests/configuration_selector.rs`: add binary-level cases
+   proving missing, malformed, and broken-`extends` explicit selectors fail
+   beside a valid automatic XDG candidate, plus the automatic-candidate control
+   case.
+7. `crates/weaver-config/tests/features/configuration_precedence.feature`:
+   update the feature title to v0.12.0.
+8. `crates/weaver-config/tests/ui/public_api.rs` and `compile_time.rs`: update
+   the downstream fixture for the new optional metadata fields and the v0.12.0
+   context.
 
 Red-Green-Refactor: write the new selector test first and show it fails under
 v0.10.0 semantics (or record why the dependency bump is inseparable), then bump
@@ -922,9 +959,25 @@ Feature combination under test: workspace default features plus
 The full-workspace inventory is recorded by
 `cargo nextest list --workspace --all-targets --all-features` in
 `/tmp/nextest-list-baseline-issue-479.out`: **1,740 listed tests** before the
-migration. The migrated inventory is expected to be 1,748 because this plan
-adds eight `configuration_sources` regressions; any other delta needs an
-explanation.
+migration.
+
+The final named inventory is 1,753 entries, and the sorted set difference
+against the baseline is exactly the 13 tests this migration adds, with no
+removed test:
+
+- eight `weaver-config::configuration_sources` regressions;
+- four `weaver-cli::configuration_selector` binary cases; and
+- one `weaver-cli command_ir::tests::canonical_projection`
+  wire-omission test.
+
+The `make test` run on candidate `9b553b07` reported a 1,748-entry inventory
+because it predates the four selector tests and the one wire-omission test;
+1,740 plus 8 gives 1,748. The release `cargo test` run on that candidate
+reports 1,743 passed and 4 ignored, for 1,747 entries. The one-entry difference
+from nextest's 1,748 is a runner accounting difference, not a missing test: the
+named set comparison shows no removed entries, and the nextest inventory is the
+authoritative named list, with its four skipped tests recorded separately. The
+final candidate's new tests were run in both debug and release profiles.
 
 EP-M2 dependency evidence (2026-12-02):
 
