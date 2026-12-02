@@ -280,9 +280,9 @@ releases and their additional metadata fields.
   user's-guide entry now carries a prominent clickable note that routes readers
   to the prefixed local copies and to this plan's full map. After the formal
   review's final thread, a minimal unindexed navigation page at
-  `docs/v0-12-0-migration-guide.md` now resolves those literal links without
-  duplicating the guide; the imported bytes remain exact. Date/Author:
-  2026-12-02, session agent.
+  `docs/v0-12-0-migration-guide.md` now resolves those literal links and
+  carries the used fragment headings; the imported bytes remain exact.
+  Date/Author: 2026-12-02, session agent.
 - D8. Decision: do not edit the upstream `main` error-handling example in the
   imported user's guide even though its `other` branch returns success.
   Rationale: the example is upstream documentation content inside a
@@ -735,22 +735,22 @@ Update `docs/contents.md` to index the imported guides and this ExecPlan.
 Relative links inside the imported copies stay byte-identical. The following
 map is authoritative for reading them locally:
 
-| Imported source              | Literal relative target                                                                  | Upstream target at the pinned commit                   | Local mapped target                                                                                          |
-| ---------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| v0.11.0 guide                | `users-guide.md#<anchor>`                                                                | `docs/users-guide.md#<anchor>`                         | `docs/ortho-config-users-guide.md#<anchor>`                                                                  |
-| v0.11.0 guide                | `v0-12-0-migration-guide.md#<anchor>`                                                    | `docs/v0-12-0-migration-guide.md#<anchor>`             | `docs/ortho-config-v0-12-0-migration-guide.md#<anchor>`                                                      |
-| v0.12.0 guide                | `users-guide.md#<anchor>`                                                                | `docs/users-guide.md#<anchor>`                         | `docs/ortho-config-users-guide.md#<anchor>`                                                                  |
-| v0.12.0 guide                | `adrs/adr-0029-windows-path-shapes-in-injected-working-directories.md`                   | Same path under upstream `docs/`                       | Same upstream path at the pinned commit                                                                      |
-| v0.12.0 guide                | `cargo-orthohelp-api-guide.md`                                                           | Same path under upstream `docs/`                       | Same upstream path at the pinned commit                                                                      |
-| user's guide                 | `v0-9-0-migration-guide.md#<anchor>`                                                     | `docs/v0-9-0-migration-guide.md#<anchor>`              | `docs/ortho-config-v0-9-0-migration-guide.md#<anchor>`                                                       |
-| user's guide                 | `v0-10-0-migration-guide.md#<anchor>`                                                    | `docs/v0-10-0-migration-guide.md#<anchor>`             | `docs/ortho-config-v0-10-0-migration-guide.md#<anchor>`                                                      |
-| user's guide                 | `v0-11-0-migration-guide.md#<anchor>`                                                    | `docs/v0-11-0-migration-guide.md#<anchor>`             | `docs/ortho-config-v0-11-0-migration-guide.md#<anchor>`                                                      |
-| user's guide                 | `v0-12-0-migration-guide.md#<anchor>` (lines 13, 1445, 3370)                             | `docs/v0-12-0-migration-guide.md#<anchor>`             | `docs/ortho-config-v0-12-0-migration-guide.md#<anchor>`; the literal link does not resolve locally by design |
-| user's guide / v0.11.0 guide | `developers-guide.md`                                                                    | Upstream `docs/developers-guide.md`                    | Weaver's `docs/developers-guide.md` is a different document; use the upstream commit                         |
-| user's guide / v0.11.0 guide | `adrs/adr-0004-...`, `adrs/adr-0016-...`                                                 | Upstream `docs/adrs/...`                               | Not imported; read at the pinned commit                                                                      |
-| user's guide / v0.12.0 guide | `cargo-orthohelp-design.md`, `cargo-orthohelp-api-guide.md`                              | Upstream `docs/...`                                    | Not imported; read at the pinned commit                                                                      |
-| user's guide                 | `../README.md`, `../CHANGELOG.md`, `../examples/hello_world/`, `../ortho_l10n/README.md` | Repository root and sibling paths at the pinned commit | Same upstream paths at the pinned commit                                                                     |
-| Any imported guide           | `#<anchor>`                                                                              | Anchor in the same upstream page                       | Same anchor in the byte-identical local copy                                                                 |
+| Imported source              | Literal relative target                                                                  | Upstream target at the pinned commit                   | Local mapped target                                                                                                                                                           |
+| ---------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| v0.11.0 guide                | `users-guide.md#<anchor>`                                                                | `docs/users-guide.md#<anchor>`                         | `docs/ortho-config-users-guide.md#<anchor>`                                                                                                                                   |
+| v0.11.0 guide                | `v0-12-0-migration-guide.md#<anchor>`                                                    | `docs/v0-12-0-migration-guide.md#<anchor>`             | `docs/ortho-config-v0-12-0-migration-guide.md#<anchor>`                                                                                                                       |
+| v0.12.0 guide                | `users-guide.md#<anchor>`                                                                | `docs/users-guide.md#<anchor>`                         | `docs/ortho-config-users-guide.md#<anchor>`                                                                                                                                   |
+| v0.12.0 guide                | `adrs/adr-0029-windows-path-shapes-in-injected-working-directories.md`                   | Same path under upstream `docs/`                       | Same upstream path at the pinned commit                                                                                                                                       |
+| v0.12.0 guide                | `cargo-orthohelp-api-guide.md`                                                           | Same path under upstream `docs/`                       | Same upstream path at the pinned commit                                                                                                                                       |
+| user's guide                 | `v0-9-0-migration-guide.md#<anchor>`                                                     | `docs/v0-9-0-migration-guide.md#<anchor>`              | `docs/ortho-config-v0-9-0-migration-guide.md#<anchor>`                                                                                                                        |
+| user's guide                 | `v0-10-0-migration-guide.md#<anchor>`                                                    | `docs/v0-10-0-migration-guide.md#<anchor>`             | `docs/ortho-config-v0-10-0-migration-guide.md#<anchor>`                                                                                                                       |
+| user's guide                 | `v0-11-0-migration-guide.md#<anchor>`                                                    | `docs/v0-11-0-migration-guide.md#<anchor>`             | `docs/ortho-config-v0-11-0-migration-guide.md#<anchor>`                                                                                                                       |
+| user's guide                 | `v0-12-0-migration-guide.md#<anchor>` (lines 13, 1445, 3370)                             | `docs/v0-12-0-migration-guide.md#<anchor>`             | `docs/ortho-config-v0-12-0-migration-guide.md#<anchor>` via the unindexed navigation page; the page carries the `update-subcommand-bounds` and Windows-path fragment headings |
+| user's guide / v0.11.0 guide | `developers-guide.md`                                                                    | Upstream `docs/developers-guide.md`                    | Weaver's `docs/developers-guide.md` is a different document; use the upstream commit                                                                                          |
+| user's guide / v0.11.0 guide | `adrs/adr-0004-...`, `adrs/adr-0016-...`                                                 | Upstream `docs/adrs/...`                               | Not imported; read at the pinned commit                                                                                                                                       |
+| user's guide / v0.12.0 guide | `cargo-orthohelp-design.md`, `cargo-orthohelp-api-guide.md`                              | Upstream `docs/...`                                    | Not imported; read at the pinned commit                                                                                                                                       |
+| user's guide                 | `../README.md`, `../CHANGELOG.md`, `../examples/hello_world/`, `../ortho_l10n/README.md` | Repository root and sibling paths at the pinned commit | Same upstream paths at the pinned commit                                                                                                                                      |
+| Any imported guide           | `#<anchor>`                                                                              | Anchor in the same upstream page                       | Same anchor in the byte-identical local copy                                                                                                                                  |
 
 Add a short local provenance note to this plan only; do not annotate the
 imported files. Verify with:
@@ -1313,6 +1313,8 @@ evidence remains for EP-M5.
   recorded link map and erratum.
 - 2026-12-03: Added the minimal unindexed navigation page
   `docs/v0-12-0-migration-guide.md` so the literal relative links inside the
-  byte-identical user's-guide import resolve locally. The imported bytes and
-  hashes are unchanged; D6 records the revision. This closes the last
-  unresolved review thread without editing the import.
+  byte-identical user's-guide import resolve locally, with the
+  `update-subcommand-bounds` and Windows-path fragment headings used by the
+  imports. The imported bytes and hashes are unchanged; D6 records the
+  revision. This closes the last unresolved review thread without editing the
+  import.
