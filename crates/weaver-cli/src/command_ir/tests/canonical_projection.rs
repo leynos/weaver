@@ -41,26 +41,36 @@ fn assert_metadata_value_omits_optional_slots(value: &serde_json::Value) {
         "renderer should be omitted"
     );
     assert!(!object.contains_key("output"), "output should be omitted");
+    assert_fields_omit_profile_field(object);
+    assert_subcommands_omit_optional_slots(object);
+}
 
-    if let Some(fields) = object.get("fields").and_then(serde_json::Value::as_array) {
-        for field_value in fields {
-            let field = field_value
-                .as_object()
-                .expect("each field should serialize as an object");
-            assert!(
-                !field.contains_key("profile_field"),
-                "profile_field should be omitted"
-            );
-        }
+/// Asserts that every serialized field omits the undeclared `profile_field`.
+fn assert_fields_omit_profile_field(object: &serde_json::Map<String, serde_json::Value>) {
+    let Some(fields) = object.get("fields").and_then(serde_json::Value::as_array) else {
+        return;
+    };
+    for field_value in fields {
+        let field = field_value
+            .as_object()
+            .expect("each field should serialize as an object");
+        assert!(
+            !field.contains_key("profile_field"),
+            "profile_field should be omitted"
+        );
     }
+}
 
-    if let Some(subcommands) = object
+/// Recurses into every serialized subcommand.
+fn assert_subcommands_omit_optional_slots(object: &serde_json::Map<String, serde_json::Value>) {
+    let Some(subcommands) = object
         .get("subcommands")
         .and_then(serde_json::Value::as_array)
-    {
-        for subcommand in subcommands {
-            assert_metadata_value_omits_optional_slots(subcommand);
-        }
+    else {
+        return;
+    };
+    for subcommand in subcommands {
+        assert_metadata_value_omits_optional_slots(subcommand);
     }
 }
 
