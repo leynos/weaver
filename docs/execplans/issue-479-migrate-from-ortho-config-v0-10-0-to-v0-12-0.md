@@ -1,0 +1,799 @@
+# Migrate Weaver to OrthoConfig v0.12.0
+
+This ExecPlan (execution plan) is a living document. The sections `Constraints`,
+`Tolerances`, `Risks`, `Progress`, `Surprises & discoveries`, `Decision log`,
+`Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
+be kept up to date as work proceeds.
+
+Status: IN PROGRESS (standing approval recorded in issue #479 and the delivery
+request)
+
+Branch: `issue-479-migrate-from-ortho-config-v0-10-0-to-v0-12-0`
+
+Roadmap item: none. Issue #479 governs this migration.
+
+## Purpose / big picture
+
+Weaver resolves every CLI and daemon setting through the published
+`ortho_config` crate. The repository currently pins `ortho_config` v0.10.0 and
+the matching `ortho_config_macros` and `ortho_l10n` packages. Issue #479
+requires the consumer to move to the published v0.12.0 release while preserving
+the configuration, CLI, localization, and generated-output contracts users
+observe today.
+
+After the change, an operator can still run:
+
+```console
+weaver --config-path ./weaver.toml --locale en-GB --capabilities
+```
+
+and see the same precedence order (`defaults < files < environment < CLI`), the
+same flags, the same `WEAVER_*` variables, the same localized help, and the
+same generated man page. Two upstream behaviour changes are intentional and
+must be made visible rather than hidden:
+
+- a non-empty explicit configuration selector is now required, so a missing,
+  unreadable, malformed, or disabled-format file fails the load even when an
+  automatic candidate exists; and
+- nested environment keys under one object merge deeply, and a scalar/object
+  collision is a configuration error.
+
+The migration also imports the published v0.11.0 and v0.12.0 migration guides
+and the v0.12.0 user's guide byte-for-byte, records their SHA-256 provenance,
+and documents the local link mapping. Code and tests then adopt the v0.11.0
+`renderer` metadata field, the v0.12.0 `output` metadata field and
+`profile_field` field, and the renamed or new discovery, environment, and
+subcommand contracts as applicable.
+
+## Constraints
+
+- Preserve the public CLI surface: every flag, short form, value name, exit
+  status, stdout/stderr split, `WEAVER_*` environment variable, discovery file
+  name, and precedence rule stays as it is unless a section below explicitly
+  records an upstream-mandated change.
+- Preserve localized output contracts: Fluent identifiers, rendered help text,
+  and the embedded en-US catalogue behaviour must not change. Unicode isolation
+  marks stay at each bundle's setting; Weaver does not opt out.
+- Keep all configuration policy in `weaver-config`; the CLI and daemon adapters
+  continue to consume the generated loader rather than duplicating precedence
+  logic.
+- Do not edit `crates/weaver-config/tests/configuration_failfast.rs` beyond
+  what an upstream contract change requires; it is the canonical fail-fast
+  guard. Prefer adding a new regression test beside it.
+- Imported upstream documents must remain byte-for-byte identical to the
+  pinned commit. Do not run editorial fixes, spelling corrections, or link
+  rewrites inside them. Record link mappings in this plan instead.
+- Keep historical imported guides (v0.6.0, v0.8.0, v0.9.0, v0.10.0) untouched
+  except for index entries that point at them.
+- Do not use roadmap-only APIs, suppress warnings, add lint ignores, or pass
+  `--ignore-rust-version`.
+- Dependencies: only `ortho_config` (and, transitively, its matching macro and
+  l10n packages) may change version. No new direct dependency is authorized.
+- The supported compiler remains the repository pin; retain Rust 1.90 as the
+  workspace floor and Rust 1.89 for the `weaver-config` library unless the
+  resolved graph forces a documented change. Do not raise or lower the floor to
+  avoid an incompatibility.
+- Implementation is authorized by the user's delivery request and issue #479;
+  no separate approval gate applies.
+
+## Tolerances (exception triggers)
+
+Comparison base: `b7c5309c9ffebde450b7ce893992fd2ad1c7562d`. Counting is against
+`git diff --numstat b7c5309c9ffebde450b7ce893992fd2ad1c7562d` on tracked and
+untracked non-ExecPlan files. This ExecPlan and the three verbatim imported
+upstream documents are excluded from every category count. The three imported
+files are provenance artefacts whose size and content are fixed by the pinned
+commit; local prose is counted separately.
+
+- Files: if more than 24 non-ExecPlan, non-imported files change, stop and
+  escalate.
+- Code: if changes exceed 500 net lines in `crates/**/*.rs`, stop and escalate.
+  Tests count as code.
+- Configuration: if changes exceed 500 net lines in `Cargo.toml`,
+  `Cargo.lock`, `crates/*/Cargo.toml`, or `.github/**`, stop and escalate. The
+  regenerated `Cargo.lock` may legitimately dominate this budget.
+- Documentation: if local prose changes exceed 500 net lines outside
+  `docs/ortho-config-users-guide.md`,
+  `docs/ortho-config-v0-11-0-migration-guide.md`,
+  `docs/ortho-config-v0-12-0-migration-guide.md`, and this ExecPlan, stop and
+  escalate.
+- Interface: if a public Weaver API or CLI change beyond those recorded in the
+  decision log is needed, stop and escalate.
+- Dependencies: if a dependency other than the OrthoConfig family must change,
+  stop and escalate.
+- Architecture: if the domain/adapter boundary or the `weaver-config`-owned
+  precedence policy must move, stop and escalate.
+- Iterations: if a focused test still fails after three repair attempts, stop
+  and escalate with the failing log.
+- Time: if a milestone exceeds four hours, stop and escalate.
+- Ambiguity: if two readings of an upstream contract produce materially
+  different user-visible behaviour, stop and present the options.
+
+Historical budget evidence: the v0.9.0-to-v0.10.0 ExecPlan is the closest
+comparable work. It changed the workspace manifest, one lockfile, the config
+crate, the CLI metadata projection, help rendering, and tests, and its final
+code change fit comfortably inside the budgets above. Its repeated `make test`
+failures were a pre-existing Cranelift backend limitation, not scope growth.
+The initial budgets here include contingency for the two upstream minor
+releases and their additional metadata fields.
+
+## Risks
+
+- Risk: the published v0.12.0 crate differs from the pinned tag commit in a
+  way that changes a struct field or derive attribute. Severity: medium.
+  Likelihood: low. Mitigation: verify the crates.io download against the tag
+  source after `cargo update`, and read the resolved registry source before
+  editing code.
+- Risk: the imported upstream documents fail the repository's Markdown table,
+  spelling, or line-width gates, forcing a choice between byte-identity and a
+  green gate. Severity: medium. Likelihood: medium. Mitigation: run
+  `make check-fmt`, `make markdownlint`, and `make nixie` immediately after
+  import; if a conflict appears, keep byte-identity, record the gate failure
+  with evidence, and escalate rather than silently rewriting the source.
+- Risk: v0.12.0's fail-closed explicit selectors break an existing Weaver test
+  or fixture that pins a missing `WEAVER_CONFIG_PATH`. Severity: high.
+  Likelihood: medium. Mitigation: inventory every `--config-path` and
+  `WEAVER_CONFIG_PATH` use before running the suite, and distinguish intended
+  fail-closed regressions from accidental breakage.
+- Risk: the new `CsvEnv` deep-merge changes how `WEAVER_DAEMON_SOCKET` or
+  `WEAVER_CAPABILITY_OVERRIDES` parse. Severity: medium. Likelihood: low.
+  Mitigation: add focused precedence tests for nested siblings, scalar/object
+  conflicts, and append-vector ordering.
+- Risk: the pinned Nightly has a different behaviour from the stable floor
+  under which the crate was published. Severity: low. Likelihood: low.
+  Mitigation: test the locked graph on the pinned Nightly, as the repository
+  always does, and record the compiler identity with every result.
+- Risk: the shared compile-admission queue makes full gates slow and a
+  timeout is misread as a regression. Severity: low. Likelihood: high.
+  Mitigation: check `build-limits-status` before and during long gates, allow
+  generous timeouts, and never start a second build to "help".
+
+## Progress
+
+- [x] (2026-12-02) Read `AGENTS.md`, repository index/layout, the requested
+  skills, issue #479, the upstream v0.11.0 and v0.12.0 migration guides, and
+  the intervening changelog.
+- [x] (2026-12-02) Rename the local branch to
+  `issue-479-migrate-from-ortho-config-v0-10-0-to-v0-12-0` and rename the Lody
+  session to the requested title.
+- [x] (2026-12-02) Post the Lody session link on issue #479.
+- [x] (2026-12-02) Resolve upstream tag `v0.12.0` to commit
+  `00d273c3bf3fa0b8009195c67be354df907c4a41` and verify the three supplied
+  SHA-256 values.
+- [ ] `EP-M1` Import the v0.12.0 user's guide and the v0.11.0/v0.12.0 migration
+  guides, index them, and pass the documentation gates.
+- [ ] `EP-M2` Align the workspace requirement and lockfile at 0.12.0, verify
+  the resolved graph and Rust floors, and record the compiler identity.
+- [ ] `EP-M3` Adopt the v0.11.0/v0.12.0 metadata fields and add regression
+  coverage for selectors, nested environment keys, and precedence.
+- [ ] `EP-M4` Reconcile live documentation and the generated boundary matrix,
+  then run the full sequential gates.
+- [ ] `EP-M5` Push over SSH, create the draft PR, obtain CodeRabbit equilibrium,
+  and merge.
+- [ ] Post-merge: confirm the merge commit and leave release to the maintainer.
+
+## Surprises & discoveries
+
+- Observation: the crates.io version endpoint initially returned an empty body
+  without a User-Agent header. Evidence: the first metadata request failed to
+  parse; a request with `-A` returned HTTP 200. Impact: record publisher facts
+  only from a successful, attributable request.
+- Observation: `cargo tree --locked` still downloads missing registry crates but
+  does not modify `Cargo.lock`. Evidence: the lockfile diff remains empty after
+  the tree command. Impact: downloads are safe; verify lock state with
+  `git status` after each Cargo command.
+- Observation: the shared compile queue is fully subscribed by other agents
+  (capacity 4, held 4, many waiting) at the start. Evidence:
+  `build-limits-status`. Impact: expect queue latency in every gate; this is
+  normal and not a regression.
+
+## Decision log
+
+- D1. Decision: treat the user's delivery request and issue #479 as standing
+  approval to execute this plan without a separate approval round. Rationale:
+  the request names the dependency target, the acceptance criteria, the review
+  process, the push, the PR, and the merge condition explicitly. Date/Author:
+  2026-12-02, session agent.
+- D2. Decision: import the three upstream documents under the established
+  `docs/ortho-config-*.md` names and keep the v0.10.0 guide as history.
+  Rationale: matches the v0.9.0-to-v0.10.0 precedent and the issue's
+  "established local convention" allowance; renaming or deleting history would
+  break inbound links. Date/Author: 2026-12-02, session agent.
+- D3. Decision: do not adopt any new v0.12.0 capability (per-field environment
+  parsers, structured-output declarations, profile redaction, skill-manifest
+  validation, renderer declarations, Fluent isolation opt-out) unless a Weaver
+  contract already requires it. Rationale: the issue asks to preserve
+  contracts, not to add product surface. Date/Author: 2026-12-02, session agent.
+- D4. Decision: express the v0.11.0/v0.12.0 metadata additions as explicit
+  `None` values in hand-built literals, matching the derive's undeclared
+  output. Rationale: preserves the existing wire format (fields are omitted
+  when absent) and avoids claiming capabilities Weaver does not implement.
+  Date/Author: 2026-12-02, session agent.
+- D5. Decision: keep the `_with_sources` test harness rather than rewriting it
+  to `_with_env` unless the migration makes the old form invalid. Rationale:
+  the v0.11.0 guide states `_with_sources` keeps working; a mechanical rewrite
+  would enlarge the diff without changing behaviour. Date/Author: 2026-12-02,
+  session agent.
+
+## Outcomes & retrospective
+
+To be completed at each milestone and at delivery. The final entry must compare
+the delivered behaviour against the purpose above, list any unavailable gates
+with exact causes, and reconcile every discovery with the conformance basis.
+
+## Context and orientation
+
+Weaver is a Rust workspace at the repository root. The configuration domain
+crate is `crates/weaver-config`; its public `Config` type carries a
+`#[derive(OrthoConfig)]` with inline discovery policy, five fields, a
+`post_merge_hook`, and a `Default` implementation. `crates/weaver-cli` and
+`crates/weaverd` inherit the workspace dependency and call the generated
+loaders. `crates/weaver-cli/build.rs` includes the same pure metadata modules
+as runtime help, so changes to `DocMetadata` construction affect both the
+binary and its generated man page.
+
+The relevant runtime paths are:
+
+- `crates/weaver-config/src/lib.rs` — `Config`, its derive attributes, the
+  `PostMergeHook`, and the property tests for append-vector normalisation.
+- `crates/weaver-config/tests/configuration_precedence.rs` — the rstest-bdd
+  harness that injects a `MapEnv` and a temporary TOML file through
+  `Config::load_from_iter_with_sources`; every scenario is bound by name.
+- `crates/weaver-config/tests/configuration_failfast.rs` — the canonical
+  malformed-file and missing-`extends` guards.
+- `crates/weaver-cli/src/command_ir/mod.rs` — projects the command tree into
+  `DocMetadata` and `FieldMetadata`.
+- `crates/weaver-cli/src/command_ir/tests/canonical_projection.rs` — the
+  independent hand-built metadata contract.
+- `crates/weaver-cli/src/command_ir/tests.rs` — the derive-vs-hand-assembly
+  comparison and the boolean CLI regression.
+- `crates/weaver-cli/src/help.rs` and `src/help_tests.rs` — maps field metadata
+  into clap arguments and renders the shared help; the latter constructs
+  `FieldMetadata` literals.
+- `crates/weaver-cli/src/help_metadata.rs` and `src/localizer.rs` — Fluent
+  localization and help application.
+- `crates/weaver-config/tests/ui/public_api.rs` — the trybuild fixture that
+  compiles downstream-style use of the generated surface.
+
+Existing test frameworks are `rstest`, `rstest-bdd`, `insta`, `googletest`,
+`proptest`, and `trybuild`, all declared in the relevant manifests. Gates are
+Makefile targets: `make check-fmt`, `make typecheck`, `make lint`, `make test`,
+`make markdownlint`, `make nixie`, and `make test-workflow-contracts`.
+`make test` uses `cargo nextest` when installed. The repository pin is
+`rust-toolchain.toml` (currently `nightly-2026-12-01`).
+
+Comparable history:
+`docs/execplans/issue-368-migrate-from-ortho-config-v0-9-0-to-v0-10-0.md`
+records the previous migration, including its byte-identity link map, its
+MapEnv harness, its Cranelift baseline failures, and its CodeRabbit
+dispositions. This plan carries those lessons forward without rewriting that
+historical document.
+
+## Conformance basis
+
+- Issue #479, "Migrate from ortho_config v0.10.0 to v0.12.0", as quoted in the
+  delivery request.
+- Immutable upstream `leynos/ortho-config` tag `v0.12.0`, tag object
+  `33317381aeab22b4639aa1733658b1c23e2baa2a`, peeled commit
+  `00d273c3bf3fa0b8009195c67be354df907c4a41`.
+- Published crates.io `ortho_config` 0.12.0, `rust_version = 1.89.0`,
+  created 2026-12-01, yanked = false.
+- Upstream `CHANGELOG.md` sections `[0.11.0] - 2026-11-15` and
+  `[0.12.0] - 2026-11-30`.
+- Weaver `AGENTS.md`, `docs/contents.md`, `docs/repository-layout.md`,
+  `docs/development style`, ADR-0007, and
+  `docs/orthoconfig-consumer-boundary.toml`.
+
+Derived requirements:
+
+- `REQ-DEPS`: the workspace declares and resolves the OrthoConfig family at
+  0.12.0.
+- `REQ-CONFIG`: configuration precedence and fail-fast discovery keep their
+  existing observable outcomes, except the documented fail-closed selector
+  change.
+- `REQ-CLI`: every existing flag, value name, boolean spelling, and help line
+  keeps working.
+- `REQ-L10N`: Fluent identifiers and localized help keep resolving.
+- `REQ-OUTPUT`: generated man pages and documentation metadata keep their
+  format, with the new optional fields omitted when undeclared.
+- `REQ-DOCS`: the three upstream documents are imported byte-for-byte with
+  recorded hashes and link mappings.
+- `REQ-GATES`: deterministic repository gates and CodeRabbit concerns are
+  reconciled before merge.
+
+Trace links:
+
+```plaintext
+REQ-DEPS -> EP-M2 -> cargo tree --locked -i ortho_config; Cargo.lock inspection
+REQ-CONFIG -> EP-M3 -> configuration_precedence + configuration_failfast tests
+REQ-CLI -> EP-M3 -> weaver-cli help and main_entry tests
+REQ-L10N -> EP-M3 -> command_ir identifier tests and help rendering tests
+REQ-OUTPUT -> EP-M3 -> canonical_projection + man page integration test
+REQ-DOCS -> EP-M1 -> SHA-256 verification and docs index entries
+REQ-GATES -> EP-M4/EP-M5 -> Makefile gates, CodeRabbit, hosted CI
+```
+
+## Verification plan
+
+### Abstract model
+
+Configuration loading takes four ordered layers `D < F < E < C` (defaults,
+files, environment, CLI). Each layer supplies a partial map from field paths to
+values. A file layer is discovered from an explicit selector or automatic
+candidates. The load either returns a `Config` whose field values equal the
+last supplied value per field (with append vectors concatenated in layer order
+and then normalised by the post-merge hook), or an `OrthoError`. v0.12.0 adds
+two rules: a non-empty explicit selector is a required candidate, and sibling
+environment keys under one object merge deeply while a scalar/object overlap is
+an error.
+
+### Invariants and lemmas
+
+- `INV-PRECEDENCE`: for every field, the resolved value comes from the highest
+  layer that supplies it; an explicit CLI value equal to the built-in default
+  still wins.
+- `INV-APPEND`: `capability_overrides` accumulates file, environment, and CLI
+  items in that order, and the post-merge hook keeps one directive per
+  `(language, capability)` with the last occurrence winning.
+- `INV-SELECTOR`: a non-empty explicit selector whose file is missing,
+  malformed, unreadable, or disabled-format fails the load even when an
+  automatic candidate is valid; an empty selector selects nothing.
+- `INV-ENV-SIBLINGS`: environment siblings under one object combine, and a
+  scalar/object conflict is an error.
+- `INV-METADATA`: hand-built `DocMetadata`/`FieldMetadata` equal the derive's
+  output for the same command surface; optional fields are `None` and omitted
+  from serialized JSON when absent.
+- `INV-L10N`: every projected `help_id`, `about_id`, and heading ID resolves in
+  the embedded en-US catalogue.
+- `INV-OUTPUT`: the generated man page contains the existing flags, command
+  paths, and localized summary.
+
+### Axioms (trusted, not verified here)
+
+- `AXIOM-UPSTREAM`: the published crate implements the contracts in its
+  changelog and migration guides. Weaver verifies its own use of that
+  interface, not the crate's internals.
+- `AXIOM-TOOLCHAIN`: the pinned Nightly behaves as its release notes state.
+- `AXIOM-FS`: the temporary-directory and `cap_std` APIs report errors rather
+  than silently succeeding.
+- `AXIOM-BDD`: the rstest-bdd scenario binder executes every named scenario.
+
+### Methods per obligation
+
+- Obligation `INV-PRECEDENCE`.
+  Method: parameterised BDD scenarios plus one new scenario where the CLI
+  repeats the built-in default. Rationale: finite, meaningful partitions.
+  Domain: defaults, file, environment, CLI, and CLI-equals-default. Artefact:
+  `crates/weaver-config/tests/features/configuration_precedence.feature` and
+  `crates/weaver-config/tests/configuration_precedence.rs`. Evidence:
+  `cargo test -p weaver-config --features cli --test configuration_precedence`
+  passes one test per scenario. Non-vacuity: each scenario has a witness value
+  that fails if a lower layer wins; the defaults scenario pins an empty
+  explicit file so ambient discovery cannot decide it.
+
+- Obligation `INV-APPEND`.
+  Method: existing proptest over layered append vectors plus a named
+  merge-layer regression. Rationale: the invariant ranges over generated
+  orderings. Domain: 10 to 40 directives across four layers. Artefact:
+  `crates/weaver-config/src/lib.rs` tests. Evidence:
+  `cargo test -p weaver-config --lib` passes the property. Non-vacuity: the
+  generator produces mixed languages, capabilities, directives, and layers; the
+  normalisation assertion compares against an independently built `BTreeMap`.
+
+- Obligation `INV-SELECTOR`.
+  Method: named integration tests. Rationale: two concrete failure modes with a
+  valid automatic candidate. Domain: missing explicit file plus valid XDG file;
+  malformed explicit file. Artefact: new test in `configuration_precedence.rs`
+  or a sibling module, plus the untouched `configuration_failfast.rs`.
+  Evidence: the new test fails on v0.10.0 semantics and passes on v0.12.0.
+  Non-vacuity: the automatic candidate is written to a temporary XDG directory
+  and would resolve if fallback occurred.
+
+- Obligation `INV-ENV-SIBLINGS`.
+  Method: named integration tests using `MapEnv`. Rationale: the behaviour is a
+  small finite matrix (siblings combine, scalar/object conflict). Domain:
+  `WEAVER_...__...` siblings on a nested fixture type. Artefact: a new test
+  fixture in `weaver-config` tests. Evidence: sibling values merge and the
+  conflicting spelling errors. Non-vacuity: both tests would fail under the old
+  last-key-wins parsing.
+
+- Obligation `INV-METADATA`.
+  Method: canonical hand-built projection comparison, derive-vs-hand-assembly
+  comparison, and serde round trip. Rationale: structural equality over the
+  entire tree. Domain: the built-in command tree plus the derived fixture.
+  Artefact: `command_ir/tests.rs` and
+  `command_ir/tests/canonical_projection.rs`. Evidence:
+  `cargo test -p weaver-cli --lib` passes. Non-vacuity: the canonical fixture
+  is independent of the production projection, and the derive comparison fails
+  if a field is omitted or mis-set.
+
+- Obligation `INV-L10N`.
+  Method: existing identifier-resolution tests over projected metadata.
+  Rationale: exhaustive over the finite metadata tree. Domain: all projected
+  IDs and every `ARG_IDS` help ID. Artefact: `command_ir/tests.rs` and
+  `weaver-config` unit tests. Evidence: the same commands pass. Non-vacuity: a
+  missing Fluent key fails the lookup rather than falling back silently.
+
+- Obligation `INV-OUTPUT`.
+  Method: existing binary integration test that reads the generated man page
+  and asserts flags, command paths, and a localized summary. Rationale: it
+  exercises the real build artifact. Domain: the built `weaver.1`. Artefact:
+  `crates/weaver-cli/tests/main_entry.rs`. Evidence:
+  `cargo test -p weaver-cli --test main_entry` passes. Non-vacuity: the test
+  locates the generated file and fails when a flag or summary is absent.
+
+### Formal verification decision
+
+No new lemma, state machine, or arithmetic invariant is introduced. The change
+is a dependency/API migration with finite behaviour partitions covered by
+parameterised and property tests. Bounded model checking or deductive proof
+would add no proportionate assurance. This decision is recorded as D3/D5.
+
+### Suggested BDD features
+
+`crates/weaver-config/tests/features/configuration_precedence.feature` already
+exists and is bound by name. Add one scenario:
+
+```gherkin
+Scenario: Missing explicit selector fails even when an automatic candidate exists
+  Given an automatic configuration file setting the locale to "fr-FR"
+  And the explicit configuration selector names a missing file
+  When the configuration loads
+  Then configuration loading reports the missing explicit configuration file
+```
+
+The automatic candidate is supplied through an injected `XDG_CONFIG_HOME`. The
+selector is supplied through `WEAVER_CONFIG_PATH`. This scenario must fail
+under v0.10.0-style fallback and pass under v0.12.0.
+
+## Plan of work
+
+### `EP-M1` Documentation import and provenance
+
+Copy the three files from the pinned commit into `docs/`:
+
+| Upstream path                     | Local path                                     | SHA-256                                                            |
+| --------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------ |
+| `docs/users-guide.md`             | `docs/ortho-config-users-guide.md`             | `cf9bfb6f8d1b51a6153cca43d1c3b11d1ce9078a62e1163e7d889772bd5e7eaf` |
+| `docs/v0-11-0-migration-guide.md` | `docs/ortho-config-v0-11-0-migration-guide.md` | `b19d19d05c644829585e5e78f7972d7d68487ff35501695890ea4fddad5f98da` |
+| `docs/v0-12-0-migration-guide.md` | `docs/ortho-config-v0-12-0-migration-guide.md` | `1df1d8a62835f0208af65ea88121fb4c6a8a2c174bfe1e8a679077a9d77447e1` |
+
+The v0.10.0 user's guide copy is replaced by the v0.12.0 copy. The v0.11.0 and
+v0.12.0 migration guides are added. Historical v0.6.0, v0.8.0, v0.9.0, and
+v0.10.0 guides stay in place.
+
+Update `docs/contents.md` to index the imported guides and this ExecPlan.
+Relative links inside the imported copies stay byte-identical. The following
+map is authoritative for reading them locally:
+
+| Imported source              | Literal relative target                                                                  | Upstream target at the pinned commit                   | Local mapped target                                                                  |
+| ---------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| v0.11.0 guide                | `users-guide.md#<anchor>`                                                                | `docs/users-guide.md#<anchor>`                         | `docs/ortho-config-users-guide.md#<anchor>`                                          |
+| v0.11.0 guide                | `v0-12-0-migration-guide.md#<anchor>`                                                    | `docs/v0-12-0-migration-guide.md#<anchor>`             | `docs/ortho-config-v0-12-0-migration-guide.md#<anchor>`                              |
+| v0.12.0 guide                | `users-guide.md#<anchor>`                                                                | `docs/users-guide.md#<anchor>`                         | `docs/ortho-config-users-guide.md#<anchor>`                                          |
+| v0.12.0 guide                | `adrs/adr-0029-windows-path-shapes-in-injected-working-directories.md`                   | Same path under upstream `docs/`                       | Same upstream path at the pinned commit                                              |
+| v0.12.0 guide                | `cargo-orthohelp-api-guide.md`                                                           | Same path under upstream `docs/`                       | Same upstream path at the pinned commit                                              |
+| user's guide                 | `v0-9-0-migration-guide.md#<anchor>`                                                     | `docs/v0-9-0-migration-guide.md#<anchor>`              | `docs/ortho-config-v0-9-0-migration-guide.md#<anchor>`                               |
+| user's guide                 | `v0-10-0-migration-guide.md#<anchor>`                                                    | `docs/v0-10-0-migration-guide.md#<anchor>`             | `docs/ortho-config-v0-10-0-migration-guide.md#<anchor>`                              |
+| user's guide                 | `v0-11-0-migration-guide.md#<anchor>`                                                    | `docs/v0-11-0-migration-guide.md#<anchor>`             | `docs/ortho-config-v0-11-0-migration-guide.md#<anchor>`                              |
+| user's guide                 | `v0-12-0-migration-guide.md#<anchor>`                                                    | `docs/v0-12-0-migration-guide.md#<anchor>`             | `docs/ortho-config-v0-12-0-migration-guide.md#<anchor>`                              |
+| user's guide / v0.11.0 guide | `developers-guide.md`                                                                    | Upstream `docs/developers-guide.md`                    | Weaver's `docs/developers-guide.md` is a different document; use the upstream commit |
+| user's guide / v0.11.0 guide | `adrs/adr-0004-...`, `adrs/adr-0016-...`                                                 | Upstream `docs/adrs/...`                               | Not imported; read at the pinned commit                                              |
+| user's guide / v0.12.0 guide | `cargo-orthohelp-design.md`, `cargo-orthohelp-api-guide.md`                              | Upstream `docs/...`                                    | Not imported; read at the pinned commit                                              |
+| user's guide                 | `../README.md`, `../CHANGELOG.md`, `../examples/hello_world/`, `../ortho_l10n/README.md` | Repository root and sibling paths at the pinned commit | Same upstream paths at the pinned commit                                             |
+| Any imported guide           | `#<anchor>`                                                                              | Anchor in the same upstream page                       | Same anchor in the byte-identical local copy                                         |
+
+Add a short local provenance note to this plan only; do not annotate the
+imported files. Verify with:
+
+```console
+sha256sum docs/ortho-config-users-guide.md \
+  docs/ortho-config-v0-11-0-migration-guide.md \
+  docs/ortho-config-v0-12-0-migration-guide.md
+```
+
+Expected output equals the table above. Then run `make check-fmt`,
+`make markdownlint`, and `make nixie`. If the formatter or spelling gate wants
+to change an imported file, stop and escalate: byte-identity wins.
+
+### `EP-M2` Dependency alignment
+
+Change the workspace requirement to `ortho_config = "0.12.0"`. Run a targeted
+update:
+
+```console
+cargo update -p ortho_config --precise 0.12.0
+```
+
+Because the macro and l10n crates are transitive, Cargo moves them with the
+runtime crate. Verify:
+
+```console
+cargo tree --locked -i ortho_config
+cargo tree --locked -e features -i ortho_config
+rg -n 'name = "ortho' -A 2 Cargo.lock
+cargo metadata --locked --format-version 1
+```
+
+Acceptance: exactly one resolved `ortho_config` version, 0.12.0; matching
+`ortho_config_macros` and `ortho_l10n`; default features (`serde_json`, `toml`)
+remain enabled; no direct `cargo-orthohelp`, `figment`, `xdg`, or
+`ortho_config_test_helpers` dependency appears in Weaver manifests. Record the
+resolved graph, feature set, Rust floors, and compiler identity in this plan.
+
+Read the resolved registry source under
+`~/.cargo/registry/src/.../ortho_config-0.12.0` to confirm the published struct
+fields and derive attributes before editing.
+
+### `EP-M3` Source and regression coverage
+
+Apply the two migration guides section by section. The applicability matrix is
+the working record:
+
+| Guide section                              | Weaver decision                                                                                                                                                                                  | Evidence                    |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
+| Update dependencies                        | Apply: workspace requirement and lockfile at 0.12.0.                                                                                                                                             | `cargo tree`, lockfile.     |
+| Nested environment keys                    | Apply only to the compatibility matrix: Weaver's published fields are scalars and top-level collections, so no product key nests. Add a focused fixture proving the upstream rule still behaves. | New `MapEnv` test.          |
+| CLI and key precedence                     | Preserve; the existing explicit-default scenario already covers it.                                                                                                                              | `configuration_precedence`. |
+| Missing required values                    | Inapplicable to production: Weaver has no derived required fields. Do not match on the new variant.                                                                                              | Derive inventory.           |
+| Subcommand bounds (`RequiredConfigSchema`) | Inapplicable: no typed subcommand loader.                                                                                                                                                        | Symbol inventory.           |
+| Explicit configuration selectors           | Apply: add the fail-closed regression and user-facing note.                                                                                                                                      | New BDD/integration test.   |
+| Windows path shapes                        | Inapplicable on Linux; confirm no test asserts the old process-drive behaviour. Record the upstream contract as an axiom.                                                                        | Platform audit.             |
+| Deep `extends` chains                      | Not used beyond one level; confirm the existing missing-parent test still passes. Optionally add a shallow-chain success case.                                                                   | `configuration_failfast`.   |
+| Nested `cli(...)` keys and spellings       | Review every attribute: Weaver uses only `long`, `value_name`; no near-miss keys.                                                                                                                | Attribute inventory.        |
+| Metadata construction                      | Apply: add `renderer: None` and `output: None` to `DocMetadata`, `profile_field: None` to `FieldMetadata`, and compare them in the canonical projection.                                         | `command_ir` tests.         |
+| Roff helper calls                          | Inapplicable: Weaver does not depend on `cargo-orthohelp`.                                                                                                                                       | Manifest audit.             |
+| Generated documentation                    | Regenerate the man page through the build; no committed snapshots contain IR JSON.                                                                                                               | `main_entry` test.          |
+| Adopt new capabilities                     | None adopted; record D3.                                                                                                                                                                         | Diff review.                |
+| Fluent isolation marks                     | Not adopted: leaving the builder unset preserves bundle settings.                                                                                                                                | Localizer audit.            |
+
+Source edits expected:
+
+1. `crates/weaver-cli/src/command_ir/mod.rs`: add `renderer: None` and
+   `output: None` to `DocMetadata`; add `profile_field: None` to
+   `FieldMetadata`.
+2. `crates/weaver-cli/src/command_ir/tests/canonical_projection.rs`: mirror the
+   same fields in the expected fixture and compare `renderer`/`output` in
+   `assert_canonical_options`.
+3. `crates/weaver-cli/src/help_tests.rs`: add `profile_field: None`.
+4. If the derive emits additional fields the hand-built comparison needs, add
+   them there too.
+5. `crates/weaver-config/tests/configuration_precedence.rs`: add the
+   fail-closed selector scenario and any nested-environment fixture test.
+6. `crates/weaver-config/tests/features/configuration_precedence.feature`:
+   update the feature title to v0.12.0 and add the new scenario if the BDD
+   harness is the chosen home.
+
+Red-Green-Refactor: write the new selector test first and show it fails under
+v0.10.0 semantics (or record why the dependency bump is inseparable), then bump
+the dependency and make it pass. For metadata, add the fields and run
+`cargo test -p weaver-cli --lib`; a missing field is a compile error, which is
+the red stage.
+
+### `EP-M4` Documentation and boundary reconciliation
+
+Update live documentation:
+
+- `docs/developers-guide.md` §2 and §15: v0.12.0, the fail-closed selector
+  rule, nested environment behaviour, and the metadata fields.
+- `docs/weaver-design.md` configuration contract: v0.12.0 and the same
+  behaviour notes.
+- `docs/rust-extricate-actuator-plugin-technical-design.md`: rename the
+  "ortho_config v0.10.0 impacts" section and describe the current behaviour, or
+  mark it historical and link the new ExecPlan.
+- `docs/users-guide.md`: note that a non-empty
+  `--config-path`/`WEAVER_CONFIG_PATH` must name a loadable file; a broken
+  selector no longer falls back.
+- `docs/orthoconfig-consumer-boundary.toml`: update task 12.1.1's gist and
+  review date, then regenerate the Markdown:
+
+  ```console
+  cargo run -p weaver-docs-gate --example render_boundary_matrix -- \
+    docs/orthoconfig-consumer-boundary.toml docs/orthoconfig-consumer-boundary.md
+  ```
+
+- `docs/contents.md`: index the new guides and this plan.
+
+Run the full gate sequence exactly as listed under "Concrete steps".
+
+### `EP-M5` Delivery
+
+Push the branch over SSH, refresh the tracking ref, create a draft PR tilted
+with `(#479)`, state `Closes #479`, and end the body with a `## References`
+section containing the Lody session URL. Then run `coderabbit review --agent`
+after each major milestone, clear concerns, and merge once the PR reaches
+equilibrium under the `pr-babysitting` contract.
+
+## Milestones and plateaus
+
+- `EP-M1` Documentation import and provenance.
+  Requirements: `REQ-DOCS`. Acceptance: hashes match, docs index updated, docs
+  gates pass. Conformance: no source change yet; no dependency or interface
+  change; historical guides untouched. Recovery: re-copy from the pinned
+  commit. Remaining: dependency and source work. Compatibility: none.
+
+- `EP-M2` Dependency alignment.
+  Requirements: `REQ-DEPS`. Acceptance: one resolved 0.12.0 family, default
+  features retained, compiler identity recorded. Conformance: no new direct
+  dependency; no feature widening. Recovery: `git checkout Cargo.lock` and
+  retry the targeted update. Remaining: source adaptation. Compatibility: none.
+
+- `EP-M3` Source and tests.
+  Requirements: `REQ-CONFIG`, `REQ-CLI`, `REQ-L10N`, `REQ-OUTPUT`. Acceptance:
+  focused config, CLI, and metadata suites pass; new regressions fail before
+  and pass after. Conformance: precedence policy stays in `weaver-config`; no
+  adapter movement. Recovery: revert the source commit and reapply per guide
+  section. Remaining: live documentation and full gates. Compatibility: none.
+
+- `EP-M4` Documentation and gates.
+  Requirements: `REQ-OUTPUT`, `REQ-GATES`, `REQ-DOCS`. Acceptance: all
+  sequential gates pass or have a recorded baseline failure; boundary matrix
+  regenerated and equal to its manifest. Conformance: no stale v0.10.0 claims
+  outside historical documents. Recovery: rerun the failing gate with its log.
+  Remaining: delivery. Compatibility: none.
+
+- `EP-M5` Delivery.
+  Requirements: `REQ-GATES`. Acceptance: draft PR created with the required
+  title/body, CodeRabbit clean, hosted CI green, merge completed. Conformance:
+  no release action taken. Recovery: push again after repair. Remaining: none.
+
+## Concrete steps
+
+Working directory: repository root
+(`/home/leynos/.lody/repos/github---leynos---weaver/worktrees/1c22f09a-f5af-467a-904c-494c70f749ab`).
+
+Documentation milestone:
+
+```console
+sha256sum docs/ortho-config-users-guide.md \
+  docs/ortho-config-v0-11-0-migration-guide.md \
+  docs/ortho-config-v0-12-0-migration-guide.md
+make check-fmt
+make markdownlint
+make nixie
+```
+
+Dependency milestone:
+
+```console
+cargo update -p ortho_config --precise 0.12.0
+cargo tree --locked -i ortho_config
+cargo tree --locked -e features -i ortho_config
+cargo metadata --locked --format-version 1 >/dev/null
+```
+
+Focused source checks:
+
+```console
+cargo test -p weaver-config --features cli --lib
+cargo test -p weaver-config --features cli --test configuration_precedence
+cargo test -p weaver-config --features cli --test configuration_failfast
+cargo test -p weaver-cli --lib
+cargo test -p weaver-cli --test main_entry
+cargo test -p weaver-cli --test command_surface  # if present
+```
+
+The full sequential gate order (run one at a time; each with `tee` and
+`pipefail`):
+
+```console
+set -o pipefail
+make check-fmt        2>&1 | tee /tmp/check-fmt-issue-479.out
+make typecheck        2>&1 | tee /tmp/typecheck-issue-479.out
+make lint             2>&1 | tee /tmp/lint-issue-479.out
+make test             2>&1 | tee /tmp/test-issue-479.out
+make markdownlint     2>&1 | tee /tmp/markdownlint-issue-479.out
+make nixie            2>&1 | tee /tmp/nixie-issue-479.out
+make test-workflow-contracts 2>&1 | tee /tmp/test-workflow-contracts-issue-479.out
+cargo test --workspace --all-targets --all-features --release 2>&1 | tee /tmp/test-release-issue-479.out
+cargo test --workspace --doc --release 2>&1 | tee /tmp/doc-test-issue-479.out
+```
+
+Known baseline caveat: default-profile `make test` may abort in `weaver-cards`
+Cranelift tests (`llvm.x86.sse2.pmulhu.w is not yet supported`); the release
+all-target and doctest runs are the authoritative full-workspace evidence.
+Record the exact baseline before attributing any failure to this migration.
+
+CodeRabbit milestone checks (foreground, no wakeup tool):
+
+```console
+coderabbit review --agent
+```
+
+If rate-limited, sleep `$(shuf -i 45-90 -n 1)` minutes with `vsleep`, then
+retry.
+
+## Validation and acceptance
+
+Behavioural acceptance:
+
+1. `weaver --config-path ./missing.toml --capabilities` exits non-zero and
+   names the missing explicit file, even when
+   `$XDG_CONFIG_HOME/weaver/config.toml` exists and is valid.
+2. `WEAVER_CONFIG_PATH=` (empty) still selects nothing and automatic discovery
+   runs.
+3. `weaver --locale en-US --capabilities` succeeds even when a file and the
+   environment supply a different locale, proving explicit-equals-default
+   precedence.
+4. `weaver --help` lists every existing flag and the localized summaries.
+5. The generated `target/generated-man/<target>/<profile>/weaver.1` contains
+   the existing flags, `definitions get`, and its localized summary.
+6. `cargo test --workspace --all-targets --all-features --release` passes on
+   the pinned Nightly, with the doctest run passing separately.
+7. The imported document hashes match the table above, and `git diff --check`
+   is clean.
+8. `docs/orthoconfig-consumer-boundary.md` equals the renderer output for its
+   TOML source.
+
+Quality criteria:
+
+- Tests: focused suites, the release all-target suite, and doctests pass; any
+  failure is reported with its log and cause.
+- Verification: every `INV-*` above has passing evidence.
+- Lint/typecheck: `make check-fmt`, `make typecheck`, `make lint`,
+  `make markdownlint`, and `make nixie` pass.
+- Performance: no performance change is expected; no benchmark is required.
+- Security: no new trust boundary or unsafe code is introduced.
+
+Quality method: run the commands in "Concrete steps" sequentially and keep the
+logs.
+
+## Idempotence and recovery
+
+- Re-copying the imported documents from the pinned commit is safe and
+  restores byte-identity.
+- `cargo update -p ortho_config --precise 0.12.0` is idempotent; if it
+  resolves an unexpected graph, restore `Cargo.lock` from Git and retry.
+- Focused tests are safe to rerun. Do not start a second full gate while one
+  is running; wait for the compile queue instead.
+- Commit after each milestone so a failed experiment can be reverted without
+  losing earlier evidence.
+- If the formatter rewrites an imported document, restore it from
+  `/tmp/ortho-config-src/repo` and investigate the formatter conflict rather
+  than accepting the rewrite.
+
+## Artefacts and notes
+
+Planning reconnaissance (obtained before implementation):
+
+- Upstream tag object `33317381aeab22b4639aa1733658b1c23e2baa2a` peels to
+  commit `00d273c3bf3fa0b8009195c67be354df907c4a41`.
+- The three supplied SHA-256 values match the checked-out files.
+- Base commit `b7c5309c9ffebde450b7ce893992fd2ad1c7562d`; worktree clean.
+- Compiler: `rustc 1.102.0-nightly (75a3786af 2026-11-30)`, LLVM 23.1.6,
+  `cargo 1.102.0-nightly (39eba940b 2026-11-27)`, nextest 0.9.133.
+- Pre-migration resolved packages: `ortho_config` 0.10.0,
+  `ortho_config_macros` 0.10.0, `ortho_l10n` 0.10.0.
+- Pre-migration `cargo tree --locked -i ortho_config` shows a single version
+  consumed by `weaver-config`, `weaverd`, `weaver-cli`, and its build
+  dependency.
+- `build-limits-status`: healthy, capacity 4, held 4, queue populated by other
+  agents at start.
+
+Implementation evidence will be appended here per milestone.
+
+## Interfaces and dependencies
+
+- `ortho_config = "0.12.0"` (caret, workspace) remains the only authorized
+  dependency change. Its version must match `ortho_config_macros` and
+  `ortho_l10n`.
+- `weaver_config::Config` keeps its public fields, accessors, `Default`, and
+  `PostMergeHook` contract. No new public Weaver type is introduced.
+- `crates/weaver-cli/src/command_ir/mod.rs` keeps `project`, `project_node`,
+  `field_metadata`, and `sections_metadata` signatures. The only change is
+  populating the new upstream fields with `None`.
+- `crates/weaver-cli/src/help.rs` keeps `config_field_arg(F: &FieldMetadata)`
+  and its clap mapping. It must ignore the new `profile_field` field.
+- The new regression tests belong to `weaver-config` integration tests and
+  use the existing `MapEnv`, `TempDir`, and `cap_std` helpers. Do not add a new
+  test dependency.
+- Reuse policy: the existing `Harness` in `configuration_precedence.rs` owns
+  environment injection; extend it rather than creating a parallel harness. The
+  `sections_metadata` and `field_metadata` helpers remain the single metadata
+  constructors in production.
+
+## Revision note
+
+- 2026-12-02: Initial plan drafted after reconnaissance. Status set to
+  `IN PROGRESS` under the user's standing delivery request; remaining work is
+  the five milestones above.

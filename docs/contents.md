@@ -101,13 +101,20 @@ readers can find the source of truth without scanning the whole tree.
   - Proposed delivery path from positive structural queries to versioned
     selector streams and explicit downstream actuation.
 - [Ortho-config user's guide](ortho-config-users-guide.md)
-  - Operational guide for configuration layering and ortho-config usage.
+  - Operational guide for configuration layering and ortho-config usage, pinned
+    to the published OrthoConfig v0.12.0 release.
 - [Ortho-config v0.9.0 migration guide](ortho-config-v0-9-0-migration-guide.md)
   - Historical Weaver adoption notes for the published ortho-config v0.9.0
     release.
 - [Ortho-config v0.10.0 migration guide](ortho-config-v0-10-0-migration-guide.md)
   - Published OrthoConfig v0.10.0 migration guide.
+- [Ortho-config v0.11.0 migration guide](ortho-config-v0-11-0-migration-guide.md)
+  - Published OrthoConfig v0.11.0 migration guide.
+- [Ortho-config v0.12.0 migration guide](ortho-config-v0-12-0-migration-guide.md)
+  - Published OrthoConfig v0.12.0 migration guide.
 - [Ortho-config v0.10.0 migration ExecPlan][issue-368-execplan]
+  - Living provenance, applicability, implementation, and validation record.
+- [Ortho-config v0.12.0 migration ExecPlan][issue-479-execplan]
   - Living provenance, applicability, implementation, and validation record.
 - [Ortho-config v0.8.0 migration guide](ortho-config-v0-8-0-migration-guide.md)
   - Historical Weaver-specific adoption notes for the v0.8.0 upgrade.
@@ -156,3 +163,6 @@ readers can find the source of truth without scanning the whole tree.
 
 [issue-368-execplan]:
   <execplans/issue-368-migrate-from-ortho-config-v0-9-0-to-v0-10-0.md>
+
+[issue-479-execplan]:
+  <execplans/issue-479-migrate-from-ortho-config-v0-10-0-to-v0-12-0.md>
