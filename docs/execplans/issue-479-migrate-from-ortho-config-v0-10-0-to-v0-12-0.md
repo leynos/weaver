@@ -278,7 +278,10 @@ releases and their additional metadata fields.
   content and confuse the document index. The mapping table is therefore the
   authoritative route and the imported bytes stay exact. The `docs/contents.md`
   user's-guide entry now carries a prominent clickable note that routes readers
-  to the prefixed local copies and to this plan's full map. Date/Author:
+  to the prefixed local copies and to this plan's full map. After the formal
+  review's final thread, a minimal unindexed navigation page at
+  `docs/v0-12-0-migration-guide.md` now resolves those literal links without
+  duplicating the guide; the imported bytes remain exact. Date/Author:
   2026-12-02, session agent.
 - D8. Decision: do not edit the upstream `main` error-handling example in the
   imported user's guide even though its `other` branch returns success.
@@ -1308,3 +1311,8 @@ evidence remains for EP-M5.
   added D21 for the 800-line tolerance. The imported upstream documents remain
   byte-identical; their link and erratum findings are dispositioned through the
   recorded link map and erratum.
+- 2026-12-03: Added the minimal unindexed navigation page
+  `docs/v0-12-0-migration-guide.md` so the literal relative links inside the
+  byte-identical user's-guide import resolve locally. The imported bytes and
+  hashes are unchanged; D6 records the revision. This closes the last
+  unresolved review thread without editing the import.
