@@ -5,8 +5,10 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: IN PROGRESS (standing approval recorded in issue #479 and the delivery
-request)
+Status: IN PROGRESS
+
+Approval: the delivery request and issue #479 provide standing approval; no
+separate approval gate applies.
 
 Branch: `issue-479-migrate-from-ortho-config-v0-10-0-to-v0-12-0`
 
@@ -216,13 +218,21 @@ releases and their additional metadata fields.
   the v0.11.0 guide states `_with_sources` keeps working; a mechanical rewrite
   would enlarge the diff without changing behaviour. Date/Author: 2026-12-02,
   session agent.
-- D6. Decision: do not rewrite the three `v0-12-0-migration-guide.md` links in
-  the imported user's guide, even though they do not resolve under Weaver's
-  prefixed local names. Rationale: issue #479 requires byte-for-byte imports
-  and explicitly permits a recorded relative-link mapping. The mapping table
-  above names the literal targets, their upstream paths, and the local reading
-  targets, including the three affected line numbers. Editing the import would
-  break the SHA-256 provenance that the same requirement demands. Date/Author:
+- D6. Decision: do not rewrite any relative link in the imported documents,
+  including the three `v0-12-0-migration-guide.md` links in the user's guide
+  and the `users-guide.md` links in both migration guides. Rationale: issue
+  #479 requires byte-for-byte imports and explicitly permits a recorded
+  relative-link mapping. The mapping table above names the literal targets,
+  their upstream paths, and the local reading targets, including the three
+  affected user's-guide line numbers. Weaver has no documentation-site redirect
+  or link-resolution layer: the Markdown is read directly from the repository,
+  so a missing path cannot be redirected without adding stub files that
+  duplicate the upstream document. `users-guide.md` and `developers-guide.md`
+  already name different Weaver documents, so a stub cannot fix those
+  collisions either. Editing the imports would break the SHA-256 provenance
+  that the same requirement demands; providing stubs would add non-upstream
+  content and confuse the document index. The mapping table is therefore the
+  authoritative route and the imported bytes stay exact. Date/Author:
   2026-12-02, session agent.
 - D7. Decision: count untracked files separately in the tolerance checks.
   Rationale: `git diff --numstat` omits untracked paths, so a new source file
