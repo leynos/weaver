@@ -395,16 +395,18 @@ releases and their additional metadata fields.
   Rust line budget. Date/Author: 2026-12-02, session agent.
 - D20. Decision: decline the pre-merge request to add `proptest` properties for
   the four merge invariants, and keep the fixed contract witnesses. Rationale:
-  `ortho_config` 0.12.0 implements the layer merge, null reset, nested-sibling
-  merge, and scalar/object conflict, and property-tests them upstream in
-  `src/csv_env/merge_proptests.rs` (shared parents, prefix conflicts,
-  scalar/object collisions, and non-conflicting leaves). Weaver's only
-  repository-owned merge logic is the post-merge normalisation, which already
-  has `merged_capability_overrides_are_normalised_and_last_wins`. The new tests
-  assert Weaver's adoption of the documented interface under `AXIOM-UPSTREAM`;
-  generating layer stacks would verify the dependency's internals and would not
-  increase coverage of Weaver code. The `extends` boundary tests remain
-  parameterised. Date/Author: 2026-12-02, session agent.
+  `ortho_config` 0.12.0 property-tests the five-tier precedence in
+  `src/profile/tests_precedence.rs` and environment-dictionary
+  merging/conflicts in `src/csv_env/merge_proptests.rs` (shared parents, prefix
+  conflicts, scalar/object collisions, and non-conflicting leaves). It does not
+  property-test append-vector ordering or null resets; those remain documented
+  upstream behaviours relied on under `AXIOM-UPSTREAM`, with Weaver's fixed
+  cases verifying adoption. Weaver's only repository-owned merge logic is the
+  post-merge normalisation, which already has
+  `merged_capability_overrides_are_normalised_and_last_wins`. Generating layer
+  stacks would verify the dependency's internals and would not increase
+  coverage of Weaver code. The `extends` boundary tests remain parameterised.
+  Date/Author: 2026-12-02, session agent.
 
 ## Outcomes & retrospective
 
@@ -1267,3 +1269,8 @@ evidence remains for EP-M5.
   and the `extends` advice directs operators to flatten or consolidate the
   chain instead of splitting it into disconnected chains. The guide changes are
   documentation-only; the Rust tree is unchanged.
+- 2026-12-02: Corrected D20 after the v10 assessments: upstream property-tests
+  five-tier precedence and environment-dictionary merging/conflicts, not
+  append-vector ordering or null resets. Those two behaviours are recorded as
+  documented upstream contracts relied on under `AXIOM-UPSTREAM`, with Weaver's
+  fixed cases verifying adoption.
