@@ -232,7 +232,18 @@ releases and their additional metadata fields.
   collisions either. Editing the imports would break the SHA-256 provenance
   that the same requirement demands; providing stubs would add non-upstream
   content and confuse the document index. The mapping table is therefore the
-  authoritative route and the imported bytes stay exact. Date/Author:
+  authoritative route and the imported bytes stay exact. The `docs/contents.md`
+  user's-guide entry now carries a prominent clickable note that routes readers
+  to the prefixed local copies and to this plan's full map. Date/Author:
+  2026-12-02, session agent.
+- D8. Decision: do not edit the upstream `main` error-handling example in the
+  imported user's guide even though its `other` branch returns success.
+  Rationale: the example is upstream documentation content inside a
+  byte-identical import; editing it breaks the required SHA-256 provenance. The
+  finding does not describe Weaver code: `weaver` and `weaverd` have their own
+  entrypoints, and their nonzero-exit behaviour is covered by
+  `crates/weaver-cli/tests/main_entry.rs`. Report the upstream documentation
+  defect to the maintainer rather than changing the imported copy. Date/Author:
   2026-12-02, session agent.
 - D7. Decision: count untracked files separately in the tolerance checks.
   Rationale: `git diff --numstat` omits untracked paths, so a new source file

@@ -103,6 +103,10 @@ readers can find the source of truth without scanning the whole tree.
 - [Ortho-config user's guide](ortho-config-users-guide.md)
   - Operational guide for configuration layering and ortho-config usage, pinned
     to the published OrthoConfig v0.12.0 release.
+  - The imported OrthoConfig guides are byte-for-byte upstream copies, so their
+    relative links name upstream files rather than Weaver's prefixed copies.
+    Use these index entries when reading locally; the
+    [v0.12.0 migration ExecPlan][issue-479-execplan] records the full link map.
 - [Ortho-config v0.9.0 migration guide](ortho-config-v0-9-0-migration-guide.md)
   - Historical Weaver adoption notes for the published ortho-config v0.9.0
     release.
