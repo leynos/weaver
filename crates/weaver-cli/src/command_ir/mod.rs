@@ -49,6 +49,8 @@ fn project_node(node: &CommandNode, depth: usize) -> Result<DocMetadata, Project
         fields: node.arguments.iter().map(field_metadata).collect(),
         subcommands: project_children(node, depth)?,
         behaviour: None,
+        renderer: None,
+        output: None,
         profiles: None,
         windows: None,
     })
@@ -101,6 +103,7 @@ fn field_metadata(argument: &CommandArgument) -> FieldMetadata {
         examples: Vec::new(),
         links: Vec::new(),
         notes: Vec::new(),
+        profile_field: None,
     }
 }
 

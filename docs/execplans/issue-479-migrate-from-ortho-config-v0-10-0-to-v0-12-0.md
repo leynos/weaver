@@ -164,12 +164,23 @@ releases and their additional metadata fields.
 - [x] (2026-12-02) Resolve upstream tag `v0.12.0` to commit
   `00d273c3bf3fa0b8009195c67be354df907c4a41` and verify the three supplied
   SHA-256 values.
-- [ ] `EP-M1` Import the v0.12.0 user's guide and the v0.11.0/v0.12.0 migration
-  guides, index them, and pass the documentation gates.
-- [ ] `EP-M2` Align the workspace requirement and lockfile at 0.12.0, verify
-  the resolved graph and Rust floors, and record the compiler identity.
+- [x] `EP-M1` Import the v0.12.0 user's guide and the v0.11.0/v0.12.0
+  migration guides, index them, and pass the documentation gates. Commits
+  `895fe934`, `45be56b0`, `5a887133`, and `57e40429`; all three imported hashes
+  verified after every formatter run.
+- [x] `EP-M1` CodeRabbit rounds dispositioned: two tolerance/link findings
+  fixed; the remaining link-collision and upstream-example findings recorded as
+  D6 and D8 under the byte-identity requirement.
+- [x] `EP-M2` Align the workspace requirement and lockfile at 0.12.0, verify
+  the resolved graph and Rust floors, and record the compiler identity. Commit
+  pending; `cargo update -p ortho_config --precise 0.12.0` changed only the
+  three OrthoConfig packages. Resolved features are `default`, `serde_json`, and
+  `toml`; every package declares `rust-version = 1.89.0`, below the workspace
+  floor of 1.90.
 - [ ] `EP-M3` Adopt the v0.11.0/v0.12.0 metadata fields and add regression
-  coverage for selectors, nested environment keys, and precedence.
+  coverage for selectors, nested environment keys, and precedence. Code and
+  focused tests are complete; the `compile_time` trybuild contract is running
+  before the functional commit.
 - [ ] `EP-M4` Reconcile live documentation and the generated boundary matrix,
   then run the full sequential gates.
 - [ ] `EP-M5` Push over SSH, create the draft PR, obtain CodeRabbit equilibrium,
@@ -249,8 +260,36 @@ releases and their additional metadata fields.
   Rationale: `git diff --numstat` omits untracked paths, so a new source file
   could otherwise escape the file and code budgets. Date/Author: 2026-12-02,
   session agent.
+- D9. Decision: treat the dependency bump and the source adaptation as one
+  atomic plateau, so the new regressions were executed after the v0.12.0 bump
+  rather than against v0.10.0 first. Rationale: two of the new tests import
+  `ortho_config::MAX_EXTENDS_DEPTH` and the metadata literals use the
+  v0.11.0/v0.12.0-only `renderer`, `output`, and `profile_field` fields, so the
+  test sources cannot compile against v0.10.0. The red stage is represented by
+  the upstream changelog's documented old behaviour and by the tests' explicit
+  witnesses: the missing-selector test writes a valid XDG candidate that the
+  old loader would have accepted, and the scalar/object conflict test would
+  have resolved by enumeration order. Returning to v0.10.0 solely to
+  demonstrate those failures would have required a second lockfile rewrite and
+  a full rebuild, with no additional evidence. Date/Author: 2026-12-02, session
+  agent.
+- D10. Decision: place the v0.12 source-contract tests in a new
+  `crates/weaver-config/tests/configuration_sources.rs` file with small local
+  helpers instead of extending `configuration_precedence.rs`. Rationale: the
+  precedence file is already 406 lines, above the repository's 400-line file
+  limit, and adding eight tests plus helpers there would worsen the violation.
+  The new file keeps each binary focused; the precedence harness remains the
+  single BDD fixture for layered precedence. Date/Author: 2026-12-02, session
+  agent.
 
 ## Outcomes & retrospective
+
+Interim outcome (2026-12-02): the three upstream documents are imported with
+verified hashes and green documentation gates; the dependency graph resolves a
+single OrthoConfig 0.12.0 with default features; the metadata slots are
+adapted; and eight source-contract regressions plus the existing focused
+suites pass. The trybuild downstream fixture is compiling before the functional
+commit. No acceptance criterion has been waived.
 
 To be completed at each milestone and at delivery. The final entry must compare
 the delivered behaviour against the purpose above, list any unavailable gates
@@ -565,22 +604,22 @@ fields and derive attributes before editing.
 Apply the two migration guides section by section. The applicability matrix is
 the working record:
 
-| Guide section                              | Weaver decision                                                                                                                                                                                  | Evidence                    |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
-| Update dependencies                        | Apply: workspace requirement and lockfile at 0.12.0.                                                                                                                                             | `cargo tree`, lockfile.     |
-| Nested environment keys                    | Apply only to the compatibility matrix: Weaver's published fields are scalars and top-level collections, so no product key nests. Add a focused fixture proving the upstream rule still behaves. | New `MapEnv` test.          |
-| CLI and key precedence                     | Preserve; the existing explicit-default scenario already covers it.                                                                                                                              | `configuration_precedence`. |
-| Missing required values                    | Inapplicable to production: Weaver has no derived required fields. Do not match on the new variant.                                                                                              | Derive inventory.           |
-| Subcommand bounds (`RequiredConfigSchema`) | Inapplicable: no typed subcommand loader.                                                                                                                                                        | Symbol inventory.           |
-| Explicit configuration selectors           | Apply: add the fail-closed regression and user-facing note.                                                                                                                                      | New BDD/integration test.   |
-| Windows path shapes                        | Inapplicable on Linux; confirm no test asserts the old process-drive behaviour. Record the upstream contract as an axiom.                                                                        | Platform audit.             |
-| Deep `extends` chains                      | Not used beyond one level; confirm the existing missing-parent test still passes. Optionally add a shallow-chain success case.                                                                   | `configuration_failfast`.   |
-| Nested `cli(...)` keys and spellings       | Review every attribute: Weaver uses only `long`, `value_name`; no near-miss keys.                                                                                                                | Attribute inventory.        |
-| Metadata construction                      | Apply: add `renderer: None` and `output: None` to `DocMetadata`, `profile_field: None` to `FieldMetadata`, and compare them in the canonical projection.                                         | `command_ir` tests.         |
-| Roff helper calls                          | Inapplicable: Weaver does not depend on `cargo-orthohelp`.                                                                                                                                       | Manifest audit.             |
-| Generated documentation                    | Regenerate the man page through the build; no committed snapshots contain IR JSON.                                                                                                               | `main_entry` test.          |
-| Adopt new capabilities                     | None adopted; record D3.                                                                                                                                                                         | Diff review.                |
-| Fluent isolation marks                     | Not adopted: leaving the builder unset preserves bundle settings.                                                                                                                                | Localizer audit.            |
+| Guide section                              | Weaver decision                                                                                                                                                                                                      | Evidence                                                                                                                                    |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Update dependencies                        | Apply: workspace requirement and lockfile at 0.12.0.                                                                                                                                                                 | `cargo tree`, lockfile.                                                                                                                     |
+| Nested environment keys                    | Applied: `WEAVER_DAEMON_SOCKET__{TRANSPORT,HOST,PORT}` merge into one socket value; a scalar parent plus a nested child conflicts.                                                                                   | `configuration_sources::nested_environment_siblings_merge_under_one_object`, `scalar_and_object_environment_keys_conflict`.                 |
+| CLI and key precedence                     | Preserve; the existing explicit-default scenario already covers it.                                                                                                                                                  | `configuration_precedence`.                                                                                                                 |
+| Missing required values                    | Inapplicable to production: Weaver has no derived required fields. Do not match on the new variant.                                                                                                                  | Derive inventory.                                                                                                                           |
+| Subcommand bounds (`RequiredConfigSchema`) | Inapplicable: no typed subcommand loader.                                                                                                                                                                            | Symbol inventory.                                                                                                                           |
+| Explicit configuration selectors           | Applied: a missing explicit selector fails beside a valid XDG candidate; an empty selector still permits automatic discovery.                                                                                        | `configuration_sources::missing_explicit_selector_fails_even_when_an_automatic_candidate_loads`, `empty_explicit_selector_selects_nothing`. |
+| Windows path shapes                        | Inapplicable on Linux; confirm no test asserts the old process-drive behaviour. Record the upstream contract as an axiom.                                                                                            | Platform audit.                                                                                                                             |
+| Deep `extends` chains                      | Applied: a three-file chain loads and a chain of `MAX_EXTENDS_DEPTH + 1` files fails with the depth diagnostic.                                                                                                      | `configuration_sources::extends_chain_within_the_depth_limit_loads`, `extends_chain_beyond_the_depth_limit_fails`.                          |
+| Nested `cli(...)` keys and spellings       | Review every attribute: Weaver uses only `long`, `value_name`; no near-miss keys.                                                                                                                                    | Attribute inventory.                                                                                                                        |
+| Metadata construction                      | Applied: `DocMetadata` carries `renderer: None` and `output: None`; `FieldMetadata` carries `profile_field: None`; the canonical projection compares all three, and the downstream fixture asserts they stay absent. | `command_ir` tests, `main_entry`, `public_api` trybuild.                                                                                    |
+| Roff helper calls                          | Inapplicable: Weaver does not depend on `cargo-orthohelp`.                                                                                                                                                           | Manifest audit.                                                                                                                             |
+| Generated documentation                    | Regenerate the man page through the build; no committed snapshots contain IR JSON.                                                                                                                                   | `main_entry` test.                                                                                                                          |
+| Adopt new capabilities                     | None adopted; record D3.                                                                                                                                                                                             | Diff review.                                                                                                                                |
+| Fluent isolation marks                     | Not adopted: leaving the builder unset preserves bundle settings.                                                                                                                                                    | Localizer audit.                                                                                                                            |
 
 Source edits expected:
 
@@ -805,6 +844,60 @@ Planning reconnaissance (obtained before implementation):
 - `build-limits-status`: healthy, capacity 4, held 4, queue populated by other
   agents at start.
 
+Pre-migration focused baseline (2026-12-02, pinned Nightly):
+
+| Command                                                                      | Result                |
+| ---------------------------------------------------------------------------- | --------------------- |
+| `cargo test -p weaver-config --features cli --lib`                           | 58 passed, 0 failed   |
+| `cargo test -p weaver-config --features cli --test configuration_precedence` | 9 passed, 0 failed    |
+| `cargo test -p weaver-config --features cli --test configuration_failfast`   | 2 passed, 0 failed    |
+| `cargo test -p weaver-cli --lib`                                             | 205 passed, 3 ignored |
+| `cargo test -p weaver-cli --test main_entry`                                 | 14 passed, 0 failed   |
+
+Feature combination under test: workspace default features plus
+`weaver-config`'s `cli` feature; the full gates use
+`--workspace --all-targets --all-features`. Logs:
+`/tmp/test-config-lib-baseline-issue-479.out`,
+`/tmp/test-config-integration-baseline-issue-479.out`,
+`/tmp/test-cli-baseline-issue-479.out`.
+
+The full-workspace inventory is recorded by
+`cargo nextest list --workspace --all-targets --all-features` in
+`/tmp/nextest-list-baseline-issue-479.out`: **1,740 listed tests** before the
+migration. The migrated inventory is expected to be 1,748 because this plan
+adds eight `configuration_sources` regressions; any other delta needs an
+explanation.
+
+EP-M2 dependency evidence (2026-12-02):
+
+| Constraint                     | Before | After  |
+| ------------------------------ | ------ | ------ |
+| Workspace declaration          | 0.10.0 | 0.12.0 |
+| Resolved `ortho_config`        | 0.10.0 | 0.12.0 |
+| Resolved `ortho_config_macros` | 0.10.0 | 0.12.0 |
+| Resolved `ortho_l10n`          | 0.10.0 | 0.12.0 |
+
+The `Cargo.lock` diff contains only those three package entries and their
+checksums; no transitive dependency changed.
+`cargo tree --locked -i ortho_config` shows a single 0.12.0 version shared by
+`weaver-config`, `weaverd`, `weaver-cli`, and the CLI build dependency.
+`cargo tree --locked -e features -i ortho_config` shows `default`,
+`serde_json`, and `toml`. `cargo metadata --locked` reports
+`rust-version = 1.89.0` for all three packages.
+
+EP-M3 focused evidence (2026-12-02, pinned Nightly):
+
+| Command                                                                      | Result                               |
+| ---------------------------------------------------------------------------- | ------------------------------------ |
+| `cargo test -p weaver-config --features cli --test configuration_sources`    | 8 passed, 0 failed (new regressions) |
+| `cargo test -p weaver-config --features cli --lib`                           | 58 passed, 0 failed (unchanged)      |
+| `cargo test -p weaver-config --features cli --test configuration_precedence` | 9 passed, 0 failed                   |
+| `cargo test -p weaver-config --features cli --test configuration_failfast`   | 2 passed, 0 failed                   |
+| `cargo test -p weaver-cli --lib`                                             | 205 passed, 3 ignored (unchanged)    |
+| `cargo test -p weaver-cli --test main_entry`                                 | 14 passed, 0 failed                  |
+| `cargo clippy -p weaver-config --all-targets --all-features`                 | Passed after two test-only repairs   |
+| `cargo clippy -p weaver-cli --all-targets --all-features`                    | Passed                               |
+
 Implementation evidence will be appended here per milestone.
 
 ## Interfaces and dependencies
@@ -822,13 +915,20 @@ Implementation evidence will be appended here per milestone.
 - The new regression tests belong to `weaver-config` integration tests and
   use the existing `MapEnv`, `TempDir`, and `cap_std` helpers. Do not add a new
   test dependency.
-- Reuse policy: the existing `Harness` in `configuration_precedence.rs` owns
-  environment injection; extend it rather than creating a parallel harness. The
-  `sections_metadata` and `field_metadata` helpers remain the single metadata
-  constructors in production.
+- Reuse policy: `configuration_precedence.rs`'s `Harness` remains the single
+  BDD fixture for layered precedence. The v0.12 source-contract tests live in
+  `configuration_sources.rs` with small local helpers, because the precedence
+  file already exceeds the 400-line file limit. The `sections_metadata` and
+  `field_metadata` helpers remain the single metadata constructors in
+  production.
 
 ## Revision note
 
 - 2026-12-02: Initial plan drafted after reconnaissance. Status set to
   `IN PROGRESS` under the user's standing delivery request; remaining work is
   the five milestones above.
+- 2026-12-02: Recorded the pre-migration baseline and the EP-M2 dependency
+  evidence, updated the applicability matrix with the executed regressions,
+  and added D9 (atomic dependency/source plateau) and D10 (separate source
+  test file). No scope change; EP-M3 validation and the documentation
+  milestone remain.

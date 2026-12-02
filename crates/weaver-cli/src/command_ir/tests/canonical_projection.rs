@@ -87,6 +87,8 @@ fn command(
         fields,
         subcommands,
         behaviour: None,
+        renderer: None,
+        output: None,
         profiles: None,
         windows: None,
     }
@@ -118,6 +120,7 @@ fn field(name: &str, help_id: &str, value_name: &str) -> FieldMetadata {
         examples: Vec::new(),
         links: Vec::new(),
         notes: Vec::new(),
+        profile_field: None,
     }
 }
 
@@ -172,6 +175,8 @@ fn assert_canonical_identity(expected: &DocMetadata, actual: &DocMetadata, path:
 fn assert_canonical_options(expected: &DocMetadata, actual: &DocMetadata, path: &str) {
     assert_eq!(actual.sections, expected.sections, "{path}.sections");
     assert_eq!(actual.behaviour, expected.behaviour, "{path}.behaviour");
+    assert_eq!(actual.renderer, expected.renderer, "{path}.renderer");
+    assert_eq!(actual.output, expected.output, "{path}.output");
     assert_eq!(actual.profiles, expected.profiles, "{path}.profiles");
     assert_eq!(actual.windows, expected.windows, "{path}.windows");
 }
