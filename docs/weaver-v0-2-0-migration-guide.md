@@ -61,9 +61,9 @@ Nested environment variables under one prefix now merge into one object. For
 example, these three variables combine into one daemon socket endpoint:
 
 ```sh
-WEAVER_DAEMON_SOCKET__TRANSPORT=tcp
-WEAVER_DAEMON_SOCKET__HOST=127.0.0.1
-WEAVER_DAEMON_SOCKET__PORT=6200
+export WEAVER_DAEMON_SOCKET__TRANSPORT=tcp
+export WEAVER_DAEMON_SOCKET__HOST=127.0.0.1
+export WEAVER_DAEMON_SOCKET__PORT=6200
 ```
 
 A scalar parent and a nested child for the same object cannot both be set. The
@@ -72,8 +72,8 @@ following pair is a configuration error.
 ### Before: both spellings set
 
 ```sh
-WEAVER_DAEMON_SOCKET=tcp://127.0.0.1:6200
-WEAVER_DAEMON_SOCKET__HOST=127.0.0.1
+export WEAVER_DAEMON_SOCKET=tcp://127.0.0.1:6200
+export WEAVER_DAEMON_SOCKET__HOST=127.0.0.1
 ```
 
 ### After: one spelling only
@@ -81,9 +81,9 @@ WEAVER_DAEMON_SOCKET__HOST=127.0.0.1
 ```sh
 # Keep one spelling. The nested form is:
 unset WEAVER_DAEMON_SOCKET
-WEAVER_DAEMON_SOCKET__TRANSPORT=tcp
-WEAVER_DAEMON_SOCKET__HOST=127.0.0.1
-WEAVER_DAEMON_SOCKET__PORT=6200
+export WEAVER_DAEMON_SOCKET__TRANSPORT=tcp
+export WEAVER_DAEMON_SOCKET__HOST=127.0.0.1
+export WEAVER_DAEMON_SOCKET__PORT=6200
 ```
 
 Alternatively, unset the nested variables and keep the scalar value.
@@ -92,8 +92,10 @@ Alternatively, unset the nested variables and keep the scalar value.
 
 OrthoConfig v0.12.0 follows at most 64 files in one `extends` chain. The loader
 stops before reading the file that would exceed the limit, so Weaver names the
-chain resolved so far and the rejected file. Flatten the chain or split it into
-shorter chains that each stay below the limit.
+chain resolved so far and the rejected file. Flatten or consolidate the chain
+while preserving the merge order; each file names at most one parent, so a
+separate chain is not a substitute for an overlong one unless the configuration
+is loaded independently.
 
 ## What does not need to change
 
@@ -105,8 +107,8 @@ shorter chains that each stay below the limit.
 
 - [ ] List every non-empty `--config-path` and `WEAVER_CONFIG_PATH` value and
   confirm each file exists, is readable, and parses.
-- [ ] Omit `--config-path`, or unset `WEAVER_CONFIG_PATH`, when automatic
-  discovery should choose the configuration.
+- [ ] Omit `--config-path` and unset `WEAVER_CONFIG_PATH` (or set it to an
+  empty value) when automatic discovery should choose the configuration.
 - [ ] Search the environment for a scalar parent and nested children under the
   same prefix, and remove one spelling.
 - [ ] Count the files in each `extends` chain and reduce any chain longer than
@@ -141,7 +143,8 @@ An `extends` chain that is too deep reports:
 extends chain exceeds the maximum depth of 64 files: <chain>
 ```
 
-Flatten the chain or split it into shorter chains.
+Flatten or consolidate the chain while preserving the merge order; use separate
+chains only for configurations loaded independently.
 
 ## References
 

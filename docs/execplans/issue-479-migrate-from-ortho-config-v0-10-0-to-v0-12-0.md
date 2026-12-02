@@ -1261,3 +1261,9 @@ evidence remains for EP-M5.
   ignored), the canonical `make test` pass (1,754 of 1,754, 4 skipped; 120
   doctests), and the five documentation gates. Remaining work is the push,
   hosted CI, reassessment, readiness, and merge.
+- 2026-12-02: Applied the v9 ExecPlan assessment and local-review corrections
+  to the migration guide: the nested environment examples now export their
+  variables, the discovery checklist requires clearing both selector sources,
+  and the `extends` advice directs operators to flatten or consolidate the
+  chain instead of splitting it into disconnected chains. The guide changes are
+  documentation-only; the Rust tree is unchanged.
