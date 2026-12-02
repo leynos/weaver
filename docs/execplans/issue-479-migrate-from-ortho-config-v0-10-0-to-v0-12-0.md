@@ -172,9 +172,10 @@ releases and their additional metadata fields.
   fixed; the remaining link-collision and upstream-example findings recorded as
   D6 and D8 under the byte-identity requirement.
 - [x] `EP-M2` Align the workspace requirement and lockfile at 0.12.0, verify
-  the resolved graph and Rust floors, and record the compiler identity. Commit
-  pending; `cargo update -p ortho_config --precise 0.12.0` changed only the
-  three OrthoConfig packages. Resolved features are `default`, `serde_json`, and
+  the resolved graph and Rust floors, and record the compiler identity. The
+  change is in commit `827670b3`;
+  `cargo update -p ortho_config --precise 0.12.0` changed only the three
+  OrthoConfig packages. Resolved features are `default`, `serde_json`, and
   `toml`; every package declares `rust-version = 1.89.0`, below the workspace
   floor of 1.90.
 - [x] `EP-M3` Adopt the v0.11.0/v0.12.0 metadata fields and add regression
@@ -184,9 +185,15 @@ releases and their additional metadata fields.
   tests, the unchanged focused suites, focused Clippy, and the 30-minute
   `compile_time` trybuild contract pass. CodeRabbit reviews of the committed
   candidate are clean after the review repairs.
-- [ ] `EP-M4` Reconcile live documentation and the generated boundary matrix,
-  then run the full sequential gates. Live docs are edited and the boundary
-  matrix is regenerated; commit and full gates remain.
+- [x] `EP-M4` Reconcile live documentation and the generated boundary matrix.
+  Commit `9b553b07` updates the live guides, regenerates the boundary matrix,
+  and records the adoption decision. Nine of the ten sequential gates pass on
+  that candidate, including the release all-target suite with 1,743 passed and
+  the doctest suite with 100 passed. `make test` hits the documented nextest
+  900 s global timeout with zero tests run; the supplemental debug fallback
+  passed 974 tests with no failures before it was stopped at coordinator
+  direction. The release suite covers the same tests and is authoritative.
+  Local CodeScene delta reports no issues across all 21 modified files.
 - [ ] `EP-M5` Push over SSH, create the draft PR, obtain CodeRabbit equilibrium,
   and merge.
 - [ ] Post-merge: confirm the merge commit and leave release to the maintainer.
@@ -299,19 +306,51 @@ releases and their additional metadata fields.
   file. CodeRabbit raised this as an unverified finding; the signature
   `with_var(key: impl Into<String>, value: impl AsRef<OsStr>)` confirms the fix
   is available. Date/Author: 2026-12-02, session agent.
+- D12. Decision: accept the release all-target suite as the authoritative
+  local test evidence after `make test` hit the documented nextest 900 s global
+  timeout with zero tests run. Rationale: the timeout fired while setup scripts
+  were still building nested fixtures under a saturated compile queue; it is a
+  harness condition, not a test failure. The release suite ran the same
+  workspace inventory (51 binaries, 1,743 passed, 4 ignored, 0 failed),
+  including every pyrefly e2e suite and all four `compile_time` contracts.
+  Date/Author: 2026-12-02, session agent.
+- D13. Decision: record the supplemental debug fallback as a stopped
+  evidence-gap run, not as a pyrefly hang. Rationale: the coordinator stopped
+  it after 2,733 s on the belief that `definition_snapshots` was stuck, but the
+  log shows that binary passed 9/9 in 687 s and the run was progressing. The
+  release lane later passed the same `weaver_graph` pyrefly test in 647 s. The
+  honest disposition is that the fallback was incomplete by coordinator choice,
+  while the release lane supplies the missing coverage. Date/Author:
+  2026-12-02, session agent.
+- D14. Decision: treat the local CodeScene delta as clear. Rationale:
+  `cs delta origin/main issue-479-... --output-format json --include-metadata`
+  reported `status: no-issues-found` across all 21 modified files, including
+  the six code-health eligible files. Date/Author: 2026-12-02, session agent.
 
 ## Outcomes & retrospective
 
-Interim outcome (2026-12-02): the three upstream documents are imported with
+Local outcome (2026-12-02): the three upstream documents are imported with
 verified hashes and green documentation gates; the dependency graph resolves a
 single OrthoConfig 0.12.0 with default features; the metadata slots are
 adapted; and eight source-contract regressions plus the existing focused suites
-pass. The trybuild downstream fixture is compiling before the functional
-commit. No acceptance criterion has been waived.
+pass. Nine of the ten requested full gates pass, including the release
+all-target suite (1,743 passed, 4 ignored, 0 failed) and doctests (100 passed,
+10 ignored). The only red gate, `make test`, is the documented nextest 900 s
+global timeout with zero tests run under a saturated compile queue; the release
+lane covers the same inventory. The local CodeScene delta is clear. No
+behavioural acceptance criterion has been waived.
 
-To be completed at each milestone and at delivery. The final entry must compare
-the delivered behaviour against the purpose above, list any unavailable gates
-with exact causes, and reconcile every discovery with the conformance basis.
+Delivery outcome (PR, hosted CI, CodeRabbit equilibrium, merge) is recorded in
+the PR conversation and the EP-M5 Progress entry. Any hosted failure that
+cannot be cleared within the assignment is reported with its exact cause and
+log rather than being described as passing.
+
+The retrospective lesson is that the nextest setup scripts are the fragile part
+of `make test` on a shared host: they spend their budget compiling nested
+fixtures, so the release lane is the reliable local full-suite evidence when
+the queue is busy. The coordinator also stopped the debug fallback on a misread
+hang; the log showed it was still passing tests. Future babysitting should read
+the per-binary result lines before stopping a slow fallback.
 
 ## Context and orientation
 
@@ -475,17 +514,17 @@ an error.
 - Obligation `INV-SELECTOR`.
   Method: named integration tests. Rationale: two concrete failure modes with a
   valid automatic candidate. Domain: missing explicit file plus valid XDG file;
-  malformed explicit file. Artefact: new test in `configuration_precedence.rs`
-  or a sibling module, plus the untouched `configuration_failfast.rs`.
-  Evidence: the new test fails on v0.10.0 semantics and passes on v0.12.0.
-  Non-vacuity: the automatic candidate is written to a temporary XDG directory
-  and would resolve if fallback occurred.
+  malformed explicit file. Artefact: `configuration_sources.rs`, plus the
+  untouched `configuration_failfast.rs`. Evidence: the new test passes on
+  v0.12.0; the v0.10.0 red outcome is inferred from the upstream changelog per
+  D9, not executed here. Non-vacuity: the automatic candidate is written to a
+  temporary XDG directory and would resolve if fallback occurred.
 
 - Obligation `INV-ENV-SIBLINGS`.
   Method: named integration tests using `MapEnv`. Rationale: the behaviour is a
   small finite matrix (siblings combine, scalar/object conflict). Domain:
-  `WEAVER_...__...` siblings on a nested fixture type. Artefact: a new test
-  fixture in `weaver-config` tests. Evidence: sibling values merge and the
+  `WEAVER_DAEMON_SOCKET__*` siblings on the production `SocketEndpoint` value.
+  Artefact: `configuration_sources.rs`. Evidence: sibling values merge and the
   conflicting spelling errors. Non-vacuity: both tests would fail under the old
   last-key-wins parsing.
 
@@ -712,10 +751,11 @@ equilibrium under the `pr-babysitting` contract.
 
 - `EP-M3` Source and tests.
   Requirements: `REQ-CONFIG`, `REQ-CLI`, `REQ-L10N`, `REQ-OUTPUT`. Acceptance:
-  focused config, CLI, and metadata suites pass; new regressions fail before
-  and pass after. Conformance: precedence policy stays in `weaver-config`; no
-  adapter movement. Recovery: revert the source commit and reapply per guide
-  section. Remaining: live documentation and full gates. Compatibility: none.
+  focused config, CLI, and metadata suites pass; the new regressions pass on
+  v0.12.0, with the v0.10.0 red outcome inferred per D9. Conformance:
+  precedence policy stays in `weaver-config`; no adapter movement. Recovery:
+  revert the source commit and reapply per guide section. Remaining: live
+  documentation and full gates. Compatibility: none.
 
 - `EP-M4` Documentation and gates.
   Requirements: `REQ-OUTPUT`, `REQ-GATES`, `REQ-DOCS`. Acceptance: all
@@ -923,7 +963,40 @@ local erratum (logs `/tmp/coderabbit-issue-479-ep-m1*.out`). The functional
 milestone's final committed review reported zero findings
 (`/tmp/coderabbit-issue-479-ep-m3-r4.out`).
 
-Implementation evidence will be appended here per milestone.
+EP-M4 full gate evidence (candidate `9b553b07b74e7042887e390c860e8de0e4b80271`,
+pinned Nightly, run sequentially):
+
+| Gate                                                             | Result                                                                                                                                                                                                                            |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `make check-fmt`                                                 | Passed; 109 files unchanged.                                                                                                                                                                                                      |
+| `make typecheck`                                                 | Passed in 1,965 s.                                                                                                                                                                                                                |
+| `make lint`                                                      | Passed in 2,686 s (interrogate, rustdoc, Clippy, Whitaker).                                                                                                                                                                       |
+| `make test`                                                      | Failed (exit 2) on the nextest 900 s global timeout: 0/1,748 tests run, 4 skipped; `warm-docs-gate-compile-time` was still building. Queue-bound, not a code failure.                                                             |
+| `make test TEST_CMD=test` (supplemental)                         | Stopped at coordinator direction after 2,733 s and 974 passing tests; 33 binaries passed, none failed. The stop was an evidence-gap decision, not a demonstrated hang: the last binary's pyrefly test passed in the release lane. |
+| `make markdownlint`                                              | Passed; 109 files, zero issues.                                                                                                                                                                                                   |
+| `make nixie`                                                     | Passed; all diagrams validated.                                                                                                                                                                                                   |
+| `make test-workflow-contracts`                                   | Passed; 251 pytest cases.                                                                                                                                                                                                         |
+| `cargo test --workspace --test boundary_manifest -- --nocapture` | Passed; 15 tests.                                                                                                                                                                                                                 |
+| `cargo test --workspace --all-targets --all-features --release`  | Passed in 4,503 s; 51 binaries, 1,743 passed, 4 ignored, 0 failed. Includes all pyrefly e2e suites and all four `compile_time` trybuild contracts.                                                                                |
+| `cargo test --workspace --doc --release`                         | Passed in 357 s; 20 doc binaries, 100 passed, 10 ignored, 0 failed.                                                                                                                                                               |
+| `cs delta origin/main issue-479-... --output-format json`        | No issues found; 21 modified files, 6 code-health eligible.                                                                                                                                                                       |
+
+The nextest `make test` failure is the recorded queue-bound baseline from
+`.config/nextest.toml` (`global-timeout = "15m"`), not a migration regression.
+The release lane executed the same test inventory and passed, including the
+Python graph-slice cases that the developer's guide notes can fail on a host
+with `pyrefly` installed. Logs: `/tmp/check-fmt-issue-479-full.out`,
+`/tmp/typecheck-issue-479-full.out`, `/tmp/lint-issue-479-full.out`,
+`/tmp/test-issue-479-full.out`, `/tmp/test-issue-479-full-2.out`,
+`/tmp/markdownlint-issue-479-full.out`, `/tmp/nixie-issue-479-full.out`,
+`/tmp/test-workflow-contracts-issue-479-full.out`,
+`/tmp/boundary-manifest-issue-479-full.out`,
+`/tmp/release-all-targets-issue-479-full.out`,
+`/tmp/release-doc-issue-479-full.out`, and
+`/tmp/codescene-delta-issue-479.json`.
+
+Implementation evidence is now complete for the local candidate. Delivery
+evidence remains for EP-M5.
 
 ## Interfaces and dependencies
 
@@ -957,3 +1030,7 @@ Implementation evidence will be appended here per milestone.
   added D9 (atomic dependency/source plateau) and D10 (separate source test
   file). No scope change; EP-M3 validation and the documentation milestone
   remain.
+- 2026-12-02: Completed EP-M4. Recorded the full gate evidence, the nextest
+  global-timeout disposition, the stopped debug fallback correction (D12/D13),
+  and the clear CodeScene delta (D14). Corrected the verification plan's
+  selector and environment evidence wording. EP-M5 delivery remains.
