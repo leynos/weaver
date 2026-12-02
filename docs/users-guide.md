@@ -190,8 +190,8 @@ file; Weaver never silently ignores an inheritance failure.
 An `extends` chain may contain at most 64 files. A longer chain fails to load
 with `extends chain exceeds the maximum depth of 64 files`, and Weaver exits
 non-zero. The
-[v0.1.0 to v0.2.0 migration guide](weaver-v0-2-0-migration-guide.md) covers
-this limit beside the other strict configuration changes.
+[v0.1.0 to v0.2.0 migration guide](weaver-v0-2-0-migration-guide.md#3-keep-extends-chains-within-the-limit)
+covers this limit beside the other strict configuration changes.
 
 Operators upgrading an existing installation should follow the
 [v0.1.0 to v0.2.0 migration guide](weaver-v0-2-0-migration-guide.md), which
