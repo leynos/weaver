@@ -167,6 +167,9 @@ readers can find the source of truth without scanning the whole tree.
 - [Weaver LSP host v0.1.0 migration guide](weaver-lsp-host-v0-1-0-migration-guide.md)
   - Migration details for Language Server Protocol (LSP) host capability and
     API changes.
+- [Weaver v0.1.0 to v0.2.0 migration guide](weaver-v0-2-0-migration-guide.md)
+  - Upgrade actions for the stricter OrthoConfig v0.12.0 configuration
+    selectors, environment merging, and `extends` limit.
 
 [issue-368-execplan]:
   <execplans/issue-368-migrate-from-ortho-config-v0-9-0-to-v0-10-0.md>

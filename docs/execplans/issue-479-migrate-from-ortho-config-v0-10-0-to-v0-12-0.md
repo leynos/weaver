@@ -208,7 +208,11 @@ releases and their additional metadata fields.
   repairs are implemented; the branch is rebased onto live `main` `3c860dc4`
   (`nightly-2026-12-02`); and the integrated release suite, the five separately
   run trybuild tests, doctests, the Rust 1.89 check, and the 1,754-test named
-  inventory are recorded in the artefacts above. The final head is awaiting
+  inventory are recorded in the artefacts above. The final head adds the
+  v0.1.0-to-v0.2.0 migration guide, passes the unfiltered release command
+  (1,749 libtest plus five custom-harness cases, 4 ignored, 0 failed), passes
+  the canonical `make test` (1,754 of 1,754, 4 skipped; 120 doctests), and
+  passes the documentation gates. Pending: commit and push this final evidence,
   hosted CI, reassessment, readiness, and merge.
 - [ ] Post-merge: confirm the merge commit and leave release to the maintainer.
 
@@ -366,8 +370,41 @@ releases and their additional metadata fields.
   wire-omission assertion). Shipping weaker evidence was rejected by the
   CodeRabbit assessments, and deleting regression coverage to satisfy an
   internal budget would be metric gaming. The user's delivery request is the
-  standing authority for the additional coverage; the increase is recorded here
-  rather than concealed. Date/Author: 2026-12-02, session agent.
+  standing authority for the additional coverage. Its standing instructions are
+  explicit: "All change requests provided must be actioned unless contradictory
+  or incomplete requirements prevent completion" and "clear all concerns prior
+  to moving onto the next." The additional tests are the direct result of
+  actioning the CodeRabbit concerns, so the authority covers this 17-line
+  exception; the increase is recorded here rather than concealed. Date/Author:
+  2026-12-02, session agent.
+- D18. Decision: keep the suggested missing-selector BDD scenario out of the
+  precedence feature and rely on the library and binary regressions instead.
+  Rationale: both regressions assert the same selector contract with stronger
+  oracles (a valid ambient candidate with an observable capability override,
+  and four broken-selector partitions). The precedence feature remains focused
+  on the four-layer ordering it was created to specify. This is a substitution,
+  not an omitted requirement. Date/Author: 2026-12-02, session agent.
+- D19. Decision: add `docs/weaver-v0-2-0-migration-guide.md` in response to the
+  CodeRabbit User-Facing Documentation pre-merge warning. Rationale: the
+  repository style guide requires one Weaver migration guide per release that
+  changes observable behaviour, and the fail-closed selector is a breaking
+  change for existing users. The guide follows the prescribed structure, links
+  the upstream v0.12.0 guide, and gives the operator actions for selectors,
+  scalar/nested environment conflicts, and the `extends` limit. This is
+  documentation-only work; it does not change code, tests, dependencies, or the
+  Rust line budget. Date/Author: 2026-12-02, session agent.
+- D20. Decision: decline the pre-merge request to add `proptest` properties for
+  the four merge invariants, and keep the fixed contract witnesses. Rationale:
+  `ortho_config` 0.12.0 implements the layer merge, null reset, nested-sibling
+  merge, and scalar/object conflict, and property-tests them upstream in
+  `src/csv_env/merge_proptests.rs` (shared parents, prefix conflicts,
+  scalar/object collisions, and non-conflicting leaves). Weaver's only
+  repository-owned merge logic is the post-merge normalisation, which already
+  has `merged_capability_overrides_are_normalised_and_last_wins`. The new tests
+  assert Weaver's adoption of the documented interface under `AXIOM-UPSTREAM`;
+  generating layer stacks would verify the dependency's internals and would not
+  increase coverage of Weaver code. The `extends` boundary tests remain
+  parameterised. Date/Author: 2026-12-02, session agent.
 
 ## Outcomes & retrospective
 
@@ -381,9 +418,14 @@ all-target suite (1,743 passed, 4 ignored, 0 failed) and doctests (100 passed,
 release suite bulk (1,744 libtest cases plus five custom-harness cases, 0
 failed), the five separately run trybuild tests, doctests (100 passed, 10
 ignored), the Rust 1.89 `weaver-config` check, and the 1,754-test named
-inventory with exactly 14 additions and no removals. The only red gate,
-`make test`, is the documented nextest 900 s global timeout with zero tests run
-under a saturated compile queue; the release lane covers the same inventory.
+inventory with exactly 14 additions and no removals. The final unfiltered
+release run then passed 1,749 libtest cases plus the five custom-harness cases
+with 4 ignored and 0 failed in 7,019 s, and the final documentation delta passed
+`make fmt`, `make check-fmt`, `make spelling`, `make markdownlint`, and
+`make nixie`. The earlier `make test` on the pre-rebase candidate hit the
+documented nextest 900 s global timeout with zero tests run under a saturated
+compile queue; on the final candidate the canonical `make test` rerun passed
+1,754 of 1,754 nextest tests with 4 skipped and 120 doctests with 10 ignored.
 The local CodeScene delta is clear. No behavioural acceptance criterion has
 been waived.
 
@@ -638,6 +680,15 @@ The automatic candidate is supplied through an injected `XDG_CONFIG_HOME`. The
 selector is supplied through `WEAVER_CONFIG_PATH`. This scenario must fail
 under v0.10.0-style fallback and pass under v0.12.0.
 
+Substitution (2026-12-02): this suggested BDD scenario was not added to the
+feature file. The same behaviour is covered at two boundaries: the missing
+selector case in `crates/weaver-config/tests/configuration_sources.rs` at the
+library loader, and the four broken-selector cases plus the observable
+automatic-discovery control in
+`crates/weaver-cli/tests/configuration_selector.rs` at the binary. The existing
+precedence feature remains the BDD owner for layered precedence, so a duplicate
+scenario would add no coverage. D18 records the decision.
+
 ## Plan of work
 
 ### `EP-M1` Documentation import and provenance
@@ -790,6 +841,9 @@ Update live documentation:
 - `docs/users-guide.md`: note that a non-empty
   `--config-path`/`WEAVER_CONFIG_PATH` must name a loadable file; a broken
   selector no longer falls back.
+- `docs/weaver-v0-2-0-migration-guide.md`: add the release-boundary guide
+  required for the three strict configuration rules, with impact, actions,
+  checklist, and diagnostics (D19).
 - `docs/orthoconfig-consumer-boundary.toml`: update task 12.1.1's gist and
   review date, then regenerate the Markdown:
 
@@ -1058,20 +1112,20 @@ milestone's final committed review reported zero findings
 EP-M4 full gate evidence (candidate `9b553b07b74e7042887e390c860e8de0e4b80271`,
 pinned Nightly, run sequentially):
 
-| Gate                                                             | Result                                                                                                                                                                                                                            |
-| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `make check-fmt`                                                 | Passed; 109 files unchanged.                                                                                                                                                                                                      |
-| `make typecheck`                                                 | Passed in 1,965 s.                                                                                                                                                                                                                |
-| `make lint`                                                      | Passed in 2,686 s (interrogate, rustdoc, Clippy, Whitaker).                                                                                                                                                                       |
-| `make test`                                                      | Failed (exit 2) on the nextest 900 s global timeout: 0/1,748 tests run, 4 skipped; `warm-docs-gate-compile-time` was still building. Queue-bound, not a code failure.                                                             |
-| `make test TEST_CMD=test` (supplemental)                         | Stopped at coordinator direction after 2,733 s and 974 passing tests; 33 binaries passed, none failed. The stop was an evidence-gap decision, not a demonstrated hang: the last binary's pyrefly test passed in the release lane. |
-| `make markdownlint`                                              | Passed; 109 files, zero issues.                                                                                                                                                                                                   |
-| `make nixie`                                                     | Passed; all diagrams validated.                                                                                                                                                                                                   |
-| `make test-workflow-contracts`                                   | Passed; 251 pytest cases.                                                                                                                                                                                                         |
-| `cargo test --workspace --test boundary_manifest -- --nocapture` | Passed; 15 tests.                                                                                                                                                                                                                 |
-| `cargo test --workspace --all-targets --all-features --release`  | Passed in 4,503 s; 51 binaries, 1,743 passed, 4 ignored, 0 failed. Includes all pyrefly e2e suites and all four `compile_time` trybuild contracts.                                                                                |
-| `cargo test --workspace --doc --release`                         | Passed in 357 s; 20 doc binaries, 100 passed, 10 ignored, 0 failed.                                                                                                                                                               |
-| `cs delta origin/main issue-479-... --output-format json`        | No issues found; 21 modified files, 6 code-health eligible.                                                                                                                                                                       |
+| Gate                                                             | Result                                                                                                                                                                                                                                                                          |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `make check-fmt`                                                 | Passed; 109 files unchanged.                                                                                                                                                                                                                                                    |
+| `make typecheck`                                                 | Passed in 1,965 s.                                                                                                                                                                                                                                                              |
+| `make lint`                                                      | Passed in 2,686 s (interrogate, rustdoc, Clippy, Whitaker).                                                                                                                                                                                                                     |
+| `make test`                                                      | Failed (exit 2) on the nextest 900 s global timeout: 0/1,748 tests run, 4 skipped; `warm-docs-gate-compile-time` was still building. Queue-bound, not a code failure. Superseded by the final-candidate pass below.                                                             |
+| `make test TEST_CMD=test` (supplemental)                         | Stopped at coordinator direction after 2,733 s and 974 passing tests; 33 binaries passed, none failed. The stop was an evidence-gap decision, not a demonstrated hang: the last binary's pyrefly test passed in the release lane. Superseded by the final-candidate pass below. |
+| `make markdownlint`                                              | Passed; 109 files, zero issues.                                                                                                                                                                                                                                                 |
+| `make nixie`                                                     | Passed; all diagrams validated.                                                                                                                                                                                                                                                 |
+| `make test-workflow-contracts`                                   | Passed; 251 pytest cases.                                                                                                                                                                                                                                                       |
+| `cargo test --workspace --test boundary_manifest -- --nocapture` | Passed; 15 tests.                                                                                                                                                                                                                                                               |
+| `cargo test --workspace --all-targets --all-features --release`  | Passed in 4,503 s; 51 binaries, 1,743 passed, 4 ignored, 0 failed. Includes all pyrefly e2e suites and all four `compile_time` trybuild contracts.                                                                                                                              |
+| `cargo test --workspace --doc --release`                         | Passed in 357 s; 20 doc binaries, 100 passed, 10 ignored, 0 failed.                                                                                                                                                                                                             |
+| `cs delta origin/main issue-479-... --output-format json`        | No issues found; 21 modified files, 6 code-health eligible.                                                                                                                                                                                                                     |
 
 The nextest `make test` failure is the recorded queue-bound baseline from
 `.config/nextest.toml` (`global-timeout = "15m"`), not a migration regression.
@@ -1090,8 +1144,17 @@ with `pyrefly` installed. Logs: `/tmp/check-fmt-issue-479-full.out`,
 Integrated candidate validation (head `6b0c31dd`, base `3c860dc4`, compiler
 `rustc 1.102.0-nightly (852931e6d 2026-12-01)` from `nightly-2026-12-02`):
 
-- `cargo test --workspace --all-targets --all-features --release` with the
-  five queue-bound trybuild tests excluded: 1,744 libtest passes, plus the five
+- The unfiltered release command required by this plan,
+  `cargo test --workspace --all-targets --all-features --release`, passed on
+  the final candidate without exclusions in 7,019 s. It ran 53 test targets: 52
+  libtest binaries reported 1,749 passed, 4 ignored, 0 failed, and the
+  `harness = false` `sandbox_process` target ran its five cases, for 1,754
+  executed tests. The run includes all five trybuild contracts, every pyrefly
+  e2e suite, and the Python graph-slice snapshots. Log:
+  `/tmp/test-release-unfiltered-final-issue-479.out`.
+- The earlier split run, retained for its actual scope, was
+  `cargo test --workspace --all-targets --all-features --release` with the five
+  queue-bound trybuild tests excluded: 1,744 libtest passes, plus the five
   `harness = false` `sandbox_process` cases, plus 4 ignored, 0 failed. The
   exclusions are `public_api_contracts_compile` (two targets),
   `test_support_exports_compile_downstream` (two targets), and
@@ -1103,9 +1166,33 @@ Integrated candidate validation (head `6b0c31dd`, base `3c860dc4`, compiler
   `weaver-docs-gate` (1 passed), `test_support_exports_compile_downstream` in
   `weaver-plugins` (1 passed) and `weaverd` (1 passed), and
   `missing_docs_ui_contract` in `weaver-cli` (4 passed in 217 s, including the
-  three other tests in that binary).
+  three other tests in that binary). The exact commands were:
+
+  ```console
+  cargo test --workspace --all-targets --all-features --release -- \
+    --skip public_api_contracts_compile \
+    --skip test_support_exports_compile_downstream \
+    --skip missing_docs_ui_contract
+  cargo test -p weaver-config --all-features --test compile_time --release
+  cargo test -p weaver-docs-gate --all-features --test compile_time --release
+  cargo test -p weaver-plugins --all-features --test compile_time --release
+  cargo test -p weaverd --all-features --test compile_time --release
+  cargo test -p weaver-cli --all-features --test missing_docs_policy --release
+  ```
+
+  Logs: `/tmp/test-release-rebased-bulk-issue-479.out` and
+  `/tmp/test-release-trybuilds-rebased-issue-479.out`. The unfiltered run above
+  supersedes this split evidence for the final candidate.
+- `make test` passed on the final candidate: nextest reported 1,754 tests
+  run, 1,754 passed, 4 skipped in 220.5 s, and the doctest lane reported 120
+  passed, 0 failed, 10 ignored. Log:
+  `/tmp/test-make-final-issue-479-rerun.out`. An earlier attempt was
+  interrupted by session teardown while the nextest setup scripts were
+  compiling; the rerun found the debug artefacts warm and completed.
 - Workspace doctests on the integrated candidate passed: 100 passed,
-  10 ignored, 0 failed.
+  10 ignored, 0 failed in the release lane without `--all-features`; the
+  `make test` doctest lane with `--all-features` reported 120 passed, 10
+  ignored.
 - The Rust 1.89 library check passed:
   `RUSTFLAGS="" cargo +1.89.0 check -p weaver-config --locked` finished
   successfully in 11m 36s on the rebased locked graph.
@@ -1113,6 +1200,16 @@ Integrated candidate validation (head `6b0c31dd`, base `3c860dc4`, compiler
   difference against the 1,740 baseline is exactly the 14 tests this migration
   adds, with no removed entry: eight `configuration_sources` regressions, five
   `configuration_selector` cases, and one metadata wire-omission test.
+- The final documentation delta (the v0.1.0-to-v0.2.0 migration guide, the
+  users-guide link, the contents index, and this plan) passed `make fmt` (110
+  files, no changes), `make check-fmt` (110 files unchanged), `make spelling`,
+  `make markdownlint` (110 files, zero issues), and `make nixie` (all diagrams
+  validated). Logs: `/tmp/fmt-final-issue-479.out`,
+  `/tmp/check-fmt-final-issue-479.out`, `/tmp/spelling-final-issue-479.out`,
+  `/tmp/markdownlint-final-issue-479.out`, and
+  `/tmp/nixie-final-issue-479.out`. The local documentation delta is 298 net
+  lines, and the candidate changes 20 non-ExecPlan, non-imported files, within
+  the 500-line and 24-file tolerances.
 
 Implementation evidence is now complete for the local candidate. Delivery
 evidence remains for EP-M5.
@@ -1158,3 +1255,9 @@ evidence remains for EP-M5.
   14 additions and no removals; the release bulk, separately run trybuilds,
   doctests, and Rust 1.89 check all pass. Remaining work is hosted CI,
   reassessment, readiness, and merge.
+- 2026-12-02: Added the v0.1.0-to-v0.2.0 migration guide (D19), dispositioned
+  the property/proof request (D20), and recorded the final evidence: the
+  unfiltered release run (1,749 libtest plus five custom-harness cases, 4
+  ignored), the canonical `make test` pass (1,754 of 1,754, 4 skipped; 120
+  doctests), and the five documentation gates. Remaining work is the push,
+  hosted CI, reassessment, readiness, and merge.

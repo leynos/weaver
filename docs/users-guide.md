@@ -187,6 +187,10 @@ non-zero and names both the configuration file containing `extends` and the
 resolved path of the missing parent. Correct the reference or create the parent
 file; Weaver never silently ignores an inheritance failure.
 
+Operators upgrading an existing installation should follow the
+[v0.1.0 to v0.2.0 migration guide](weaver-v0-2-0-migration-guide.md), which
+lists the selector, environment, and `extends` actions in upgrade order.
+
 Operators will see aggregated errors enumerated in the order discovery
 encounters them. For example:
 
