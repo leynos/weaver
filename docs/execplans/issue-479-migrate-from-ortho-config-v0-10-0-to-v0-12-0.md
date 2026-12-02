@@ -269,14 +269,17 @@ releases and their additional metadata fields.
   rather than against v0.10.0 first. Rationale: two of the new tests import
   `ortho_config::MAX_EXTENDS_DEPTH` and the metadata literals use the
   v0.11.0/v0.12.0-only `renderer`, `output`, and `profile_field` fields, so the
-  test sources cannot compile against v0.10.0. The red stage is represented by
-  the upstream changelog's documented old behaviour and by the tests' explicit
-  witnesses: the missing-selector test writes a valid XDG candidate that the
-  old loader would have accepted, and the scalar/object conflict test would
-  have resolved by enumeration order. Returning to v0.10.0 solely to
-  demonstrate those failures would have required a second lockfile rewrite and
-  a full rebuild, with no additional evidence. Date/Author: 2026-12-02, session
-  agent.
+  test sources cannot compile against v0.10.0. The v0.10.0 red result is
+  therefore **inferred, not executed**: the upstream v0.12.0 changelog states
+  that an explicit selector used to be optional and could be suppressed by a
+  later successful candidate, and that `CsvEnv` previously let the last
+  enumerated key win instead of rejecting a scalar/object conflict. The tests
+  carry explicit witnesses for those old outcomes: the missing-selector test
+  writes a valid XDG candidate the old loader would have accepted, and the
+  conflict test would have resolved by enumeration order. No v0.10.0 run is
+  claimed. Returning to v0.10.0 solely to demonstrate those failures would have
+  required a second lockfile rewrite and a full rebuild, with no additional
+  evidence. Date/Author: 2026-12-02, session agent.
 - D10. Decision: place the v0.12 source-contract tests in a new
   `crates/weaver-config/tests/configuration_sources.rs` file with small local
   helpers instead of extending `configuration_precedence.rs`. Rationale: the

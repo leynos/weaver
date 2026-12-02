@@ -26,6 +26,7 @@ use ortho_config::{
     SharedScanEnvSource,
 };
 use pretty_assertions::assert_eq;
+use rstest::{fixture, rstest};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tempfile::TempDir;
@@ -33,6 +34,13 @@ use weaver_config::{Config, SocketEndpoint};
 
 const CONFIG_FILE_NAME: &str = "config.toml";
 const CONFIG_PATH_ENV: &str = "WEAVER_CONFIG_PATH";
+
+/// Creates the temporary directory one test owns. Returning `Result` lets the
+/// test propagate a setup failure with `?` instead of panicking.
+#[fixture]
+fn temporary_directory() -> Result<TempDir, String> {
+    TempDir::new().map_err(|error| format!("create temporary directory: {error}"))
+}
 
 /// Loads configuration with one injected environment backing both discovery
 /// and merging, so the test never reads or writes process state.
@@ -104,9 +112,11 @@ fn write_extends_chain(root: &TempDir, length: usize) -> Result<PathBuf, String>
     Ok(root.path().join("0000.toml"))
 }
 
-#[test]
-fn missing_explicit_selector_fails_even_when_an_automatic_candidate_loads() -> Result<(), String> {
-    let ambient = TempDir::new().map_err(|error| format!("create ambient directory: {error}"))?;
+#[rstest]
+fn missing_explicit_selector_fails_even_when_an_automatic_candidate_loads(
+    temporary_directory: Result<TempDir, String>,
+) -> Result<(), String> {
+    let ambient = temporary_directory?;
     write_ambient_configuration(&ambient)?;
     let missing = ambient.path().join("missing-selector.toml");
     let environment = MapEnv::new()
@@ -122,9 +132,11 @@ fn missing_explicit_selector_fails_even_when_an_automatic_candidate_loads() -> R
     Ok(())
 }
 
-#[test]
-fn empty_explicit_selector_selects_nothing() -> Result<(), String> {
-    let ambient = TempDir::new().map_err(|error| format!("create ambient directory: {error}"))?;
+#[rstest]
+fn empty_explicit_selector_selects_nothing(
+    temporary_directory: Result<TempDir, String>,
+) -> Result<(), String> {
+    let ambient = temporary_directory?;
     write_ambient_configuration(&ambient)?;
     let environment = MapEnv::new()
         .with_var("XDG_CONFIG_HOME", ambient.path().as_os_str())
@@ -137,9 +149,11 @@ fn empty_explicit_selector_selects_nothing() -> Result<(), String> {
     Ok(())
 }
 
-#[test]
-fn nested_environment_siblings_merge_under_one_object() -> Result<(), String> {
-    let root = TempDir::new().map_err(|error| format!("create temporary directory: {error}"))?;
+#[rstest]
+fn nested_environment_siblings_merge_under_one_object(
+    temporary_directory: Result<TempDir, String>,
+) -> Result<(), String> {
+    let root = temporary_directory?;
     let config_path = write_empty_config(&root)?;
     let environment = MapEnv::new()
         .with_var(CONFIG_PATH_ENV, config_path.as_os_str())
@@ -157,9 +171,11 @@ fn nested_environment_siblings_merge_under_one_object() -> Result<(), String> {
     Ok(())
 }
 
-#[test]
-fn scalar_and_object_environment_keys_conflict() -> Result<(), String> {
-    let root = TempDir::new().map_err(|error| format!("create temporary directory: {error}"))?;
+#[rstest]
+fn scalar_and_object_environment_keys_conflict(
+    temporary_directory: Result<TempDir, String>,
+) -> Result<(), String> {
+    let root = temporary_directory?;
     let config_path = write_empty_config(&root)?;
     let environment = MapEnv::new()
         .with_var(CONFIG_PATH_ENV, config_path.as_os_str())
@@ -184,9 +200,11 @@ struct AppendFixture {
     values: Vec<String>,
 }
 
-#[test]
-fn append_vector_layers_keep_lower_layers_first() -> Result<(), String> {
-    let root = TempDir::new().map_err(|error| format!("create temporary directory: {error}"))?;
+#[rstest]
+fn append_vector_layers_keep_lower_layers_first(
+    temporary_directory: Result<TempDir, String>,
+) -> Result<(), String> {
+    let root = temporary_directory?;
     let config_path = write_empty_config(&root)?;
     let directory = Dir::open_ambient_dir(root.path(), cap_std::ambient_authority())
         .map_err(|error| format!("open temporary configuration directory: {error}"))?;
@@ -243,9 +261,11 @@ fn null_in_a_higher_layer_clears_an_append_vector() -> Result<(), String> {
     }
 }
 
-#[test]
-fn extends_chain_within_the_depth_limit_loads() -> Result<(), String> {
-    let root = TempDir::new().map_err(|error| format!("create temporary directory: {error}"))?;
+#[rstest]
+fn extends_chain_within_the_depth_limit_loads(
+    temporary_directory: Result<TempDir, String>,
+) -> Result<(), String> {
+    let root = temporary_directory?;
     let config_path = write_extends_chain(&root, 3)?;
 
     let config = load_path(&config_path)?;
@@ -254,9 +274,11 @@ fn extends_chain_within_the_depth_limit_loads() -> Result<(), String> {
     Ok(())
 }
 
-#[test]
-fn extends_chain_beyond_the_depth_limit_fails() -> Result<(), String> {
-    let root = TempDir::new().map_err(|error| format!("create temporary directory: {error}"))?;
+#[rstest]
+fn extends_chain_beyond_the_depth_limit_fails(
+    temporary_directory: Result<TempDir, String>,
+) -> Result<(), String> {
+    let root = temporary_directory?;
     let config_path = write_extends_chain(&root, MAX_EXTENDS_DEPTH + 1)?;
 
     let message = load_path(&config_path).expect_err("a chain beyond the depth limit must fail");
