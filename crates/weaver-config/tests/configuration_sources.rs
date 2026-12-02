@@ -262,30 +262,29 @@ fn null_in_a_higher_layer_clears_an_append_vector() -> Result<(), String> {
 }
 
 #[rstest]
-fn extends_chain_within_the_depth_limit_loads(
+#[case::at_the_limit(MAX_EXTENDS_DEPTH, None)]
+#[case::beyond_the_limit(
+    MAX_EXTENDS_DEPTH + 1,
+    Some("extends chain exceeds the maximum depth")
+)]
+fn extends_chain_depth_boundary(
     temporary_directory: Result<TempDir, String>,
+    #[case] length: usize,
+    #[case] expected_error: Option<&str>,
 ) -> Result<(), String> {
     let root = temporary_directory?;
-    let config_path = write_extends_chain(&root, 3)?;
+    let config_path = write_extends_chain(&root, length)?;
 
-    let config = load_path(&config_path)?;
-
-    assert_eq!(config.locale().to_string(), "en-GB");
-    Ok(())
-}
-
-#[rstest]
-fn extends_chain_beyond_the_depth_limit_fails(
-    temporary_directory: Result<TempDir, String>,
-) -> Result<(), String> {
-    let root = temporary_directory?;
-    let config_path = write_extends_chain(&root, MAX_EXTENDS_DEPTH + 1)?;
-
-    let message = load_path(&config_path).expect_err("a chain beyond the depth limit must fail");
-
-    assert_that!(
-        message.as_str(),
-        contains_substring("extends chain exceeds the maximum depth")
-    );
+    match expected_error {
+        None => {
+            let config = load_path(&config_path)?;
+            assert_eq!(config.locale().to_string(), "en-GB");
+        }
+        Some(fragment) => {
+            let message =
+                load_path(&config_path).expect_err("a chain beyond the depth limit must fail");
+            assert_that!(message.as_str(), contains_substring(fragment));
+        }
+    }
     Ok(())
 }

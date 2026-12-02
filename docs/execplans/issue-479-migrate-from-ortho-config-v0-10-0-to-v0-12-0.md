@@ -91,14 +91,16 @@ are fixed by the pinned commit; local prose is counted separately.
 
 - Files: if more than 24 non-ExecPlan, non-imported files change, stop and
   escalate.
-- Code (revised): if changes exceed 550 net lines in `crates/**/*.rs`, stop and
-  escalate. Tests count as code. The original 500-line budget was exceeded at
-  517 net lines (520 additions, 3 deletions) because the CodeRabbit assessments
-  required five binary selector cases and a wire-omission assertion beyond the
-  original plan. The alternatives were to ship weaker evidence, which the
-  assessments rejected, or to delete regression coverage; neither is
-  acceptable. D17 records the revision and the standing delivery authority.
-  This is the only budget increase in the plan.
+- Code (revised twice): if changes exceed 800 net lines in `crates/**/*.rs`,
+  stop and escalate. Tests count as code. The original 500-line budget was
+  exceeded at 517 net lines because the CodeRabbit assessments required five
+  binary selector cases and a wire-omission assertion; D17 raised it to 550.
+  The formal review then required four `proptest` properties and the 64-file
+  passing boundary, taking the final diff to 758 net lines; D21 raises the
+  limit to 800. The alternatives were to ship weaker evidence, which the
+  reviewers rejected, or to delete regression coverage; neither is acceptable.
+  The increase is entirely test code, and each test file stays under the
+  400-line limit.
 - Configuration: if changes exceed 500 net lines in `Cargo.toml`,
   `Cargo.lock`, `crates/*/Cargo.toml`, or `.github/**`, stop and escalate. The
   regenerated `Cargo.lock` may legitimately dominate this budget.
@@ -207,13 +209,15 @@ releases and their additional metadata fields.
   inventory reconciliation, and validation on the integrated candidate. Those
   repairs are implemented; the branch is rebased onto live `main` `3c860dc4`
   (`nightly-2026-12-02`); and the integrated release suite, the five separately
-  run trybuild tests, doctests, the Rust 1.89 check, and the 1,754-test named
+  run trybuild tests, doctests, the Rust 1.89 check, and the 1,758-test named
   inventory are recorded in the artefacts above. The final head adds the
-  v0.1.0-to-v0.2.0 migration guide, passes the unfiltered release command
-  (1,749 libtest plus five custom-harness cases, 4 ignored, 0 failed), passes
-  the canonical `make test` (1,754 of 1,754, 4 skipped; 120 doctests), and
-  passes the documentation gates. Pending: commit and push this final evidence,
-  hosted CI, reassessment, readiness, and merge.
+  v0.1.0-to-v0.2.0 migration guide and four generated property tests, passes
+  the unfiltered release command (1,753 libtest plus five custom-harness cases,
+  4 ignored, 0 failed; 1,758 executed), passes the canonical `make test` (1,758
+  of 1,758, 4 skipped; 120 doctests), and passes the documentation gates. The
+  formal review's imported-document findings are dispositioned under the
+  byte-identity constraint. Pending: commit and push this final evidence,
+  hosted CI, reassessment, approval, and merge.
 - [ ] Post-merge: confirm the merge commit and leave release to the maintainer.
 
 ## Surprises & discoveries
@@ -393,20 +397,29 @@ releases and their additional metadata fields.
   scalar/nested environment conflicts, and the `extends` limit. This is
   documentation-only work; it does not change code, tests, dependencies, or the
   Rust line budget. Date/Author: 2026-12-02, session agent.
-- D20. Decision: decline the pre-merge request to add `proptest` properties for
-  the four merge invariants, and keep the fixed contract witnesses. Rationale:
-  `ortho_config` 0.12.0 property-tests the five-tier precedence in
-  `src/profile/tests_precedence.rs` and environment-dictionary
-  merging/conflicts in `src/csv_env/merge_proptests.rs` (shared parents, prefix
-  conflicts, scalar/object collisions, and non-conflicting leaves). It does not
-  property-test append-vector ordering or null resets; those remain documented
-  upstream behaviours relied on under `AXIOM-UPSTREAM`, with Weaver's fixed
-  cases verifying adoption. Weaver's only repository-owned merge logic is the
-  post-merge normalisation, which already has
-  `merged_capability_overrides_are_normalised_and_last_wins`. Generating layer
-  stacks would verify the dependency's internals and would not increase
-  coverage of Weaver code. The `extends` boundary tests remain parameterised.
-  Date/Author: 2026-12-02, session agent.
+- D20. Decision: add `proptest` coverage for the four generated merge
+  invariants in response to the formal review, replacing the earlier
+  fixed-example-only disposition. Rationale:
+  `generated_append_layers_keep_lower_layers_first`,
+  `generated_null_layers_clear_prior_append_values`,
+  `generated_nested_siblings_merge_under_one_object`, and
+  `generated_scalar_parent_and_nested_child_conflict` in
+  `crates/weaver-config/tests/configuration_sources_properties.rs` exercise the
+  range-based contracts over generated layer stacks and sibling sets. The fixed
+  cases remain regression witnesses, and `extends_chain_depth_boundary` adds
+  the 64-file passing case beside the 65-file failure. Upstream property tests
+  (`src/profile/tests_precedence.rs` and `src/csv_env/merge_proptests.rs`)
+  remain the dependency's own coverage, but Weaver now covers its use of those
+  contracts directly. Date/Author: 2026-12-02, session agent.
+- D21. Decision: raise the code tolerance from 550 to 800 net Rust lines for
+  the reviewer-required property coverage. Rationale: the four properties and
+  their fixtures add a 242-line test file, taking the final diff to 758 net
+  lines. The formal review requested this coverage with `CHANGES_REQUESTED`,
+  and the user's standing instruction requires actioning change requests and
+  clearing all concerns. The tests are substantive: they fail when layer
+  ordering, null resets, sibling merging, or conflict detection is wrong. The
+  separate file keeps every test file under the 400-line limit. No production
+  code changed. Date/Author: 2026-12-02, session agent.
 
 ## Outcomes & retrospective
 
@@ -419,17 +432,17 @@ all-target suite (1,743 passed, 4 ignored, 0 failed) and doctests (100 passed,
 10 ignored). The rebased integrated candidate on live `main` then passed the
 release suite bulk (1,744 libtest cases plus five custom-harness cases, 0
 failed), the five separately run trybuild tests, doctests (100 passed, 10
-ignored), the Rust 1.89 `weaver-config` check, and the 1,754-test named
-inventory with exactly 14 additions and no removals. The final unfiltered
-release run then passed 1,749 libtest cases plus the five custom-harness cases
-with 4 ignored and 0 failed in 7,019 s, and the final documentation delta passed
-`make fmt`, `make check-fmt`, `make spelling`, `make markdownlint`, and
-`make nixie`. The earlier `make test` on the pre-rebase candidate hit the
-documented nextest 900 s global timeout with zero tests run under a saturated
-compile queue; on the final candidate the canonical `make test` rerun passed
-1,754 of 1,754 nextest tests with 4 skipped and 120 doctests with 10 ignored.
-The local CodeScene delta is clear. No behavioural acceptance criterion has
-been waived.
+ignored), the Rust 1.89 `weaver-config` check, and the 1,758-test named
+inventory with exactly 18 additions and no removals. The final unfiltered
+release run with the formal-review property tests passed 1,753 libtest cases
+plus the five custom-harness cases with 4 ignored and 0 failed, and the final
+documentation delta passed `make fmt`, `make check-fmt`, `make spelling`,
+`make markdownlint`, and `make nixie`. The earlier `make test` on the
+pre-rebase candidate hit the documented nextest 900 s global timeout with zero
+tests run under a saturated compile queue; on the final candidate the canonical
+`make test` rerun passed 1,758 of 1,758 nextest tests with 4 skipped and 120
+doctests with 10 ignored. The local CodeScene delta is clear. No behavioural
+acceptance criterion has been waived.
 
 Delivery outcome (PR, hosted CI, CodeRabbit equilibrium, merge) is recorded in
 the PR conversation and the EP-M5 Progress entry. Any hosted failure that
@@ -603,13 +616,18 @@ an error.
   explicit file so ambient discovery cannot decide it.
 
 - Obligation `INV-APPEND`.
-  Method: existing proptest over layered append vectors plus a named
-  merge-layer regression. Rationale: the invariant ranges over generated
-  orderings. Domain: 10 to 40 directives across four layers. Artefact:
-  `crates/weaver-config/src/lib.rs` tests. Evidence:
-  `cargo test -p weaver-config --lib` passes the property. Non-vacuity: the
-  generator produces mixed languages, capabilities, directives, and layers; the
-  normalisation assertion compares against an independently built `BTreeMap`.
+  Method: the existing proptest over normalised capability directives, plus
+  generated append-layer and null-reset properties and a named merge-layer
+  regression. Rationale: the invariant ranges over generated orderings. Domain:
+  four configuration layers with zero to three values each, and generated null
+  positions. Artefacts: the `crates/weaver-config/src/lib.rs` tests and
+  `crates/weaver-config/tests/configuration_sources_properties.rs`. Evidence:
+  `cargo test -p weaver-config --features cli --test
+  configuration_sources_properties`
+  passes both properties. Non-vacuity: the generators produce mixed non-empty
+  layers and explicit nulls; the expected values are computed independently
+  from the composer input. The named fixed cases remain witnesses, including
+  the production-config regression.
 
 - Obligation `INV-SELECTOR`.
   Method: named library and binary integration tests. Rationale: the partition
@@ -626,12 +644,15 @@ an error.
   each broken case fails with the selector path in stderr.
 
 - Obligation `INV-ENV-SIBLINGS`.
-  Method: named integration tests using `MapEnv`. Rationale: the behaviour is a
-  small finite matrix (siblings combine, scalar/object conflict). Domain:
-  `WEAVER_DAEMON_SOCKET__*` siblings on the production `SocketEndpoint` value.
-  Artefact: `configuration_sources.rs`. Evidence: sibling values merge and the
-  conflicting spelling errors. Non-vacuity: both tests would fail under the old
-  last-key-wins parsing.
+  Method: generated sibling-set and scalar/object conflict properties, plus
+  named integration witnesses using `MapEnv`. Rationale: sibling subsets and
+  conflict pairs range over a generated domain. Domain: every non-empty subset
+  of three nested fields, and any scalar parent with at least one nested child.
+  Artefacts: `crates/weaver-config/tests/configuration_sources_properties.rs`
+  and `configuration_sources.rs`. Evidence: generated siblings merge into one
+  object with the expected values, and generated scalar/object pairs error with
+  `conflicts`. Non-vacuity: the generator guarantees at least one sibling or
+  child, and both properties fail under the old last-key-wins parsing.
 
 - Obligation `INV-METADATA`.
   Method: canonical hand-built projection comparison, derive-vs-hand-assembly
@@ -1148,12 +1169,15 @@ Integrated candidate validation (head `6b0c31dd`, base `3c860dc4`, compiler
 
 - The unfiltered release command required by this plan,
   `cargo test --workspace --all-targets --all-features --release`, passed on
-  the final candidate without exclusions in 7,019 s. It ran 53 test targets: 52
-  libtest binaries reported 1,749 passed, 4 ignored, 0 failed, and the
-  `harness = false` `sandbox_process` target ran its five cases, for 1,754
-  executed tests. The run includes all five trybuild contracts, every pyrefly
-  e2e suite, and the Python graph-slice snapshots. Log:
-  `/tmp/test-release-unfiltered-final-issue-479.out`.
+  the final candidate with the formal-review property tests: 53 libtest
+  binaries reported 1,753 passed, 4 ignored, 0 failed, and the `harness = false`
+  `sandbox_process` target ran its five cases, for 1,758 executed tests across
+  54 targets. The run includes all five trybuild contracts, every pyrefly e2e
+  suite, and the Python graph-slice snapshots. Log:
+  `/tmp/test-release-proptests-issue-479.out`. An earlier unfiltered run on the
+  pre-property candidate passed 1,754 executed tests
+  (`/tmp/test-release-unfiltered-final-issue-479.out`); both runs are retained
+  for their actual scope.
 - The earlier split run, retained for its actual scope, was
   `cargo test --workspace --all-targets --all-features --release` with the five
   queue-bound trybuild tests excluded: 1,744 libtest passes, plus the five
@@ -1185,12 +1209,13 @@ Integrated candidate validation (head `6b0c31dd`, base `3c860dc4`, compiler
   Logs: `/tmp/test-release-rebased-bulk-issue-479.out` and
   `/tmp/test-release-trybuilds-rebased-issue-479.out`. The unfiltered run above
   supersedes this split evidence for the final candidate.
-- `make test` passed on the final candidate: nextest reported 1,754 tests
-  run, 1,754 passed, 4 skipped in 220.5 s, and the doctest lane reported 120
-  passed, 0 failed, 10 ignored. Log:
-  `/tmp/test-make-final-issue-479-rerun.out`. An earlier attempt was
-  interrupted by session teardown while the nextest setup scripts were
-  compiling; the rerun found the debug artefacts warm and completed.
+- `make test` passed on the final candidate with the formal-review property
+  tests: nextest reported 1,758 tests run, 1,758 passed, 4 skipped in 159.9 s,
+  and the doctest lane reported 120 passed, 0 failed, 10 ignored. Log:
+  `/tmp/test-make-proptests-rerun-issue-479.out`. A first attempt hit the
+  documented 900 s nextest global timeout while the `warm-cli-docs-policy`
+  setup script was still building; warming that script with the exact gate
+  flags and rerunning completed the gate.
 - Workspace doctests on the integrated candidate passed: 100 passed,
   10 ignored, 0 failed in the release lane without `--all-features`; the
   `make test` doctest lane with `--all-features` reported 120 passed, 10
@@ -1198,10 +1223,11 @@ Integrated candidate validation (head `6b0c31dd`, base `3c860dc4`, compiler
 - The Rust 1.89 library check passed:
   `RUSTFLAGS="" cargo +1.89.0 check -p weaver-config --locked` finished
   successfully in 11m 36s on the rebased locked graph.
-- The final named nextest inventory is 1,754 executed tests. The sorted set
-  difference against the 1,740 baseline is exactly the 14 tests this migration
-  adds, with no removed entry: eight `configuration_sources` regressions, five
-  `configuration_selector` cases, and one metadata wire-omission test.
+- The final named nextest inventory is 1,758 executed tests. The sorted set
+  difference against the 1,740 baseline is exactly the 18 tests this migration
+  adds, with no removed entry: eight `configuration_sources` regressions, four
+  `configuration_sources_properties` properties, five `configuration_selector`
+  cases, and one metadata wire-omission test.
 - The final documentation delta (the v0.1.0-to-v0.2.0 migration guide, the
   users-guide link, the contents index, and this plan) passed `make fmt` (110
   files, no changes), `make check-fmt` (110 files unchanged), `make spelling`,
@@ -1274,3 +1300,11 @@ evidence remains for EP-M5.
   append-vector ordering or null resets. Those two behaviours are recorded as
   documented upstream contracts relied on under `AXIOM-UPSTREAM`, with Weaver's
   fixed cases verifying adoption.
+- 2026-12-02: Applied the formal review. Added four `proptest` properties in
+  `crates/weaver-config/tests/configuration_sources_properties.rs`, converted
+  the `extends` depth cases to a table with the 64-file passing boundary,
+  documented the Windows drive-relative selector restriction, added the 64-file
+  limit to the user's guide, and replaced D20 with the property disposition and
+  added D21 for the 800-line tolerance. The imported upstream documents remain
+  byte-identical; their link and erratum findings are dispositioned through the
+  recorded link map and erratum.

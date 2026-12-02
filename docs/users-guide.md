@@ -187,6 +187,12 @@ non-zero and names both the configuration file containing `extends` and the
 resolved path of the missing parent. Correct the reference or create the parent
 file; Weaver never silently ignores an inheritance failure.
 
+An `extends` chain may contain at most 64 files. A longer chain fails to load
+with `extends chain exceeds the maximum depth of 64 files`, and Weaver exits
+non-zero. The
+[v0.1.0 to v0.2.0 migration guide](weaver-v0-2-0-migration-guide.md) covers
+this limit beside the other strict configuration changes.
+
 Operators upgrading an existing installation should follow the
 [v0.1.0 to v0.2.0 migration guide](weaver-v0-2-0-migration-guide.md), which
 lists the selector, environment, and `extends` actions in upgrade order.
