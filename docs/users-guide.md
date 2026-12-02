@@ -164,6 +164,13 @@ to the built-in defaults described below. See the
 [developer's guide](developers-guide.md) for toolchain baseline and
 configuration framework internals.
 
+A non-empty `--config-path` or `WEAVER_CONFIG_PATH` value is a required
+selector. If it names a missing, unreadable, malformed, or disabled-format
+file, Weaver exits non-zero even when another candidate, such as an XDG
+configuration, exists. This is stricter than the pre-v0.12 behaviour, which
+could fall back to the next discovered file. To use automatic discovery, omit
+`--config-path` or set `WEAVER_CONFIG_PATH` to an empty value.
+
 An `extends` entry is also strict. If a parent file is missing, Weaver exits
 non-zero and names both the configuration file containing `extends` and the
 resolved path of the missing parent. Correct the reference or create the parent

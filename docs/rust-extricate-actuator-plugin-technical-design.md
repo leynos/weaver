@@ -63,9 +63,9 @@ Because plugin execution is sandboxed, the plugin cannot assume unrestricted
 filesystem access. The daemon must provide all file payloads required for
 analysis and patch generation.
 
-## ortho_config v0.10.0 impacts
+## ortho_config v0.12.0 impacts
 
-The Rust extricate flow inherits Weaver's current `ortho_config` v0.10.0
+The Rust extricate flow inherits Weaver's current `ortho_config` v0.12.0
 behaviour model. Explicit CLI values win over environment and file values even
 when they repeat a clap default, and boolean flags accept attached values such
 as `--flag=false`. The migration retains the existing fail-fast discovery and
@@ -75,6 +75,14 @@ configuration error handling:
   macro contract,
 - discovery is fail-fast when discovered files are invalid, so configuration
   load errors must stop orchestration immediately,
+- a non-empty explicit configuration selector is a required candidate, so a
+  broken `--config-path` or `WEAVER_CONFIG_PATH` value must abort the flow
+  rather than fall back to another discovered file,
+- deep-merged environment siblings and rejected scalar/object conflicts mean
+  orchestration must surface a conflict diagnostic instead of choosing one
+  spelling by enumeration order,
+- `extends` chains are bounded at `ortho_config::MAX_EXTENDS_DEPTH` (64 files),
+  and a deeper chain is a hard precondition failure,
 - YAML loading uses `SaphyrYaml` with YAML 1.2 semantics, including strict
   scalar parsing and duplicate-key failures.
 
@@ -88,12 +96,14 @@ These behaviours directly affect payload and transaction handling:
   preconditions, not recoverable warnings.
 
 Authoritative Weaver adoption runbook:
-[Weaver's OrthoConfig v0.10.0 adoption runbook](execplans/issue-368-migrate-from-ortho-config-v0-9-0-to-v0-10-0.md).
+[Weaver's OrthoConfig v0.12.0 adoption runbook](execplans/issue-479-migrate-from-ortho-config-v0-10-0-to-v0-12-0.md).
 The
-[published OrthoConfig v0.10.0 migration guide](ortho-config-v0-10-0-migration-guide.md)
-documents the upstream package changes separately. The earlier
-[v0.9.0 migration guide](ortho-config-v0-9-0-migration-guide.md) remains the
-historical record for that release, especially its sections:
+[published OrthoConfig v0.12.0 migration guide](ortho-config-v0-12-0-migration-guide.md)
+and the [v0.11.0 migration guide](ortho-config-v0-11-0-migration-guide.md)
+document the upstream package changes separately. The earlier
+[v0.10.0 adoption runbook](execplans/issue-368-migrate-from-ortho-config-v0-9-0-to-v0-10-0.md)
+and [v0.9.0 migration guide](ortho-config-v0-9-0-migration-guide.md) remain
+the historical record for those releases, especially the v0.9.0 sections:
 
 - [Required migration steps](ortho-config-v0-9-0-migration-guide.md#required-migration-steps)
 - [New declarative merge helpers](ortho-config-v0-9-0-migration-guide.md#2-new-declarative-merge-helpers)

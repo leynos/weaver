@@ -177,12 +177,16 @@ releases and their additional metadata fields.
   three OrthoConfig packages. Resolved features are `default`, `serde_json`, and
   `toml`; every package declares `rust-version = 1.89.0`, below the workspace
   floor of 1.90.
-- [ ] `EP-M3` Adopt the v0.11.0/v0.12.0 metadata fields and add regression
-  coverage for selectors, nested environment keys, and precedence. Code and
-  focused tests are complete; the `compile_time` trybuild contract is running
-  before the functional commit.
+- [x] `EP-M3` Adopt the v0.11.0/v0.12.0 metadata fields and add regression
+  coverage for selectors, nested environment keys, and precedence. Commits
+  `827670b3` (functional), `b18b5b5f` (native paths), `75b48abe` (erratum),
+  `f8e03f24` (link), and `0e6c7d56` (fixtures). The eight source-contract
+  tests, the unchanged focused suites, focused Clippy, and the 30-minute
+  `compile_time` trybuild contract pass. CodeRabbit reviews of the committed
+  candidate are clean after the review repairs.
 - [ ] `EP-M4` Reconcile live documentation and the generated boundary matrix,
-  then run the full sequential gates.
+  then run the full sequential gates. Live docs are edited and the boundary
+  matrix is regenerated; commit and full gates remain.
 - [ ] `EP-M5` Push over SSH, create the draft PR, obtain CodeRabbit equilibrium,
   and merge.
 - [ ] Post-merge: confirm the merge commit and leave release to the maintainer.
@@ -911,6 +915,13 @@ EP-M3 focused evidence (2026-12-02, pinned Nightly):
 | `cargo test -p weaver-cli --test main_entry`                                 | 14 passed, 0 failed                  |
 | `cargo clippy -p weaver-config --all-targets --all-features`                 | Passed after two test-only repairs   |
 | `cargo clippy -p weaver-cli --all-targets --all-features`                    | Passed                               |
+| `cargo test -p weaver-config --all-features --test compile_time`             | 1 passed in 1,810 s                  |
+
+CodeRabbit milestone reviews: the documentation milestone's findings were
+resolved by the tolerance fix, the recorded link map, the status fix, and the
+local erratum (logs `/tmp/coderabbit-issue-479-ep-m1*.out`). The functional
+milestone's final committed review reported zero findings
+(`/tmp/coderabbit-issue-479-ep-m3-r4.out`).
 
 Implementation evidence will be appended here per milestone.
 
