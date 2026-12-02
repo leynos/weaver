@@ -135,6 +135,16 @@ Most options are available through environment variables. They follow the
 
 Environment variables override files, but remain lower priority than CLI flags.
 
+Variables with a double underscore select a nested field. For a configuration
+field whose value is an object, `WEAVER_<PARENT>__<CHILD>` keys merge into one
+object. For example, setting `WEAVER_DAEMON_SOCKET__TRANSPORT=tcp`,
+`WEAVER_DAEMON_SOCKET__HOST=127.0.0.1`, and `WEAVER_DAEMON_SOCKET__PORT=9779`
+produces the same endpoint as the TOML example below. Sibling keys at any depth
+merge; setting a scalar parent such as `WEAVER_DAEMON_SOCKET` alongside a
+nested child is a configuration error. An unquoted, unstructured value that
+contains commas becomes an array, while quoted and structured values keep their
+literal form.
+
 ### Configuration file example
 
 Configuration files are written in TOML. The following snippet demonstrates how
