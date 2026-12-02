@@ -195,12 +195,13 @@ releases and their additional metadata fields.
   direction. The release suite covers the same tests and is authoritative.
   Local CodeScene delta reports no issues across all 21 modified files.
 - [ ] `EP-M5` Push over SSH, create the draft PR, obtain CodeRabbit equilibrium,
-  and merge. Draft PR #482 is open on head `cbaa1c8c` with green hosted CI and
-  CodeScene. The ExecPlan and original-issue assessments reported no confirmed
-  correctness defect but asked for stronger selector coverage, an explicit
-  metadata wire-omission check, a complete v0.11 applicability record, and a
-  named test-inventory reconciliation. Those repairs are implemented locally
-  and are being prepared for one follow-up push and reassessment.
+  and merge. Draft PR #482 is open. The ExecPlan and original-issue assessments
+  reported no confirmed correctness defect but asked for a non-vacuous
+  discovery control, disabled-format selector coverage, a named release
+  inventory reconciliation, and validation on the integrated candidate. Those
+  repairs are implemented; the branch is rebased onto live `main` `3c860dc4`
+  (`nightly-2026-12-02`) and the integrated release suite is running before the
+  final push and reassessment.
 - [ ] Post-merge: confirm the merge commit and leave release to the maintainer.
 
 ## Surprises & discoveries
@@ -342,6 +343,15 @@ releases and their additional metadata fields.
   v0.11 applicability rows, and a named inventory comparison. These are
   evidence-strengthening changes, not behaviour changes. Date/Author:
   2026-12-02, session agent.
+- D16. Decision: rebase the branch onto live `main` (`3c860dc4`) and validate
+  the integrated candidate before delivery. Rationale: the first assessment
+  correctly noted that the local release evidence predated the live base, which
+  moves the toolchain pin to `nightly-2026-12-02` and updates two unrelated
+  locked dependencies. Rebasing is clean, keeps the PR mergeable against the
+  live base, and lets the full release suite exercise the actual integrated
+  graph. The rebase rewrote the branch commits, so the final candidate must be
+  rebound in the assessments and hosted CI. Date/Author: 2026-12-02, session
+  agent.
 
 ## Outcomes & retrospective
 
@@ -414,7 +424,9 @@ Existing test frameworks are `rstest`, `rstest-bdd`, `insta`, `googletest`,
 Makefile targets: `make check-fmt`, `make typecheck`, `make lint`, `make test`,
 `make markdownlint`, `make nixie`, and `make test-workflow-contracts`.
 `make test` uses `cargo nextest` when installed. The repository pin is
-`rust-toolchain.toml` (currently `nightly-2026-12-01`).
+`rust-toolchain.toml` (the baseline pin was `nightly-2026-12-01`; rebasing onto
+the live base moved it to `nightly-2026-12-02`, whose compiler is
+`rustc 1.102.0-nightly (852931e6d 2026-12-01)`).
 
 Comparable history:
 `docs/execplans/issue-368-migrate-from-ortho-config-v0-9-0-to-v0-10-0.md`
@@ -934,8 +946,11 @@ Planning reconnaissance (obtained before implementation):
   commit `00d273c3bf3fa0b8009195c67be354df907c4a41`.
 - The three supplied SHA-256 values match the checked-out files.
 - Base commit `b7c5309c9ffebde450b7ce893992fd2ad1c7562d`; worktree clean.
-- Compiler: `rustc 1.102.0-nightly (75a3786af 2026-11-30)`, LLVM 23.1.6,
-  `cargo 1.102.0-nightly (39eba940b 2026-11-27)`, nextest 0.9.133.
+- Baseline compiler: `rustc 1.102.0-nightly (75a3786af 2026-11-30)`, LLVM
+  23.1.6, `cargo 1.102.0-nightly (39eba940b 2026-11-27)`, nextest 0.9.133.
+- Integrated candidate compiler after rebasing onto the live base:
+  `rustc 1.102.0-nightly (852931e6d 2026-12-01)` from the `nightly-2026-12-02`
+  pin.
 - Pre-migration resolved packages: `ortho_config` 0.10.0,
   `ortho_config_macros` 0.10.0, `ortho_l10n` 0.10.0.
 - Pre-migration `cargo tree --locked -i ortho_config` shows a single version
