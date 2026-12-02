@@ -254,7 +254,11 @@ releases and their additional metadata fields.
   finding does not describe Weaver code: `weaver` and `weaverd` have their own
   entrypoints, and their nonzero-exit behaviour is covered by
   `crates/weaver-cli/tests/main_entry.rs`. Report the upstream documentation
-  defect to the maintainer rather than changing the imported copy. Date/Author:
+  defect to the maintainer rather than changing the imported copy. After a
+  second review suggested a local remedy, a linked
+  [imported-document erratum](ortho-config-errata.md) was added outside the
+  import, indexed from `docs/contents.md`, so readers get a corrected
+  non-zero-exit example while the imported bytes stay exact. Date/Author:
   2026-12-02, session agent.
 - D7. Decision: count untracked files separately in the tolerance checks.
   Rationale: `git diff --numstat` omits untracked paths, so a new source file
@@ -281,14 +285,21 @@ releases and their additional metadata fields.
   The new file keeps each binary focused; the precedence harness remains the
   single BDD fixture for layered precedence. Date/Author: 2026-12-02, session
   agent.
+- D11. Decision: pass native `OsStr` values to `MapEnv::with_var` in the new
+  tests and reserve `to_string_lossy` for diagnostic messages. Rationale:
+  v0.12.0 reads selected paths as spelled and accepts native environment
+  values, so lossy conversion could make a non-UTF-8 selector name a different
+  file. CodeRabbit raised this as an unverified finding; the signature
+  `with_var(key: impl Into<String>, value: impl AsRef<OsStr>)` confirms the fix
+  is available. Date/Author: 2026-12-02, session agent.
 
 ## Outcomes & retrospective
 
 Interim outcome (2026-12-02): the three upstream documents are imported with
 verified hashes and green documentation gates; the dependency graph resolves a
 single OrthoConfig 0.12.0 with default features; the metadata slots are
-adapted; and eight source-contract regressions plus the existing focused
-suites pass. The trybuild downstream fixture is compiling before the functional
+adapted; and eight source-contract regressions plus the existing focused suites
+pass. The trybuild downstream fixture is compiling before the functional
 commit. No acceptance criterion has been waived.
 
 To be completed at each milestone and at delivery. The final entry must compare
@@ -928,7 +939,7 @@ Implementation evidence will be appended here per milestone.
   `IN PROGRESS` under the user's standing delivery request; remaining work is
   the five milestones above.
 - 2026-12-02: Recorded the pre-migration baseline and the EP-M2 dependency
-  evidence, updated the applicability matrix with the executed regressions,
-  and added D9 (atomic dependency/source plateau) and D10 (separate source
-  test file). No scope change; EP-M3 validation and the documentation
-  milestone remain.
+  evidence, updated the applicability matrix with the executed regressions, and
+  added D9 (atomic dependency/source plateau) and D10 (separate source test
+  file). No scope change; EP-M3 validation and the documentation milestone
+  remain.

@@ -107,6 +107,9 @@ readers can find the source of truth without scanning the whole tree.
     relative links name upstream files rather than Weaver's prefixed copies.
     Use these index entries when reading locally; the
     [v0.12.0 migration ExecPlan][issue-479-execplan] records the full link map.
+- [OrthoConfig imported-document errata](ortho-config-errata.md)
+  - Local corrections to the byte-identical imported guides, without editing
+    the imports.
 - [Ortho-config v0.9.0 migration guide](ortho-config-v0-9-0-migration-guide.md)
   - Historical Weaver adoption notes for the published ortho-config v0.9.0
     release.
