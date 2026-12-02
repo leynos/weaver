@@ -55,9 +55,12 @@ weaver --capabilities
 
 Setting the selector to an empty string also selects nothing.
 
-On Windows, a drive-relative selector such as `C:config.toml` is rejected by
-OrthoConfig v0.12.0. Replace it with a fully qualified path such as
-`C:\weaver\config.toml`.
+On Windows, a drive-relative `WEAVER_CONFIG_PATH` value such as `C:config.toml`
+is rejected by OrthoConfig v0.12.0 because it cannot be anchored to the
+environment source's working directory. A `--config-path` value is
+process-provided and may resolve against that drive's current directory
+instead. Use a fully qualified path such as `C:\weaver\config.toml` for both
+inputs.
 
 ## 2. Resolve conflicting environment settings
 
