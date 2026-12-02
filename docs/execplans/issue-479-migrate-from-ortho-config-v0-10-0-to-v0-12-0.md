@@ -535,13 +535,18 @@ an error.
   normalisation assertion compares against an independently built `BTreeMap`.
 
 - Obligation `INV-SELECTOR`.
-  Method: named integration tests. Rationale: two concrete failure modes with a
-  valid automatic candidate. Domain: missing explicit file plus valid XDG file;
-  malformed explicit file. Artefact: `configuration_sources.rs`, plus the
-  untouched `configuration_failfast.rs`. Evidence: the new test passes on
-  v0.12.0; the v0.10.0 red outcome is inferred from the upstream changelog per
-  D9, not executed here. Non-vacuity: the automatic candidate is written to a
-  temporary XDG directory and would resolve if fallback occurred.
+  Method: named library and binary integration tests. Rationale: the partition
+  matrix is finite, and the binary cases exercise the real discovery boundary.
+  Domain: missing, malformed, broken-`extends`, and disabled-format explicit
+  selectors beside a valid XDG candidate. Artefact: `configuration_sources.rs`,
+  `configuration_selector.rs`, plus the untouched `configuration_failfast.rs`.
+  Evidence: all cases pass on v0.12.0; the v0.10.0 red outcome is inferred from
+  the upstream changelog per D9, not executed here. The unreadable-file
+  partition is delegated to `AXIOM-UPSTREAM`: it shares the required-candidate
+  `File` error path with the exercised malformed case, and a permission-based
+  test would be platform-dependent. Non-vacuity: the automatic candidate
+  carries an observable capability override, so the control proves it loads;
+  each broken case fails with the selector path in stderr.
 
 - Obligation `INV-ENV-SIBLINGS`.
   Method: named integration tests using `MapEnv`. Rationale: the behaviour is a

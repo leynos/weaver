@@ -14,7 +14,17 @@ use rstest::{fixture, rstest};
 use tempfile::TempDir;
 
 /// Valid automatic candidate written beneath the isolated XDG directory.
-const AMBIENT_CONFIG: &str = "locale = \"fr-FR\"\n";
+///
+/// The capability override gives the control case an observable effect: if the
+/// binary ignored this file, the emitted capability matrix would stay empty.
+const AMBIENT_CONFIG: &str = concat!(
+    "locale = \"fr-FR\"\n",
+    "\n",
+    "[[capability_overrides]]\n",
+    "language = \"Rust\"\n",
+    "capability = \"observe.rename\"\n",
+    "directive = \"force\"\n",
+);
 
 /// Shape of the broken explicit selector used by one test case.
 #[derive(Clone, Copy, Debug)]
@@ -25,6 +35,8 @@ enum SelectorKind {
     Malformed,
     /// The selector names a file whose `extends` parent is missing.
     MissingExtends,
+    /// The selector names a file in a format the build has disabled.
+    DisabledFormat,
 }
 
 impl SelectorKind {
@@ -34,6 +46,7 @@ impl SelectorKind {
             Self::Missing => "missing-selector.toml",
             Self::Malformed => "malformed-selector.toml",
             Self::MissingExtends => "extends-selector.toml",
+            Self::DisabledFormat => "disabled-format.yaml",
         }
     }
 }
@@ -98,6 +111,7 @@ fn write_broken_selector(kind: SelectorKind, path: &Path) -> Result<(), String> 
         SelectorKind::Missing => return Ok(()),
         SelectorKind::Malformed => "daemon_socket = { transport = \"tcp\" host = \"127.0.0.1\" }\n",
         SelectorKind::MissingExtends => "extends = \"absent-parent.toml\"\n",
+        SelectorKind::DisabledFormat => "locale: fr-FR\n",
     };
     directory
         .write(name, contents.as_bytes())
@@ -108,6 +122,7 @@ fn write_broken_selector(kind: SelectorKind, path: &Path) -> Result<(), String> 
 #[case::missing(SelectorKind::Missing)]
 #[case::malformed(SelectorKind::Malformed)]
 #[case::missing_extends(SelectorKind::MissingExtends)]
+#[case::disabled_format(SelectorKind::DisabledFormat)]
 fn broken_explicit_selector_fails_beside_a_valid_automatic_candidate(
     isolated_environment: Result<(TempDir, assert_cmd::Command), String>,
     #[case] kind: SelectorKind,
@@ -133,7 +148,12 @@ fn valid_automatic_candidate_succeeds_without_an_explicit_selector(
 ) -> Result<(), String> {
     let (_temp_dir, mut command) = isolated_environment?;
 
-    command.arg("--capabilities").assert().success();
+    command
+        .arg("--capabilities")
+        .assert()
+        .success()
+        .stdout(contains("observe.rename"))
+        .stdout(contains("force"));
 
     Ok(())
 }
