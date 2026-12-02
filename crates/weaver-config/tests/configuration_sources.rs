@@ -110,11 +110,8 @@ fn missing_explicit_selector_fails_even_when_an_automatic_candidate_loads() -> R
     write_ambient_configuration(&ambient)?;
     let missing = ambient.path().join("missing-selector.toml");
     let environment = MapEnv::new()
-        .with_var(
-            "XDG_CONFIG_HOME",
-            ambient.path().to_string_lossy().into_owned(),
-        )
-        .with_var(CONFIG_PATH_ENV, missing.to_string_lossy().into_owned());
+        .with_var("XDG_CONFIG_HOME", ambient.path().as_os_str())
+        .with_var(CONFIG_PATH_ENV, missing.as_os_str());
 
     let error = load_with_environment(environment, [OsString::from("weaver")])
         .expect_err("a missing explicit selector must fail the load");
@@ -130,10 +127,7 @@ fn empty_explicit_selector_selects_nothing() -> Result<(), String> {
     let ambient = TempDir::new().map_err(|error| format!("create ambient directory: {error}"))?;
     write_ambient_configuration(&ambient)?;
     let environment = MapEnv::new()
-        .with_var(
-            "XDG_CONFIG_HOME",
-            ambient.path().to_string_lossy().into_owned(),
-        )
+        .with_var("XDG_CONFIG_HOME", ambient.path().as_os_str())
         .with_var(CONFIG_PATH_ENV, String::new());
 
     let config = load_with_environment(environment, [OsString::from("weaver")])
@@ -148,7 +142,7 @@ fn nested_environment_siblings_merge_under_one_object() -> Result<(), String> {
     let root = TempDir::new().map_err(|error| format!("create temporary directory: {error}"))?;
     let config_path = write_empty_config(&root)?;
     let environment = MapEnv::new()
-        .with_var(CONFIG_PATH_ENV, config_path.to_string_lossy().into_owned())
+        .with_var(CONFIG_PATH_ENV, config_path.as_os_str())
         .with_var("WEAVER_DAEMON_SOCKET__TRANSPORT", "tcp")
         .with_var("WEAVER_DAEMON_SOCKET__HOST", "127.0.0.1")
         .with_var("WEAVER_DAEMON_SOCKET__PORT", "6400");
@@ -168,7 +162,7 @@ fn scalar_and_object_environment_keys_conflict() -> Result<(), String> {
     let root = TempDir::new().map_err(|error| format!("create temporary directory: {error}"))?;
     let config_path = write_empty_config(&root)?;
     let environment = MapEnv::new()
-        .with_var(CONFIG_PATH_ENV, config_path.to_string_lossy().into_owned())
+        .with_var(CONFIG_PATH_ENV, config_path.as_os_str())
         .with_var("WEAVER_DAEMON_SOCKET", "tcp://127.0.0.1:6200")
         .with_var("WEAVER_DAEMON_SOCKET__HOST", "127.0.0.1");
 
@@ -200,10 +194,7 @@ fn append_vector_layers_keep_lower_layers_first() -> Result<(), String> {
         .write(CONFIG_FILE_NAME, b"values = [\"file\"]\n")
         .map_err(|error| format!("write append configuration file: {error}"))?;
     let environment = MapEnv::new()
-        .with_var(
-            "WEAVER_TEST_CONFIG_PATH",
-            config_path.to_string_lossy().into_owned(),
-        )
+        .with_var("WEAVER_TEST_CONFIG_PATH", config_path.as_os_str())
         .with_var("WEAVER_TEST_VALUES", "env-one,env-two");
     let shared = Arc::new(environment);
     let discovery: SharedEnvSource = shared.clone();
