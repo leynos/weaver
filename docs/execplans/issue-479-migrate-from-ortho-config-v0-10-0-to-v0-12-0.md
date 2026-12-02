@@ -206,8 +206,10 @@ releases and their additional metadata fields.
   discovery control, disabled-format selector coverage, a named release
   inventory reconciliation, and validation on the integrated candidate. Those
   repairs are implemented; the branch is rebased onto live `main` `3c860dc4`
-  (`nightly-2026-12-02`) and the integrated release suite is running before the
-  final push and reassessment.
+  (`nightly-2026-12-02`); and the integrated release suite, the five separately
+  run trybuild tests, doctests, the Rust 1.89 check, and the 1,754-test named
+  inventory are recorded in the artefacts above. The final head is awaiting
+  hosted CI, reassessment, readiness, and merge.
 - [ ] Post-merge: confirm the merge commit and leave release to the maintainer.
 
 ## Surprises & discoveries
@@ -375,10 +377,15 @@ single OrthoConfig 0.12.0 with default features; the metadata slots are
 adapted; and eight source-contract regressions plus the existing focused suites
 pass. Nine of the ten requested full gates pass, including the release
 all-target suite (1,743 passed, 4 ignored, 0 failed) and doctests (100 passed,
-10 ignored). The only red gate, `make test`, is the documented nextest 900 s
-global timeout with zero tests run under a saturated compile queue; the release
-lane covers the same inventory. The local CodeScene delta is clear. No
-behavioural acceptance criterion has been waived.
+10 ignored). The rebased integrated candidate on live `main` then passed the
+release suite bulk (1,744 libtest cases plus five custom-harness cases, 0
+failed), the five separately run trybuild tests, doctests (100 passed, 10
+ignored), the Rust 1.89 `weaver-config` check, and the 1,754-test named
+inventory with exactly 14 additions and no removals. The only red gate,
+`make test`, is the documented nextest 900 s global timeout with zero tests run
+under a saturated compile queue; the release lane covers the same inventory.
+The local CodeScene delta is clear. No behavioural acceptance criterion has
+been waived.
 
 Delivery outcome (PR, hosted CI, CodeRabbit equilibrium, merge) is recorded in
 the PR conversation and the EP-M5 Progress entry. Any hosted failure that
@@ -1146,3 +1153,8 @@ evidence remains for EP-M5.
   global-timeout disposition, the stopped debug fallback correction (D12/D13),
   and the clear CodeScene delta (D14). Corrected the verification plan's
   selector and environment evidence wording. EP-M5 delivery remains.
+- 2026-12-02: Recorded the rebased integrated candidate's full evidence and the
+  first tolerance revision (D17). The final named inventory is 1,754 tests with
+  14 additions and no removals; the release bulk, separately run trybuilds,
+  doctests, and Rust 1.89 check all pass. Remaining work is hosted CI,
+  reassessment, readiness, and merge.
