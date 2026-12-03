@@ -99,9 +99,7 @@ fn trim_line_ending(line: &str) -> &str {
 
 /// Builds the invalid-arguments error for a position outside the target file.
 fn position_out_of_range(line: u32, column: u32, file_path: Option<&Path>) -> DispatchError {
-    let file_context = file_path
-        .map(|path| format!(" '{}'", path.display()))
-        .unwrap_or_default();
+    let file_context = file_path.map_or_default(|path| format!(" '{}'", path.display()));
     DispatchError::invalid_arguments(format!(
         "position {line}:{column} is out of range for the target file{file_context}"
     ))

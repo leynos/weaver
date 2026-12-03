@@ -336,8 +336,7 @@ impl std::fmt::Debug for ParserRegistry {
         let languages = self
             .parsers
             .lock()
-            .map(|guard| guard.keys().copied().collect::<Vec<_>>())
-            .unwrap_or_default();
+            .map_or_default(|guard| guard.keys().copied().collect::<Vec<_>>());
         formatter
             .debug_struct("ParserRegistry")
             .field("languages", &languages)
