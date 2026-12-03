@@ -2,7 +2,7 @@
 name = "weaver-config"
 edition.workspace = true
 version.workspace = true
-rust-version = "1.89"
+publish = false
 
 [lib]
 doctest = false

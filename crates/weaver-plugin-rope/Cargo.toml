@@ -2,7 +2,7 @@
 name = "weaver-plugin-rope"
 edition.workspace = true
 version.workspace = true
-rust-version.workspace = true
+publish = false
 
 [dependencies]
 cap-std = { workspace = true }

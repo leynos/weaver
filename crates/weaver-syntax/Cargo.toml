@@ -2,7 +2,7 @@
 name = "weaver-syntax"
 edition.workspace = true
 version.workspace = true
-rust-version.workspace = true
+publish = false
 
 [lib]
 doctest = false

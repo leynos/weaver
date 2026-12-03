@@ -2,7 +2,7 @@
 name = "weaver-lsp-host"
 edition.workspace = true
 version.workspace = true
-rust-version.workspace = true
+publish = false
 
 [dependencies]
 weaver-config = { path = "../weaver-config" }
