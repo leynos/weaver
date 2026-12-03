@@ -40,7 +40,10 @@ pub(crate) fn handle_preflight<ErrWriter: Write>(
         return Err(AppError::BareInvocation);
     }
     if should_emit_domain_guidance(cli) {
-        let raw_domain = cli.domain.as_deref().map(str::trim).unwrap_or_default();
+        let raw_domain = cli
+            .domain
+            .as_deref()
+            .map_or_else(Default::default, str::trim);
         tracing::debug!(domain = raw_domain, "evaluating preflight domain guidance");
         emit_domain_guidance(cli, stderr, localizer, raw_domain)?;
     }

@@ -41,8 +41,7 @@ pub(super) fn parse_parameters(param_node: Node<'_>, source: &str) -> Vec<ParamI
                 })
                 .or(Some(child))
                 .and_then(|node| source.get(node.byte_range()))
-                .map(normalise_whitespace)
-                .unwrap_or_default();
+                .map_or_else(Default::default, normalise_whitespace);
             if name.is_empty() {
                 return None;
             }
@@ -51,8 +50,7 @@ pub(super) fn parse_parameters(param_node: Node<'_>, source: &str) -> Vec<ParamI
                 .child_by_field_name("type")
                 .or_else(|| child.child_by_field_name("annotation"))
                 .and_then(|node| source.get(node.byte_range()))
-                .map(normalise_whitespace)
-                .unwrap_or_default();
+                .map_or_else(Default::default, normalise_whitespace);
             Some(ParamInfo {
                 name,
                 type_annotation,

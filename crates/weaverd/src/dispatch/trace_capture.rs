@@ -114,13 +114,12 @@ where
         // record an empty path for an event whose parent is known.
         let span_path = ctx
             .event_scope(event)
-            .map(|scope| {
+            .map_or_else(Default::default, |scope| {
                 scope
                     .from_root()
                     .map(|span| span.name().to_owned())
                     .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
+            });
         if let Ok(mut trace) = self.trace.lock() {
             trace.events.push(CapturedEvent {
                 level: *event.metadata().level(),

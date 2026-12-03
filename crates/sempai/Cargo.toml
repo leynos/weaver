@@ -2,7 +2,7 @@
 name = "sempai"
 edition.workspace = true
 version.workspace = true
-rust-version.workspace = true
+publish = false
 
 [dependencies]
 sempai_core = { path = "../sempai-core" }

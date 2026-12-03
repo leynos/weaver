@@ -2,7 +2,7 @@
 name = "weaverd"
 edition.workspace = true
 version.workspace = true
-rust-version.workspace = true
+publish = false
 
 [[bin]]
 name = "weaverd"

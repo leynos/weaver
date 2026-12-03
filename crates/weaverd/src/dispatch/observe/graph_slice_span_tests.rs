@@ -24,8 +24,7 @@ use crate::{
 fn span_field<'a>(span: &'a CapturedSpan, field: &str) -> &'a str {
     span.fields
         .get(field)
-        .map(String::as_str)
-        .unwrap_or_default()
+        .map_or_else(Default::default, String::as_str)
 }
 
 #[rstest]

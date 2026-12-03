@@ -25,7 +25,6 @@ resolver = "2"
 [workspace.package]
 edition = "2024"
 version = "0.1.0"
-rust-version = "1.90"
 
 [workspace.dependencies]
 anyhow = "1.0"

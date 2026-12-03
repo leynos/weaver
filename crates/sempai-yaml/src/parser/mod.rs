@@ -200,7 +200,9 @@ fn build_rule(
         RuleMode::Taint => build_taint_rule(&raw, rule_span.clone())?,
     };
 
-    let languages = raw.languages.map(|value| value.value).unwrap_or_default();
+    let languages = raw
+        .languages
+        .map_or_else(Default::default, |value| value.value);
     let message = raw.message.map(|value| value.value);
     let severity = raw
         .severity
