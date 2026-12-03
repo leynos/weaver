@@ -22,7 +22,9 @@ use crate::{
 
 /// Returns the value of `field` in a captured span, or an empty string.
 fn span_field<'a>(span: &'a CapturedSpan, field: &str) -> &'a str {
-    span.fields.get(field).map_or_default(String::as_str)
+    span.fields
+        .get(field)
+        .map_or_else(Default::default, String::as_str)
 }
 
 #[rstest]

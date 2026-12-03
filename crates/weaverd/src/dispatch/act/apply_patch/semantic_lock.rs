@@ -160,7 +160,7 @@ fn validate_file(
     let original = input
         .context
         .original(input.path)
-        .map_or_default(String::as_str);
+        .map_or_else(Default::default, String::as_str);
     host.did_open(
         input.language,
         did_open_params(uri.clone(), input.language, original),

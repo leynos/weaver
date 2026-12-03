@@ -112,12 +112,14 @@ where
         // `event_scope` already resolves contextual, explicitly parented and
         // root events, so no `is_contextual` gate is needed: gating would
         // record an empty path for an event whose parent is known.
-        let span_path = ctx.event_scope(event).map_or_default(|scope| {
-            scope
-                .from_root()
-                .map(|span| span.name().to_owned())
-                .collect::<Vec<_>>()
-        });
+        let span_path = ctx
+            .event_scope(event)
+            .map_or_else(Default::default, |scope| {
+                scope
+                    .from_root()
+                    .map(|span| span.name().to_owned())
+                    .collect::<Vec<_>>()
+            });
         if let Ok(mut trace) = self.trace.lock() {
             trace.events.push(CapturedEvent {
                 level: *event.metadata().level(),

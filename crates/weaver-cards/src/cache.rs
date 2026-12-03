@@ -333,10 +333,10 @@ impl Default for ParserRegistry {
 
 impl std::fmt::Debug for ParserRegistry {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let languages = self
-            .parsers
-            .lock()
-            .map_or_default(|guard| guard.keys().copied().collect::<Vec<_>>());
+        let languages = self.parsers.lock().map_or_else(
+            |_| Vec::default(),
+            |guard| guard.keys().copied().collect::<Vec<_>>(),
+        );
         formatter
             .debug_struct("ParserRegistry")
             .field("languages", &languages)
