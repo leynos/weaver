@@ -1409,7 +1409,7 @@ Configuration is layered with `ortho-config`, producing the precedence order
 alongside the standard XDG locations, ensuring the CLI and daemon resolve
 identical results regardless of which component loads the settings.
 
-The workspace targets `ortho_config` v0.10.0 and Rust 1.90. The `weaver-config`
+The workspace targets `ortho_config` v0.12.0 and Rust 1.90. The `weaver-config`
 library retains a Rust 1.89 minimum because its runtime dependency graph
 supports that floor. The workspace application floor is Rust 1.90 because
 `tree-sitter` 0.27.1 requires it. The OrthoConfig v0.9.0 release introduced
@@ -1418,13 +1418,29 @@ attribute. The app name, dotfile, project file, and `--config-path` flag are
 all defined next to the struct, so every consumer shares the same generated
 loader without bespoke builders.
 
-The `ortho_config` v0.10.0 loader preserves the stricter discovery and parsing
+The `ortho_config` v0.12.0 loader preserves the stricter discovery and parsing
 model adopted in earlier releases: if any discovered configuration file fails
 to parse, `ConfigDiscovery::load_first` returns an aggregated `OrthoError`.
 Both the CLI and daemon bubble that error to the user instead of quietly
-falling back to defaults, making misconfigurations immediately visible.
+falling back to defaults, making misconfigurations immediately visible. A
+non-empty explicit selector is now a required candidate: a broken
+`--config-path` or `WEAVER_CONFIG_PATH` value fails the load even when a valid
+automatic candidate exists. An empty selector selects nothing, and automatic
+candidates remain optional. `extends` chains are bounded at
+`ortho_config::MAX_EXTENDS_DEPTH` (64 files per chain).
 
-`ortho_config` v0.10.0 also resolves layered and overriding configuration
+The environment provider deep-merges sibling keys under one object, so
+`WEAVER_DAEMON_SOCKET__TRANSPORT`, `WEAVER_DAEMON_SOCKET__HOST`, and
+`WEAVER_DAEMON_SOCKET__PORT` contribute to one `daemon_socket` value. A scalar
+parent and a nested child at the same key path are rejected as a conflict
+instead of being resolved by enumeration order. The same rule applies at every
+depth. Documentation IR remains at 2.0; the optional `renderer`, `output`, and
+`profile_field` slots stay absent because Weaver declares none of those
+capabilities, so the serialized command metadata and man page are unchanged.
+Weaver does not generate agent context, where a `renderer` object would be
+present for every command even when undeclared.
+
+`ortho_config` v0.12.0 also resolves layered and overriding configuration
 sources through its dependency-graph model, so the effective merge order remains
 `defaults < files < environment < CLI` even when multiple discovered files and
 overrides participate in the same load. Later sources shadow earlier values
@@ -3046,6 +3062,19 @@ incremental progression.
 - C# Project. (n.d.). `csharp/language-server`: Issue #2612.
 
 ### C. Design Decision Log
+
+#### 2026-12-02: Adopt `ortho_config` v0.12.0 without adding capabilities
+
+Weaver moves its inherited OrthoConfig requirement from v0.10.0 to the
+published v0.12.0 release and keeps `weaver-config` as the sole owner of
+configuration policy. The migration preserves the precedence order, the
+fail-fast file policy, the CLI flag surface, localization identifiers, and
+generated man-page output. It adopts the fail-closed explicit-selector rule,
+deep-merged environment siblings, bounded `extends` chains, and the new
+metadata fields as absent (`None`) declarations. The optional renderer,
+structured-output, profile-redaction, per-field environment-parser, and Fluent
+isolation controls remain unadopted because no Weaver product contract requires
+them; ADR 0007 continues to govern the consumer boundary.
 
 #### 2026-08-12: Adopt `ortho_config` v0.9.0 without widening adapters
 

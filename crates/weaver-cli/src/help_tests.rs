@@ -22,6 +22,7 @@ fn field_metadata(cli: Option<CliMetadata>) -> FieldMetadata {
         examples: Vec::new(),
         links: Vec::new(),
         notes: Vec::new(),
+        profile_field: None,
     }
 }
 

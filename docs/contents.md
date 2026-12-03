@@ -101,13 +101,27 @@ readers can find the source of truth without scanning the whole tree.
   - Proposed delivery path from positive structural queries to versioned
     selector streams and explicit downstream actuation.
 - [Ortho-config user's guide](ortho-config-users-guide.md)
-  - Operational guide for configuration layering and ortho-config usage.
+  - Operational guide for configuration layering and ortho-config usage, pinned
+    to the published OrthoConfig v0.12.0 release.
+  - The imported OrthoConfig guides are byte-for-byte upstream copies, so their
+    relative links name upstream files rather than Weaver's prefixed copies.
+    Use these index entries when reading locally; the
+    [v0.12.0 migration ExecPlan][issue-479-execplan] records the full link map.
+- [OrthoConfig imported-document errata](ortho-config-errata.md)
+  - Local corrections to the byte-identical imported guides, without editing
+    the imports.
 - [Ortho-config v0.9.0 migration guide](ortho-config-v0-9-0-migration-guide.md)
   - Historical Weaver adoption notes for the published ortho-config v0.9.0
     release.
 - [Ortho-config v0.10.0 migration guide](ortho-config-v0-10-0-migration-guide.md)
   - Published OrthoConfig v0.10.0 migration guide.
+- [Ortho-config v0.11.0 migration guide](ortho-config-v0-11-0-migration-guide.md)
+  - Published OrthoConfig v0.11.0 migration guide.
+- [Ortho-config v0.12.0 migration guide](ortho-config-v0-12-0-migration-guide.md)
+  - Published OrthoConfig v0.12.0 migration guide.
 - [Ortho-config v0.10.0 migration ExecPlan][issue-368-execplan]
+  - Living provenance, applicability, implementation, and validation record.
+- [Ortho-config v0.12.0 migration ExecPlan][issue-479-execplan]
   - Living provenance, applicability, implementation, and validation record.
 - [Ortho-config v0.8.0 migration guide](ortho-config-v0-8-0-migration-guide.md)
   - Historical Weaver-specific adoption notes for the v0.8.0 upgrade.
@@ -153,6 +167,12 @@ readers can find the source of truth without scanning the whole tree.
 - [Weaver LSP host v0.1.0 migration guide](weaver-lsp-host-v0-1-0-migration-guide.md)
   - Migration details for Language Server Protocol (LSP) host capability and
     API changes.
+- [Weaver v0.1.0 to v0.2.0 migration guide](weaver-v0-2-0-migration-guide.md)
+  - Upgrade actions for the stricter OrthoConfig v0.12.0 configuration
+    selectors, environment merging, and `extends` limit.
 
 [issue-368-execplan]:
   <execplans/issue-368-migrate-from-ortho-config-v0-9-0-to-v0-10-0.md>
+
+[issue-479-execplan]:
+  <execplans/issue-479-migrate-from-ortho-config-v0-10-0-to-v0-12-0.md>

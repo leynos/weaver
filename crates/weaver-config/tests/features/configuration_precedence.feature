@@ -1,4 +1,4 @@
-Feature: Configuration precedence under OrthoConfig v0.10.0
+Feature: Configuration precedence under OrthoConfig v0.12.0
 
   Scenario: CLI locale overrides environment and configuration file values
     Given a configuration file setting the locale to "en-GB"

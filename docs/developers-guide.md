@@ -32,7 +32,7 @@ quoted-source spelling that must remain unchanged.
 
 ## 2 Workspace baseline
 
-The workspace targets `ortho_config` v0.10.0 and Rust 1.90. The `weaver-config`
+The workspace targets `ortho_config` v0.12.0 and Rust 1.90. The `weaver-config`
 library retains a Rust 1.89 minimum: its runtime dependency graph passes a Rust
 1.89.0 check. Its test targets use the internal `weaver-test-macros` package,
 which follows the workspace's Rust 1.90 floor. The workspace floor follows
@@ -1278,23 +1278,51 @@ test crates.
 
 ## 15 Configuration framework internals
 
-### 15.1 `ortho_config` v0.10.0 integration
+### 15.1 `ortho_config` v0.12.0 integration
 
 `weaver_config::Config` declares its discovery policy inline through the
 `#[ortho_config(discovery(...))]` attribute. The app name, dotfile, project
 file, and `--config-path` flag are all defined next to the struct, so every
 consumer shares the same generated loader without bespoke builders.
 
-The `ortho_config` v0.10.0 loader preserves the stricter discovery and parsing
+The `ortho_config` v0.12.0 loader preserves the stricter discovery and parsing
 model adopted in earlier releases: if any discovered configuration file fails
 to parse, `ConfigDiscovery::load_first` returns an aggregated `OrthoError`.
 Both the CLI and daemon bubble that error to the user instead of quietly
 falling back to defaults, making misconfigurations immediately visible.
 
+A non-empty explicit selector is now a required candidate. When `--config-path`
+or `WEAVER_CONFIG_PATH` names a missing, unreadable, malformed,
+disabled-format, or broken-`extends` file, the load fails even when a valid
+automatic candidate exists. An empty selector value selects nothing, so
+automatic discovery still runs. This closes the previous fallback hole in which
+a broken selected file could be silently replaced by another candidate.
+`extends` chains are also bounded by `ortho_config::MAX_EXTENDS_DEPTH` (64
+files per chain), and a deeper chain fails with `ExtendsDepthExceeded`.
+
 Configuration is layered with `ortho_config`, producing the precedence order
 `defaults < files < environment < CLI`. File discovery honours `--config-path`
 alongside the standard XDG locations, ensuring the CLI and daemon resolve
 identical results regardless of which component loads the settings.
+
+The environment provider deep-merges sibling keys under one object. For example,
+`WEAVER_DAEMON_SOCKET__TRANSPORT`, `WEAVER_DAEMON_SOCKET__HOST`, and
+`WEAVER_DAEMON_SOCKET__PORT` combine into one `daemon_socket` value. Setting a
+scalar parent (`WEAVER_DAEMON_SOCKET`) and a nested child at the same time is a
+configuration error rather than an enumeration-order-dependent result. The same
+rules apply at every depth; an unquoted, unstructured comma-separated leaf
+becomes an array, while quoted and structured values keep their literal form.
+
+Documentation IR stays at version 2.0 and agent context stays at schema version
+`1`. The v0.11.0 and v0.12.0 releases add optional `renderer`, `output`, and
+`profile_field` metadata slots. Weaver deliberately leaves them absent (`None`)
+because it declares no renderer contract, structured-output declaration, or
+profile-field exposure. In documentation IR an absent slot is omitted from the
+wire, so the serialized command metadata and generated man page are unchanged.
+Agent context has a different rule: every command carries a `renderer` object
+even when it declares nothing, while `output` is omitted when absent. Weaver
+does not generate agent context, so that difference affects no artefact this
+repository ships.
 
 An explicit CLI value takes precedence even when it equals the clap default.
 OrthoConfig derives accept an attached value for boolean fields, such as
@@ -1314,14 +1342,24 @@ it exercises the `weaver-config` domain merge policy without changing the test
 process environment. Binary-level tests use `assert_cmd` with `env_clear()` and
 child-only `.env(...)` values to prove the real CLI environment adapter.
 
-OrthoConfig v0.10.0's `_with_sources` loaders accept `MapEnv` and explicit file
-sources for tests that exercise discovery and merging. Pass `--config-path`
-when a test needs to control a configuration file. When a scenario exercises
-the no-override path, pin `WEAVER_CONFIG_PATH` to an empty file rather than
-leaving the selector unset: discovery otherwise falls through to
-`/etc/xdg/weaver/config.toml`, an XDG base, or a `weaver.toml` in the working
-directory, so the result would depend on the host. Direct `std::env::set_var`
-and `std::env::remove_var` are forbidden in Weaver tests.
+OrthoConfig v0.12.0's `_with_sources` loaders accept `MapEnv` and explicit file
+sources for tests that exercise discovery and merging; the `_with_env` forms
+accept one map for both layers. Pass `--config-path` when a test needs to
+control a configuration file, and remember that a non-empty selector is now
+required: a test that names a missing file must expect a failure rather than a
+fallback. When a scenario exercises the no-override path, pin
+`WEAVER_CONFIG_PATH` to an empty file rather than leaving the selector unset:
+discovery otherwise falls through to `/etc/xdg/weaver/config.toml`, an XDG
+base, or a `weaver.toml` in the working directory, so the result would depend
+on the host. Direct `std::env::set_var` and `std::env::remove_var` are
+forbidden in Weaver tests.
+
+`crates/weaver-config/tests/configuration_sources.rs` pins the v0.12.0 source
+contracts: fail-closed explicit selectors, empty selectors, nested environment
+siblings, scalar/object conflicts, append-vector ordering, null resets, and the
+bounded `extends` chain. `configuration_precedence.rs` continues to cover the
+four-layer ordering, and `configuration_failfast.rs` remains the malformed-file
+and missing-parent guard.
 
 `crates/weaver-config/tests/compile_time.rs` compiles a downstream-style
 fixture against the public API with `trybuild`. The OrthoConfig derive

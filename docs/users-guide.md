@@ -135,6 +135,16 @@ Most options are available through environment variables. They follow the
 
 Environment variables override files, but remain lower priority than CLI flags.
 
+Variables with a double underscore select a nested field. For a configuration
+field whose value is an object, `WEAVER_<PARENT>__<CHILD>` keys merge into one
+object. For example, setting `WEAVER_DAEMON_SOCKET__TRANSPORT=tcp`,
+`WEAVER_DAEMON_SOCKET__HOST=127.0.0.1`, and `WEAVER_DAEMON_SOCKET__PORT=9779`
+produces the same endpoint as the TOML example below. Sibling keys at any depth
+merge; setting a scalar parent such as `WEAVER_DAEMON_SOCKET` alongside a
+nested child is a configuration error. An unquoted, unstructured value that
+contains commas becomes an array, while quoted and structured values keep their
+literal form.
+
 ### Configuration file example
 
 Configuration files are written in TOML. The following snippet demonstrates how
@@ -164,10 +174,28 @@ to the built-in defaults described below. See the
 [developer's guide](developers-guide.md) for toolchain baseline and
 configuration framework internals.
 
+A non-empty `--config-path` or `WEAVER_CONFIG_PATH` value is a required
+selector. If it names a missing, unreadable, malformed, or disabled-format
+file, Weaver exits non-zero even when another candidate, such as an XDG
+configuration, exists. This is stricter than the pre-v0.12 behaviour, which
+could fall back to the next discovered file. To use automatic discovery, omit
+`--config-path` and also unset `WEAVER_CONFIG_PATH` or set it to an empty
+value; leaving either selector non-empty keeps it required.
+
 An `extends` entry is also strict. If a parent file is missing, Weaver exits
 non-zero and names both the configuration file containing `extends` and the
 resolved path of the missing parent. Correct the reference or create the parent
 file; Weaver never silently ignores an inheritance failure.
+
+An `extends` chain may contain at most 64 files. A longer chain fails to load
+with `extends chain exceeds the maximum depth of 64 files`, and Weaver exits
+non-zero. The
+[v0.1.0 to v0.2.0 migration guide](weaver-v0-2-0-migration-guide.md#3-keep-extends-chains-within-the-limit)
+covers this limit beside the other strict configuration changes.
+
+Operators upgrading an existing installation should follow the
+[v0.1.0 to v0.2.0 migration guide](weaver-v0-2-0-migration-guide.md), which
+lists the selector, environment, and `extends` actions in upgrade order.
 
 Operators will see aggregated errors enumerated in the order discovery
 encounters them. For example:

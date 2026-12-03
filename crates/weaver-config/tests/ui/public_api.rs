@@ -1,11 +1,13 @@
 //! Downstream compile-time usage of the `weaver-config` public API.
 //!
-//! The migration to OrthoConfig v0.10.0 changes the generated metadata and the
+//! The migration to OrthoConfig v0.12.0 changes the generated metadata and the
 //! derive that supplies `Config`. This fixture keeps the caller-facing surface
 //! compiling from outside the crate: the default configuration, the accessors
 //! that read it, the capability matrix built from directives, the help lookup
 //! the CLI help surfaces rely on, and the generated localization and
-//! documentation metadata that `weaver-cli` renders.
+//! documentation metadata that `weaver-cli` renders. It also asserts that the
+//! optional `renderer`, `output`, and `profile_field` slots stay absent, since
+//! Weaver declares none of those capabilities.
 
 use ortho_config::{ArgLocalizationIds, OrthoConfig, OrthoConfigDocs, OrthoConfigLocalization};
 use weaver_config::{
@@ -64,12 +66,15 @@ fn generated_metadata_surface() {
     let metadata = Config::get_doc_metadata();
     assert!(!metadata.ir_version.is_empty());
     assert!(!metadata.fields.is_empty());
+    assert!(metadata.renderer.is_none());
+    assert!(metadata.output.is_none());
     for field in &metadata.fields {
         let _name: &str = &field.name;
         let _help_id: &str = &field.help_id;
         let _required: bool = field.required;
         let _long: Option<&str> = field.cli.as_ref().and_then(|cli| cli.long.as_deref());
         let _hidden: bool = field.cli.as_ref().is_some_and(|cli| cli.hide_in_help);
+        assert!(field.profile_field.is_none());
     }
 
     let _mounted = Config::get_doc_metadata_for_path(&[String::from("weaver")]);

@@ -21,6 +21,59 @@ fn canonical_projection_matches_the_independent_command_contract() {
     assert_canonical_command(&canonical_projection(), &metadata, "weaver");
 }
 
+#[test]
+fn projection_omits_undeclared_optional_metadata_from_the_wire() {
+    let metadata =
+        project(command_tree::root()).expect("the built-in command tree should be bounded");
+    let value = serde_json::to_value(&metadata).expect("metadata should serialize");
+
+    assert_metadata_value_omits_optional_slots(&value);
+}
+
+/// Recursively asserts that undeclared optional metadata is absent from the
+/// serialized command tree, rather than present as a `null` key.
+fn assert_metadata_value_omits_optional_slots(value: &serde_json::Value) {
+    let object = value
+        .as_object()
+        .expect("each command node should serialize as an object");
+    assert!(
+        !object.contains_key("renderer"),
+        "renderer should be omitted"
+    );
+    assert!(!object.contains_key("output"), "output should be omitted");
+    assert_fields_omit_profile_field(object);
+    assert_subcommands_omit_optional_slots(object);
+}
+
+/// Asserts that every serialized field omits the undeclared `profile_field`.
+fn assert_fields_omit_profile_field(object: &serde_json::Map<String, serde_json::Value>) {
+    let Some(fields) = object.get("fields").and_then(serde_json::Value::as_array) else {
+        return;
+    };
+    for field_value in fields {
+        let field = field_value
+            .as_object()
+            .expect("each field should serialize as an object");
+        assert!(
+            !field.contains_key("profile_field"),
+            "profile_field should be omitted"
+        );
+    }
+}
+
+/// Recurses into every serialized subcommand.
+fn assert_subcommands_omit_optional_slots(object: &serde_json::Map<String, serde_json::Value>) {
+    let Some(subcommands) = object
+        .get("subcommands")
+        .and_then(serde_json::Value::as_array)
+    else {
+        return;
+    };
+    for subcommand in subcommands {
+        assert_metadata_value_omits_optional_slots(subcommand);
+    }
+}
+
 /// Builds the expected metadata for the built-in command tree by hand.
 /// Keeping the expectation independent of the production projection means a
 /// regression in that code cannot silently rewrite what the test asserts.
@@ -87,6 +140,8 @@ fn command(
         fields,
         subcommands,
         behaviour: None,
+        renderer: None,
+        output: None,
         profiles: None,
         windows: None,
     }
@@ -118,6 +173,7 @@ fn field(name: &str, help_id: &str, value_name: &str) -> FieldMetadata {
         examples: Vec::new(),
         links: Vec::new(),
         notes: Vec::new(),
+        profile_field: None,
     }
 }
 
@@ -172,6 +228,8 @@ fn assert_canonical_identity(expected: &DocMetadata, actual: &DocMetadata, path:
 fn assert_canonical_options(expected: &DocMetadata, actual: &DocMetadata, path: &str) {
     assert_eq!(actual.sections, expected.sections, "{path}.sections");
     assert_eq!(actual.behaviour, expected.behaviour, "{path}.behaviour");
+    assert_eq!(actual.renderer, expected.renderer, "{path}.renderer");
+    assert_eq!(actual.output, expected.output, "{path}.output");
     assert_eq!(actual.profiles, expected.profiles, "{path}.profiles");
     assert_eq!(actual.windows, expected.windows, "{path}.windows");
 }
