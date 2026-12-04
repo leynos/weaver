@@ -1794,8 +1794,11 @@ root is rejected with `DispatchError::invalid_arguments` and the message
 `unable to access '<filename>': path resolves outside workspace boundary`.
 `display_filename` renders only the final path component, so client-facing
 errors never expose the daemon's absolute directory layout. The canonical path
-is returned to `handle`, read by `read_slice_source`, and used for extraction
-and symbol identity.
+is returned to `handle` and used for extraction and symbol identity.
+`read_slice_source` reads the file through a capability opened at the canonical
+workspace root, using the path relative to that root. Resolving components
+relative to the handle keeps the read inside the workspace even if a directory
+is replaced by a symlink after validation.
 
 `map_extraction_error` converts `CardExtractionError` variants into structured
 `GraphSliceResponse::Refusal` payloads. Canonicalisation failures, boundary

@@ -866,8 +866,10 @@ The `--uri` target is resolved against the daemon's workspace boundary. The
 handler canonicalises the path, resolving symlinks and `..` components, before
 reading it and rejects targets that fall outside the workspace root. A client
 therefore cannot use a link planted inside the workspace to reach files beyond
-it. Client-facing errors identify the offending file by its final path
-component only, so absolute filesystem paths do not leak.
+it. The read itself goes through a capability rooted at the workspace, so a
+directory swapped for a symlink after validation cannot redirect it either.
+Client-facing errors identify the offending file by its final path component
+only, so absolute filesystem paths do not leak.
 
 ### `observe graph-history`
 

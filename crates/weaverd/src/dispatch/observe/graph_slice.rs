@@ -80,9 +80,9 @@ pub fn handle<W: Write>(
         .map_err(|error| DispatchError::invalid_arguments(error.to_string()))?;
     let parsed_uri = Url::parse(slice_request.uri())
         .map_err(|error| DispatchError::invalid_arguments(format!("invalid URI: {error}")))?;
-    let path = resolve_file_path(&parsed_uri, workspace_root)?;
-    let source = read_slice_source(&path)?;
-    let response = build_response(&slice_request, &path, &source, backends)?;
+    let resolved = resolve_file_path(&parsed_uri, workspace_root)?;
+    let source = read_slice_source(&resolved)?;
+    let response = build_response(&slice_request, &resolved.path, &source, backends)?;
 
     let status = exit_status(&response);
     let json = serde_json::to_string(&response)?;
