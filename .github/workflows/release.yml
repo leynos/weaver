@@ -91,8 +91,14 @@ jobs:
         include:
           - target: x86_64-unknown-linux-gnu
             artefact: linux-amd64
+            runner: ubicloud-standard-2
+          # A native arm64 build, not a cross build from x86_64. The Ubicloud
+          # arm rate equals standard-2's, so this saves cross-toolchain time,
+          # not money. A fork or Dependabot pull request still gets the hosted
+          # x86_64 pool and cross-builds.
           - target: aarch64-unknown-linux-gnu
             artefact: linux-arm64
+            runner: ubicloud-standard-2-arm
     uses: ./.github/workflows/build-and-package.yml
     with:
       platform: linux
@@ -110,7 +116,7 @@ jobs:
       runner: >-
         ${{ (github.event.pull_request.head.repo.fork
         || github.event.pull_request.user.login == 'dependabot[bot]')
-        && 'ubuntu-latest' || 'ubicloud-standard-2' }}
+        && 'ubuntu-latest' || matrix.runner }}
       target: ${{ matrix.target }}
       version: ${{ needs.metadata.outputs.version }}
       artifact-name: ${{ needs.metadata.outputs.repo_name }}-${{ matrix.artefact }}
@@ -129,8 +135,7 @@ jobs:
     with:
       platform: macos
       # Stays GitHub-hosted: a macOS build needs a macOS runner and Ubicloud
-      # offer none, so there is no fork arm to write. The contract pins this
-      # label by coordinate so the absence reads as a decision.
+      # offer none, so there is no fork arm to write.
       runner: macos-15
       target: ${{ matrix.target }}
       version: ${{ needs.metadata.outputs.version }}
