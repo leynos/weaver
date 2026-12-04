@@ -36,6 +36,8 @@ USES_RE = re.compile(
 #: baseline runs --all-features across the whole workspace (so mutants
 #: face the dependent crates' tests too).
 EXPECTED_WITH = {
+    # The Cargo configuration links with mold, which the 26.04 image lacks.
+    "install-mold": "true",
     "paths": "crates/",
     "exclude-globs": (
         "crates/weaver-e2e/**,"
