@@ -34,6 +34,12 @@ harness work. The public command surface is now being reset around
 0.1.0 target human-friendly and agent-native without preserving compatibility
 with the prototype `observe` / `act` / `verify` grammar.
 
+The prototype `weaver observe graph-slice` command is available as of milestone
+7.2.1 and returns a deterministic same-file card slice; typed-edge traversal is
+roadmap work. See the
+[graph-slice reference](docs/users-guide.md#observe-graph-slice) in the user's
+guide for the response contract.
+
 Check the [roadmap](docs/roadmap.md) for the current build sequence and the
 [user's guide](docs/users-guide.md) for the split between current prototype
 commands and the 0.1.0 target contract.
