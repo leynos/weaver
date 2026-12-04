@@ -7,7 +7,7 @@ use url::Url;
 use super::{
     FusionBackends,
     SemanticBackendProvider,
-    support::{backends_fixture, make_request},
+    support::{backends_fixture, make_request, open_workspace},
 };
 use crate::dispatch::{
     errors::DispatchError,
@@ -35,6 +35,33 @@ macro_rules! assert_invalid_arguments {
     }};
 }
 
+/// Returns the absolute spellings of `temp_dir` that must not reach a client.
+fn forbidden_paths(temp_dir: &TempDir) -> Result<(String, String), String> {
+    let raw = temp_dir.path().to_string_lossy().into_owned();
+    let canonical = temp_dir
+        .path()
+        .canonicalize()
+        .map_err(|error| format!("canonical workspace: {error}"))?
+        .to_string_lossy()
+        .into_owned();
+    Ok((raw, canonical))
+}
+
+/// Fails when `message` contains either absolute spelling of `temp_dir`.
+fn ensure_paths_redacted(
+    message: &str,
+    temp_dir: &TempDir,
+    description: &str,
+) -> Result<(), String> {
+    let (raw, canonical) = forbidden_paths(temp_dir)?;
+    if message.contains(&raw) || message.contains(&canonical) {
+        return Err(format!(
+            "{description} must not expose the absolute workspace path, got: {message}"
+        ));
+    }
+    Ok(())
+}
+
 #[rstest]
 #[case(&["--position", "10:5"], "missing required argument: --uri")]
 #[case(
@@ -56,11 +83,12 @@ fn invalid_arguments_return_dispatch_error(
     #[case] expected_substring: &str,
 ) -> Result<(), String> {
     let (mut backends, temp_dir) = backends_fixture?;
+    let workspace = open_workspace(temp_dir.path())?;
     let request = make_request(arguments)?;
     let mut buffer = Vec::new();
     let mut writer = ResponseWriter::new(&mut buffer);
 
-    let result = handle(&request, &mut writer, &mut backends, temp_dir.path());
+    let result = handle(&request, &mut writer, &mut backends, &workspace);
 
     assert_invalid_arguments!(result, expected_substring);
     Ok(())
@@ -71,16 +99,71 @@ fn missing_source_file_returns_invalid_arguments(
     backends_fixture: Result<(FusionBackends<SemanticBackendProvider>, TempDir), String>,
 ) -> Result<(), String> {
     let (mut backends, temp_dir) = backends_fixture?;
+    let workspace = open_workspace(temp_dir.path())?;
     let path = temp_dir.path().join("missing.rs");
     let uri = Url::from_file_path(&path).expect("file uri").to_string();
     let request = make_request(&["--uri", &uri, "--position", "1:1"])?;
     let mut buffer = Vec::new();
     let mut writer = ResponseWriter::new(&mut buffer);
 
-    let result = handle(&request, &mut writer, &mut backends, temp_dir.path());
+    let message =
+        invalid_arguments_message(handle(&request, &mut writer, &mut backends, &workspace))?;
 
-    assert_invalid_arguments!(result, "unable to read source file", "missing.rs");
-    Ok(())
+    if !message.contains("unable to read source file") || !message.contains("missing.rs") {
+        return Err(format!("error must name the missing file, got: {message}"));
+    }
+    ensure_paths_redacted(&message, &temp_dir, "canonicalisation failure")
+}
+
+/// Extracts the message from an invalid-arguments result, rejecting any other
+/// outcome.
+fn invalid_arguments_message(
+    result: Result<crate::dispatch::router::DispatchResult, DispatchError>,
+) -> Result<String, String> {
+    match result {
+        Err(DispatchError::InvalidArguments { message }) => Ok(message),
+        Ok(_) => Err(String::from(
+            "expected an invalid-arguments error, dispatch succeeded",
+        )),
+        Err(other) => Err(format!(
+            "expected an invalid-arguments error, got: {other:?}"
+        )),
+    }
+}
+
+#[rstest]
+fn direct_outside_path_returns_invalid_arguments(
+    backends_fixture: Result<(FusionBackends<SemanticBackendProvider>, TempDir), String>,
+) -> Result<(), String> {
+    let (mut backends, temp_dir) = backends_fixture?;
+    let outside = TempDir::new().map_err(|error| format!("create outside dir: {error}"))?;
+    let outside_file = outside.path().join("secret.rs");
+    crate::tests::support::fs::write(&outside_file, "fn secret() {}\n")
+        .map_err(|error| format!("write outside file: {error}"))?;
+    let workspace = open_workspace(temp_dir.path())?;
+    let uri = Url::from_file_path(&outside_file)
+        .map_err(|()| "file uri".to_owned())?
+        .to_string();
+    let request = make_request(&["--uri", &uri, "--position", "1:4"])?;
+    let mut buffer = Vec::new();
+    let mut writer = ResponseWriter::new(&mut buffer);
+
+    let message =
+        invalid_arguments_message(handle(&request, &mut writer, &mut backends, &workspace))?;
+
+    if !message.contains("path resolves outside workspace boundary")
+        || !message.contains("secret.rs")
+    {
+        return Err(format!(
+            "error must report the boundary violation and name the file, got: {message}"
+        ));
+    }
+    if message.contains(outside.path().to_string_lossy().as_ref()) {
+        return Err(format!(
+            "error must not expose the outside path, got: {message}"
+        ));
+    }
+    ensure_paths_redacted(&message, &temp_dir, "direct outside path")
 }
 
 /// A symlink planted inside the workspace must not expose a target outside it.
@@ -94,17 +177,14 @@ fn missing_source_file_returns_invalid_arguments(
 fn symlink_escaping_workspace_returns_invalid_arguments(
     backends_fixture: Result<(FusionBackends<SemanticBackendProvider>, TempDir), String>,
 ) -> Result<(), String> {
-    let (mut backends, workspace) = backends_fixture?;
+    let (mut backends, temp_dir) = backends_fixture?;
     let outside = TempDir::new().map_err(|error| format!("create outside dir: {error}"))?;
     let outside_file = outside.path().join("secret.rs");
     crate::tests::support::fs::write(&outside_file, "fn secret() {}\n")
         .map_err(|error| format!("write outside file: {error}"))?;
-    let link_path = workspace.path().join("escape.rs");
-    let (workspace_dir, link_name) = crate::cap_fs::open_parent_dir(&link_path)
-        .map_err(|error| format!("open workspace directory: {error}"))?;
-    workspace_dir
-        .symlink_contents(&outside_file, &link_name)
-        .map_err(|error| format!("create symlink: {error}"))?;
+    let link_path = temp_dir.path().join("escape.rs");
+    symlink_inside(temp_dir.path(), &outside_file, "escape.rs")?;
+    let workspace = open_workspace(temp_dir.path())?;
     let uri = Url::from_file_path(&link_path)
         .map_err(|()| "file uri".to_owned())?
         .to_string();
@@ -112,19 +192,8 @@ fn symlink_escaping_workspace_returns_invalid_arguments(
     let mut buffer = Vec::new();
     let mut writer = ResponseWriter::new(&mut buffer);
 
-    let message = match handle(&request, &mut writer, &mut backends, workspace.path()) {
-        Err(DispatchError::InvalidArguments { message }) => message,
-        Ok(_) => {
-            return Err(String::from(
-                "expected an invalid-arguments error, dispatch succeeded",
-            ));
-        }
-        Err(other) => {
-            return Err(format!(
-                "expected an invalid-arguments error, got: {other:?}"
-            ));
-        }
-    };
+    let message =
+        invalid_arguments_message(handle(&request, &mut writer, &mut backends, &workspace))?;
 
     if !message.contains("path resolves outside workspace boundary") {
         return Err(format!(
@@ -136,17 +205,81 @@ fn symlink_escaping_workspace_returns_invalid_arguments(
             "error must name the offending file, got: {message}"
         ));
     }
-    let absolute_link = link_path.to_string_lossy();
-    if message.contains(absolute_link.as_ref()) {
+    if message.contains(link_path.to_string_lossy().as_ref()) {
         return Err(format!(
             "error must not expose the absolute link path, got: {message}"
         ));
     }
-    let absolute_workspace = workspace.path().to_string_lossy();
-    if message.contains(absolute_workspace.as_ref()) {
+    ensure_paths_redacted(&message, &temp_dir, "symlink escape")
+}
+
+/// Creates a symlink named `link_name` inside `workspace_root`.
+#[cfg(unix)]
+fn symlink_inside(
+    workspace_root: &std::path::Path,
+    target: &std::path::Path,
+    link_name: &str,
+) -> Result<(), String> {
+    let (dir, name) = crate::cap_fs::open_parent_dir(&workspace_root.join(link_name))
+        .map_err(|error| format!("open workspace directory: {error}"))?;
+    dir.symlink_contents(target, name)
+        .map_err(|error| format!("create symlink: {error}"))
+}
+
+/// A symlink to another file inside the workspace remains a valid source.
+#[cfg(unix)]
+#[rstest]
+fn symlink_inside_workspace_reads_the_target(
+    backends_fixture: Result<(FusionBackends<SemanticBackendProvider>, TempDir), String>,
+) -> Result<(), String> {
+    let (mut backends, temp_dir) = backends_fixture?;
+    let target = temp_dir.path().join("target.rs");
+    crate::tests::support::fs::write(&target, "fn main() {}\n")
+        .map_err(|error| format!("write target: {error}"))?;
+    symlink_inside(temp_dir.path(), &target, "link.rs")?;
+    let workspace = open_workspace(temp_dir.path())?;
+    let link_path = temp_dir.path().join("link.rs");
+    let uri = Url::from_file_path(&link_path)
+        .map_err(|()| "file uri".to_owned())?
+        .to_string();
+    let request = make_request(&["--uri", &uri, "--position", "1:4"])?;
+    let mut buffer = Vec::new();
+    let mut writer = ResponseWriter::new(&mut buffer);
+
+    match handle(&request, &mut writer, &mut backends, &workspace) {
+        Ok(result) if result.status == 0 => Ok(()),
+        Ok(result) => Err(format!(
+            "inside-workspace symlink should succeed, got status {}",
+            result.status
+        )),
+        Err(error) => Err(format!("inside-workspace symlink should succeed: {error}")),
+    }
+}
+
+/// Read failures after validation name only the file, not its absolute path.
+#[rstest]
+fn read_failure_redacts_the_absolute_path(
+    backends_fixture: Result<(FusionBackends<SemanticBackendProvider>, TempDir), String>,
+) -> Result<(), String> {
+    let (mut backends, temp_dir) = backends_fixture?;
+    let directory = temp_dir.path().join("folder");
+    crate::tests::support::fs::create_dir_all(&directory)
+        .map_err(|error| format!("create folder: {error}"))?;
+    let workspace = open_workspace(temp_dir.path())?;
+    let uri = Url::from_file_path(&directory)
+        .map_err(|()| "file uri".to_owned())?
+        .to_string();
+    let request = make_request(&["--uri", &uri, "--position", "1:1"])?;
+    let mut buffer = Vec::new();
+    let mut writer = ResponseWriter::new(&mut buffer);
+
+    let message =
+        invalid_arguments_message(handle(&request, &mut writer, &mut backends, &workspace))?;
+
+    if !message.contains("unable to read source file") || !message.contains("folder") {
         return Err(format!(
-            "error must not expose the absolute workspace path, got: {message}"
+            "error must name the unreadable path, got: {message}"
         ));
     }
-    Ok(())
+    ensure_paths_redacted(&message, &temp_dir, "read failure")
 }

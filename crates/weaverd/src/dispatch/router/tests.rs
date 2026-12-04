@@ -32,8 +32,10 @@ fn build_backends() -> FusionBackends<SemanticBackendProvider> {
 }
 
 fn build_router() -> Result<DomainRouter, String> {
-    DomainRouter::new(PathBuf::from("/tmp/weaver-test-workspace"))
-        .map_err(|error| format!("absolute workspace root: {error}"))
+    // The router retains a directory capability, so the workspace must exist.
+    let workspace_root =
+        std::env::current_dir().map_err(|error| format!("workspace root: {error}"))?;
+    DomainRouter::new(workspace_root).map_err(|error| format!("workspace root: {error}"))
 }
 
 #[test]

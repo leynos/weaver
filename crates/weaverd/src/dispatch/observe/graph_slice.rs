@@ -44,6 +44,7 @@ use crate::{
         request::CommandRequest,
         response::ResponseWriter,
         router::DispatchResult,
+        workspace::WorkspaceBoundary,
     },
     semantic_provider::SemanticBackendProvider,
 };
@@ -74,14 +75,14 @@ pub fn handle<W: Write>(
     request: &CommandRequest,
     writer: &mut ResponseWriter<W>,
     backends: &mut FusionBackends<SemanticBackendProvider>,
-    workspace_root: &Path,
+    workspace: &WorkspaceBoundary,
 ) -> Result<DispatchResult, DispatchError> {
     let slice_request = GraphSliceRequest::parse(&request.arguments)
         .map_err(|error| DispatchError::invalid_arguments(error.to_string()))?;
     let parsed_uri = Url::parse(slice_request.uri())
         .map_err(|error| DispatchError::invalid_arguments(format!("invalid URI: {error}")))?;
-    let resolved = resolve_file_path(&parsed_uri, workspace_root)?;
-    let source = read_slice_source(&resolved)?;
+    let resolved = resolve_file_path(&parsed_uri, workspace)?;
+    let source = read_slice_source(&resolved, workspace)?;
     let response = build_response(&slice_request, &resolved.path, &source, backends)?;
 
     let status = exit_status(&response);

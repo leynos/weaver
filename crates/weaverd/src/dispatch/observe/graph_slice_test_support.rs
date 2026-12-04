@@ -15,7 +15,12 @@ use weaver_config::{CapabilityMatrix, Config, SocketEndpoint};
 
 use crate::{
     backends::FusionBackends,
-    dispatch::{observe::graph_slice::handle, request::CommandRequest, response::ResponseWriter},
+    dispatch::{
+        observe::graph_slice::handle,
+        request::CommandRequest,
+        response::ResponseWriter,
+        workspace::WorkspaceBoundary,
+    },
     semantic_provider::SemanticBackendProvider,
     tests::support::fs as test_fs,
 };
@@ -91,14 +96,21 @@ pub(crate) fn detail_value(detail: DetailLevel) -> &'static str {
     }
 }
 
+/// Opens `root` as the workspace boundary a test dispatches against.
+pub(crate) fn open_workspace(root: &Path) -> Result<WorkspaceBoundary, String> {
+    WorkspaceBoundary::open(root.to_path_buf())
+        .map_err(|error| format!("open workspace boundary: {error}"))
+}
+
 pub(crate) fn dispatch_payload(
     request: &CommandRequest,
     backends: &mut FusionBackends<SemanticBackendProvider>,
     workspace_root: &Path,
 ) -> Result<(i32, Value), String> {
+    let workspace = open_workspace(workspace_root)?;
     let mut output = Vec::new();
     let mut writer = ResponseWriter::new(&mut output);
-    let result = handle(request, &mut writer, backends, workspace_root)
+    let result = handle(request, &mut writer, backends, &workspace)
         .map_err(|error| format!("dispatch fails: {error}"))?;
     response_payload(output).map(|payload| (result.status, payload))
 }

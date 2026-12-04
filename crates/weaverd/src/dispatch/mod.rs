@@ -36,6 +36,7 @@ pub mod observe;
 mod request;
 mod response;
 mod router;
+mod workspace;
 
 #[doc(hidden)]
 pub use self::backend_manager::BackendManager;

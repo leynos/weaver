@@ -1732,10 +1732,10 @@ tested beside it; `graph_slice.rs` keeps the control flow that composes them.
 
 ### 18.1 Entry point
 
-`handle(request, writer, backends, workspace_root)` is the public entry point
-wired by the router. The router supplies the workspace root captured at daemon
-start-up, mirroring the way `act` handlers receive it. `handle` delegates to
-`build_response`, which owns request orchestration: entry-card extraction,
+`handle(request, writer, backends, workspace)` is the public entry point wired
+by the router. The router supplies the workspace boundary captured at daemon
+start-up, mirroring the way `act` handlers receive the root. `handle` delegates
+to `build_response`, which owns request orchestration: entry-card extraction,
 sibling discovery, budget application, and enrichment ordering. The
 file-partitioning arithmetic those steps depend on lives in the submodules
 described below; `graph_slice.rs` keeps the control flow, not every helper it
@@ -1795,10 +1795,13 @@ root is rejected with `DispatchError::invalid_arguments` and the message
 `display_filename` renders only the final path component, so client-facing
 errors never expose the daemon's absolute directory layout. The canonical path
 is returned to `handle` and used for extraction and symbol identity.
-`read_slice_source` reads the file through a capability opened at the canonical
-workspace root, using the path relative to that root. Resolving components
-relative to the handle keeps the read inside the workspace even if a directory
-is replaced by a symlink after validation.
+`DomainRouter` retains a `WorkspaceBoundary`, the canonical root plus a
+directory capability opened once at daemon start-up, and `read_slice_source`
+reads through that capability using the path relative to the root. Acquiring
+the capability before requests are served means replacing the root pathname
+later cannot redirect the read outside the directory the daemon started in;
+resolving components relative to the handle also keeps the read inside that
+directory after validation.
 
 `map_extraction_error` converts `CardExtractionError` variants into structured
 `GraphSliceResponse::Refusal` payloads. Canonicalisation failures, boundary

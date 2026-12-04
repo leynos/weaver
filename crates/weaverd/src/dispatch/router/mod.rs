@@ -19,6 +19,7 @@ use super::{
     observe,
     request::CommandRequest,
     response::ResponseWriter,
+    workspace::WorkspaceBoundary,
 };
 use crate::{backends::FusionBackends, semantic_provider::SemanticBackendProvider};
 
@@ -143,8 +144,8 @@ pub(crate) const fn routing_catalogue() -> [(&'static str, &'static [&'static st
 /// delegates to the appropriate handler. MVP handlers return "not implemented"
 /// responses for all known operations.
 pub struct DomainRouter {
-    /// Absolute directory against which workspace-relative paths are resolved.
-    workspace_root: PathBuf,
+    /// Workspace boundary captured when the router was created.
+    workspace: WorkspaceBoundary,
     /// Runtime used to execute refactor plugin operations.
     refactor_runtime: Arc<dyn act::refactor::RefactorPluginRuntime + Send + Sync>,
 }
@@ -152,7 +153,7 @@ pub struct DomainRouter {
 impl std::fmt::Debug for DomainRouter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("DomainRouter")
-            .field("workspace_root", &self.workspace_root)
+            .field("workspace_root", &self.workspace.root())
             .finish_non_exhaustive()
     }
 }
@@ -160,16 +161,19 @@ impl std::fmt::Debug for DomainRouter {
 impl DomainRouter {
     /// Creates a new domain router with the workspace root.
     ///
+    /// The root is canonicalised and opened as a directory capability once,
+    /// here, so later requests validate against and read from the directory the
+    /// daemon actually started in.
+    ///
     /// # Errors
     ///
     /// Returns [`DispatchError::InvalidArguments`] if `workspace_root` is not
-    /// an absolute path. Dispatch handlers resolve workspace-relative files
-    /// against this root and rely on the resulting paths to construct
-    /// canonical file URIs.
+    /// an absolute path or cannot be opened as a directory. Dispatch handlers
+    /// resolve workspace-relative files against this root and rely on the
+    /// resulting paths to construct canonical file URIs.
     pub fn new(workspace_root: PathBuf) -> Result<Self, DispatchError> {
-        validate_absolute_workspace_root(workspace_root.as_path())?;
         Ok(Self {
-            workspace_root,
+            workspace: open_workspace(workspace_root)?,
             refactor_runtime: act::refactor::default_runtime(),
         })
     }
@@ -179,7 +183,7 @@ impl DomainRouter {
     /// # Errors
     ///
     /// Returns [`DispatchError::InvalidArguments`] if `workspace_root` is not
-    /// an absolute path.
+    /// an absolute path or cannot be opened as a directory.
     #[cfg(test)]
     #[expect(
         dead_code,
@@ -189,9 +193,8 @@ impl DomainRouter {
         workspace_root: PathBuf,
         runtime: Arc<dyn act::refactor::RefactorPluginRuntime + Send + Sync>,
     ) -> Result<Self, DispatchError> {
-        validate_absolute_workspace_root(workspace_root.as_path())?;
         Ok(Self {
-            workspace_root,
+            workspace: open_workspace(workspace_root)?,
             refactor_runtime: runtime,
         })
     }
@@ -239,7 +242,7 @@ impl DomainRouter {
             "get-definition" => observe::get_definition::handle(request, writer, backends),
             "get-card" => observe::get_card::handle(request, writer, backends),
             "graph-slice" => {
-                observe::graph_slice::handle(request, writer, backends, &self.workspace_root)
+                observe::graph_slice::handle(request, writer, backends, &self.workspace)
             }
             _ => Self::route_fallback(&DomainRoutingContext::OBSERVE, operation.as_str(), writer),
         }
@@ -259,14 +262,14 @@ impl DomainRouter {
         let operation = request.operation().to_ascii_lowercase();
         match operation.as_str() {
             "apply-patch" => {
-                act::apply_patch::handle(request, writer, backends, &self.workspace_root)
+                act::apply_patch::handle(request, writer, backends, self.workspace.root())
             }
             "refactor" => act::refactor::handle(
                 request,
                 writer,
                 act::refactor::RefactorContext {
                     backends,
-                    workspace_root: &self.workspace_root,
+                    workspace_root: self.workspace.root(),
                     runtime: self.refactor_runtime.as_ref(),
                 },
             ),
@@ -336,5 +339,21 @@ fn validate_absolute_workspace_root(workspace_root: &Path) -> Result<(), Dispatc
         )))
     }
 }
+
+/// Validates and opens the workspace boundary for a router.
+///
+/// # Errors
+///
+/// Returns [`DispatchError::InvalidArguments`] when the root is relative or
+/// cannot be opened as a directory.
+fn open_workspace(workspace_root: PathBuf) -> Result<WorkspaceBoundary, DispatchError> {
+    validate_absolute_workspace_root(workspace_root.as_path())?;
+    WorkspaceBoundary::open(workspace_root).map_err(|error| {
+        DispatchError::invalid_arguments(format!(
+            "workspace root must be an existing directory: {error}"
+        ))
+    })
+}
+
 #[cfg(test)]
 mod tests;
