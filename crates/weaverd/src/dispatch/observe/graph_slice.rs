@@ -61,19 +61,26 @@ fn display_filename(path: &Path) -> &str {
 
 /// Handles the `observe graph-slice` command and serializes a deterministic same-file response.
 ///
+/// The source URI must resolve to a canonical path inside `workspace_root`.
+/// Symlinks and `..` components are resolved before the boundary check, so a
+/// URI cannot reach a file outside the workspace through a link planted within
+/// it.
+///
 /// # Errors
-/// Returns a [`DispatchError`] if the request arguments are malformed
-/// or the response cannot be serialized.
+/// Returns a [`DispatchError`] if the request arguments are malformed, the
+/// source path escapes the workspace boundary, or the response cannot be
+/// serialized.
 pub fn handle<W: Write>(
     request: &CommandRequest,
     writer: &mut ResponseWriter<W>,
     backends: &mut FusionBackends<SemanticBackendProvider>,
+    workspace_root: &Path,
 ) -> Result<DispatchResult, DispatchError> {
     let slice_request = GraphSliceRequest::parse(&request.arguments)
         .map_err(|error| DispatchError::invalid_arguments(error.to_string()))?;
     let parsed_uri = Url::parse(slice_request.uri())
         .map_err(|error| DispatchError::invalid_arguments(format!("invalid URI: {error}")))?;
-    let path = resolve_file_path(&parsed_uri)?;
+    let path = resolve_file_path(&parsed_uri, workspace_root)?;
     let source = read_slice_source(&path)?;
     let response = build_response(&slice_request, &path, &source, backends)?;
 

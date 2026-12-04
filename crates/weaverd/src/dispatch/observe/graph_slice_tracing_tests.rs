@@ -1,9 +1,8 @@
 //! Tracing assertions for the `observe graph-slice` decision boundaries.
 //!
-//! The handler emits `debug` events when a request arrives, when same-file
-//! discovery hits its cap, when the card budget truncates, and when each card
-//! finishes enrichment. These tests pin the emitted field set so an operator
-//! can rely on those events when diagnosing a production slice.
+//! The handler emits `debug` events for request arrival, the discovery cap,
+//! budget truncation, and card enrichment. These tests pin the emitted fields
+//! so operators can diagnose a production slice.
 
 use rstest::rstest;
 use serde_json::Value;
@@ -16,7 +15,7 @@ use super::{
     MAX_SAME_FILE_DISCOVERY_POSITIONS,
     SemanticBackendProvider,
     assert_success_response,
-    support::{backends_fixture, detail_value, dispatch_payload, render_padded_functions},
+    support::{backends_fixture, detail_value, render_padded_functions},
     tracing_support::{
         BUDGET_EVENT,
         DISCOVERY_CAP_EVENT,
@@ -24,13 +23,13 @@ use super::{
         ENRICHMENT_DONE_EVENT,
         ENRICHMENT_SKIP_EVENT,
         REQUEST_EVENT,
+        capture_dispatch,
         events_matching,
         expected_path,
         expected_uri,
         field_of,
         request_for,
         sole_event,
-        with_captured_events,
     },
 };
 use crate::{
@@ -96,7 +95,7 @@ fn handler_entry_logs_request_fields(
         ],
     )?;
 
-    let (outcome, events) = with_captured_events(|| dispatch_payload(&request, &mut backends));
+    let (outcome, events) = capture_dispatch(&request, &mut backends, temp_dir.path());
     let (status, payload) = outcome?;
     assert_success_response(status, &payload);
 
@@ -149,7 +148,7 @@ fn discovery_cap_logs_path_and_non_blank_line_count(
         ],
     )?;
 
-    let (outcome, events) = with_captured_events(|| dispatch_payload(&request, &mut backends));
+    let (outcome, events) = capture_dispatch(&request, &mut backends, temp_dir.path());
     let (status, payload) = outcome?;
     assert_success_response(status, &payload);
 
@@ -210,7 +209,7 @@ fn budget_truncation_logs_included_and_frontier_counts(
         &["--position", "4:8", "--max-cards", "2"],
     )?;
 
-    let (outcome, events) = with_captured_events(|| dispatch_payload(&request, &mut backends));
+    let (outcome, events) = capture_dispatch(&request, &mut backends, temp_dir.path());
     let (status, payload) = outcome?;
     assert_success_response(status, &payload);
 
@@ -258,7 +257,7 @@ fn complete_slice_emits_no_truncation_event(
         &["--position", "1:4"],
     )?;
 
-    let (outcome, events) = with_captured_events(|| dispatch_payload(&request, &mut backends));
+    let (outcome, events) = capture_dispatch(&request, &mut backends, temp_dir.path());
     let (status, payload) = outcome?;
     assert_success_response(status, &payload);
 
@@ -284,7 +283,7 @@ fn enrichment_skip_event_is_absent_at_semantic_detail(
         ],
     )?;
 
-    let (outcome, events) = with_captured_events(|| dispatch_payload(&request, &mut backends));
+    let (outcome, events) = capture_dispatch(&request, &mut backends, temp_dir.path());
     let (status, payload) = outcome?;
     assert_success_response(status, &payload);
 
@@ -321,7 +320,7 @@ fn enrichment_skip_logs_symbol_id_and_outcome(
         &["--position", "1:4"],
     )?;
 
-    let (outcome, events) = with_captured_events(|| dispatch_payload(&request, &mut backends));
+    let (outcome, events) = capture_dispatch(&request, &mut backends, temp_dir.path());
     let (status, payload) = outcome?;
     assert_success_response(status, &payload);
 
@@ -351,7 +350,7 @@ fn enrichment_completion_logs_degraded_outcome_without_lsp_server(
         ],
     )?;
 
-    let (outcome, events) = with_captured_events(|| dispatch_payload(&request, &mut backends));
+    let (outcome, events) = capture_dispatch(&request, &mut backends, temp_dir.path());
     let (status, payload) = outcome?;
     assert_success_response(status, &payload);
 
@@ -387,7 +386,7 @@ fn enrichment_completion_logs_enriched_outcome_with_lsp_server() -> Result<(), S
         ],
     )?;
 
-    let (outcome, events) = with_captured_events(|| dispatch_payload(&request, &mut backends));
+    let (outcome, events) = capture_dispatch(&request, &mut backends, temp_dir.path());
     let (status, payload) = outcome?;
     assert_success_response(status, &payload);
 

@@ -82,10 +82,17 @@ impl SnapshotHarness {
 
     /// Starts a daemon expecting `expected_requests`, or the harness default.
     ///
+    /// `get-card` does not validate its `--uri` against the workspace boundary,
+    /// so the daemon keeps the production default of the process working
+    /// directory.
+    ///
     /// # Errors
     /// Returns a description if the daemon cannot bind or start serving.
     fn daemon(self, expected_requests: Option<usize>) -> Result<TestDaemon, String> {
-        TestDaemon::start(expected_requests.unwrap_or(self.default_expected_requests))
+        TestDaemon::start_in(
+            expected_requests.unwrap_or(self.default_expected_requests),
+            None,
+        )
     }
 
     const fn request(uri: &str, spec: RequestSpec) -> GetCardRequest<'_> {

@@ -217,7 +217,7 @@ impl DomainRouter {
         );
 
         match domain {
-            Domain::Observe => Self::route_observe(request, writer, backends),
+            Domain::Observe => self.route_observe(request, writer, backends),
             Domain::Act => self.route_act(request, writer, backends),
             Domain::Verify => Self::route_verify(request, writer),
         }
@@ -229,6 +229,7 @@ impl DomainRouter {
     ///
     /// Returns an error if the operation is unknown or its handler fails.
     fn route_observe<W: Write>(
+        &self,
         request: &CommandRequest,
         writer: &mut ResponseWriter<W>,
         backends: &mut FusionBackends<SemanticBackendProvider>,
@@ -237,7 +238,9 @@ impl DomainRouter {
         match operation.as_str() {
             "get-definition" => observe::get_definition::handle(request, writer, backends),
             "get-card" => observe::get_card::handle(request, writer, backends),
-            "graph-slice" => observe::graph_slice::handle(request, writer, backends),
+            "graph-slice" => {
+                observe::graph_slice::handle(request, writer, backends, &self.workspace_root)
+            }
             _ => Self::route_fallback(&DomainRoutingContext::OBSERVE, operation.as_str(), writer),
         }
     }

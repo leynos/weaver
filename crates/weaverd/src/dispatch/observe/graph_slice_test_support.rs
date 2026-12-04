@@ -3,6 +3,8 @@
 //! Every helper here propagates failure to the calling test so panics stay in
 //! test bodies, where the reported line number is useful.
 
+use std::path::Path;
+
 use camino::Utf8PathBuf;
 use rstest::fixture;
 use serde_json::Value;
@@ -92,10 +94,11 @@ pub(crate) fn detail_value(detail: DetailLevel) -> &'static str {
 pub(crate) fn dispatch_payload(
     request: &CommandRequest,
     backends: &mut FusionBackends<SemanticBackendProvider>,
+    workspace_root: &Path,
 ) -> Result<(i32, Value), String> {
     let mut output = Vec::new();
     let mut writer = ResponseWriter::new(&mut output);
-    let result = handle(request, &mut writer, backends)
+    let result = handle(request, &mut writer, backends, workspace_root)
         .map_err(|error| format!("dispatch fails: {error}"))?;
     response_payload(output).map(|payload| (result.status, payload))
 }
@@ -125,7 +128,7 @@ pub(crate) fn dispatch_source(
     source: &SourceRequest<'_>,
 ) -> Result<(i32, Value), String> {
     let request = prepare_request(source)?;
-    dispatch_payload(&request, backends)
+    dispatch_payload(&request, backends, source.temp_dir.path())
 }
 
 /// Renders `count` distinct single-symbol functions as Rust source.
