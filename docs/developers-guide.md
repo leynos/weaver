@@ -501,7 +501,7 @@ minutes are free.
 | `coverage-main.yml`     | `coverage-warmup`   | push, dispatch         | `ubicloud-standard-2` | 30 min   |
 | `release.yml`           | `metadata`          | tag push, dry run      | `ubicloud-standard-2` | 10 min   |
 | `release.yml`           | `release`           | tag push               | `ubicloud-standard-2` | 15 min   |
-| `release.yml`           | `build-linux`       | tag push, dry run      | `ubicloud-standard-4` | callee's |
+| `release.yml`           | `build-linux`       | tag push, dry run      | `ubicloud-standard-2` | callee's |
 | `release.yml`           | `build-freebsd`     | tag push, dry run      | `ubuntu-latest`       | callee's |
 | `release.yml`           | `build-macos`       | tag push, dry run      | `macos-15`            | callee's |
 | `build-and-package.yml` | `build`             | called                 | caller's choice       | 30 min   |
@@ -544,11 +544,12 @@ a decision, and it moves when somebody re-enables the leg and can watch it run.
 
 ### 7.2 Sizes
 
-`ubicloud-standard-4` for anything that compiles the workspace, and
-`ubicloud-standard-2` for the rest. Ubicloud's four vCPU are 1.5 to 2 times
-slower than a GitHub public runner's four for Rust compilation, measured on
-wireframe, so two vCPU would roughly triple a lane that already takes a quarter
-of an hour.
+`ubicloud-standard-4` for anything that compiles the workspace on the critical
+path, and `ubicloud-standard-2` for the rest, including the `build-linux`
+release builds, which are short and nothing waits on them. Ubicloud's four vCPU
+are 1.5 to 2 times slower than a GitHub public runner's four for Rust
+compilation, measured on wireframe, so two vCPU would roughly triple a lane
+that already takes a quarter of an hour.
 
 `coverage-main.yml` is split three ways. `coverage-upload`, which measures and
 uploads, is GitHub-hosted (four vCPU, no compiler cache), because its whole

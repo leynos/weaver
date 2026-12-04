@@ -52,7 +52,7 @@ HOSTED_GUARD: typ.Final = f"({FORK_GUARD} || {DEPENDABOT_GUARD})"
 EXPECTED_FORK_FALLBACK: typ.Final = {
     ("ci.yml", "build-test"): UBICLOUD_LARGE,
     ("release.yml", "metadata"): UBICLOUD_SMALL,
-    ("release.yml", "build-linux"): UBICLOUD_LARGE,
+    ("release.yml", "build-linux"): UBICLOUD_SMALL,
 }
 
 #: Lanes that cannot meet a fork and so declare a bare label. A constant
