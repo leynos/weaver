@@ -3596,6 +3596,7 @@ dependencies = [
  "rstest-bdd",
  "rstest-bdd-macros",
  "rustix 1.1.6",
+ "same-file",
  "serde",
  "serde_json",
  "serial_test",
