@@ -493,18 +493,18 @@ macOS build, which needs hardware Ubicloud do not offer, and the FreeBSD leg,
 which is switched off and so has nothing to measure; there, public-repository
 minutes are free.
 
-| Workflow                | Job                 | Trigger                | Runner                                                               | Ceiling  |
-| ----------------------- | ------------------- | ---------------------- | -------------------------------------------------------------------- | -------- |
-| `ci.yml`                | `build-test`        | pull request, dispatch | `ubicloud-standard-4`                                                | 60 min   |
-| `coverage-main.yml`     | `coverage-upload`   | push, dispatch         | `ubuntu-latest`                                                      | 60 min   |
-| `coverage-main.yml`     | `coverage-baseline` | push, dispatch         | `ubicloud-standard-2`                                                | 15 min   |
-| `coverage-main.yml`     | `coverage-warmup`   | push, dispatch         | `ubicloud-standard-2`                                                | 30 min   |
-| `release.yml`           | `metadata`          | tag push, dry run      | `ubicloud-standard-2`                                                | 10 min   |
-| `release.yml`           | `release`           | tag push               | `ubicloud-standard-2`                                                | 15 min   |
-| `release.yml`           | `build-linux`       | tag push, dry run      | `ubicloud-standard-2` (x86\_64), `ubicloud-standard-2-arm` (aarch64) | callee's |
-| `release.yml`           | `build-freebsd`     | tag push, dry run      | `ubuntu-latest`                                                      | callee's |
-| `release.yml`           | `build-macos`       | tag push, dry run      | `macos-15`                                                           | callee's |
-| `build-and-package.yml` | `build`             | called                 | caller's choice                                                      | 30 min   |
+| Workflow                | Job                 | Trigger                | Runner                | Ceiling  |
+| ----------------------- | ------------------- | ---------------------- | --------------------- | -------- |
+| `ci.yml`                | `build-test`        | pull request, dispatch | `ubicloud-standard-4` | 60 min   |
+| `coverage-main.yml`     | `coverage-upload`   | push, dispatch         | `ubuntu-latest`       | 60 min   |
+| `coverage-main.yml`     | `coverage-baseline` | push, dispatch         | `ubicloud-standard-2` | 15 min   |
+| `coverage-main.yml`     | `coverage-warmup`   | push, dispatch         | `ubicloud-standard-2` | 30 min   |
+| `release.yml`           | `metadata`          | tag push, dry run      | `ubicloud-standard-2` | 10 min   |
+| `release.yml`           | `release`           | tag push               | `ubicloud-standard-2` | 15 min   |
+| `release.yml`           | `build-linux`       | tag push, dry run      | `ubicloud-standard-2` | callee's |
+| `release.yml`           | `build-freebsd`     | tag push, dry run      | `ubuntu-latest`       | callee's |
+| `release.yml`           | `build-macos`       | tag push, dry run      | `macos-15`            | callee's |
+| `build-and-package.yml` | `build`             | called                 | caller's choice       | 30 min   |
 
 *Table 1: Where each lane runs, and what bounds it.*
 

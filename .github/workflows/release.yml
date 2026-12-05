@@ -91,14 +91,8 @@ jobs:
         include:
           - target: x86_64-unknown-linux-gnu
             artefact: linux-amd64
-            runner: ubicloud-standard-2
-          # A native arm64 build, not a cross build from x86_64. The Ubicloud
-          # arm rate equals standard-2's, so this saves cross-toolchain time,
-          # not money. A fork or Dependabot pull request still gets the hosted
-          # x86_64 pool and cross-builds.
           - target: aarch64-unknown-linux-gnu
             artefact: linux-arm64
-            runner: ubicloud-standard-2-arm
     uses: ./.github/workflows/build-and-package.yml
     with:
       platform: linux
@@ -113,10 +107,14 @@ jobs:
       # `runs-on` line, because the runner is a `workflow_call` input. The
       # continuation sits at the same indent as the line above it for the same
       # folded-scalar reason as everywhere else.
+      # Both legs take standard-2. A native aarch64 build on
+      # `ubicloud-standard-2-arm` was measured on 5 December: warm, it finished
+      # 38 s after the x86_64 leg (3m16s against 2m29s), so the aarch64 leg
+      # keeps its cross build.
       runner: >-
         ${{ (github.event.pull_request.head.repo.fork
         || github.event.pull_request.user.login == 'dependabot[bot]')
-        && 'ubuntu-latest' || matrix.runner }}
+        && 'ubuntu-latest' || 'ubicloud-standard-2' }}
       target: ${{ matrix.target }}
       version: ${{ needs.metadata.outputs.version }}
       artifact-name: ${{ needs.metadata.outputs.repo_name }}-${{ matrix.artefact }}
