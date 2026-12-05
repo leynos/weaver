@@ -105,8 +105,8 @@ Roadmap owner: `roadmap.md` 16.1 and 16.2.
 
 ### Bounded responses
 
-Current status: graph-slice work already has explicit budgets such as card and
-edge limits.
+Current status: the graph-slice schema declares card, edge, and token budgets,
+but the runtime enforces only `max_cards` and reports spillover.
 
 Shortfall: bounded output is not yet a command-surface invariant for every
 collection command or future tool description.

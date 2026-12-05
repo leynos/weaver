@@ -22,9 +22,11 @@ instead of raw text edits.
 - Domain commands auto-start the daemon when needed, so manual daemon control
   is mainly for health checks and debugging.
 - In this repository, the implemented semantic read operations are currently
-  `observe get-definition` and `observe get-card`. Do not route reference
-  lookup, call-graph, or diagnostics requests to Weaver here; use fallback
-  tooling instead.
+  `observe get-definition`, `observe get-card`, and `observe graph-slice`.
+  `observe graph-slice` inventories cards from the requested symbol's own file;
+  successful responses carry an empty `edges` array, so it cannot answer "who
+  calls this?". Do not route reference lookup, call-graph, or diagnostics
+  requests to Weaver here; use fallback tooling instead.
 
 ## Operating stance
 
@@ -44,6 +46,7 @@ instead of raw text edits.
 3. Choose the narrowest implemented command that matches the task:
    - definition lookup → `observe get-definition`
    - rich symbol summary → `observe get-card`
+   - same-file card inventory → `observe graph-slice`
    - semantic rename → `act refactor --refactoring rename`
 4. If the user asks for references, call graphs, or diagnostics, do not call
    the unimplemented Weaver operations in this repo. Use the repository's
@@ -118,6 +121,8 @@ Notes:
 
 - Use `get-definition` for "where is this defined?"
 - Use `get-card` for a compact semantic brief on a symbol.
+- Use `graph-slice` for a same-file card inventory around a symbol; it does
+  not traverse call, import, or config edges.
 - Use `act refactor rename` only for deliberate symbol changes with a clear
   target location.
 - Use fallback tooling, not Weaver, for:

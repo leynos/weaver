@@ -266,19 +266,27 @@ structure and rejects malformed input with structured error messages. Domain
 routing supports `observe`, `act`, and `verify` commands. Unknown domains or
 operations return structured errors with exit status 1.
 
-The `observe get-definition`, `observe get-card`, and `observe graph-slice`
-operations are fully implemented. `get-definition` accepts `--uri` and
-`--position`, infers the language from the file extension, initializes the
-appropriate language server, and returns definition locations as JSON.
-`get-card` accepts the same location arguments plus `--detail`, reads the
-target file locally, and returns a Tree-sitter-backed symbol card for supported
-Rust, Python, and TypeScript files. `graph-slice` accepts the same location
-arguments plus traversal, detail, and budget options, and returns a stable
-same-file graph-slice envelope. Missing or malformed arguments return
-structured error messages with exit status 1. Operations outside the implemented
-`observe` subcommands, and outside the implemented `act` and `verify` flows,
-may return "not yet implemented" responses while backend wiring is being
-completed.
+The `observe get-definition` and `observe get-card` operations are fully
+implemented. `get-definition` accepts `--uri` and `--position`, infers the
+language from the file extension, initializes the appropriate language server,
+and returns definition locations as JSON. `get-card` accepts the same location
+arguments plus `--detail`, reads the target file locally, and returns a
+Tree-sitter-backed symbol card for supported Rust, Python, and TypeScript files.
+
+The `observe graph-slice` operation is available in the current prototype as of
+milestone 7.2.1. It accepts the same location arguments plus traversal, detail,
+and budget options, and returns a deterministic same-file card slice. A
+successful `graph_slice.v1` response echoes the full constraint set, but
+`max_cards` is the only enforced request budget; discovery also probes at most
+256 non-blank-line positions. Relationship traversal and runtime edges are
+deferred to [roadmap 17.1](roadmap.md#17-impact-and-history-slice). See
+[observe graph-slice](#observe-graph-slice) for the constraint set and
+spillover behaviour.
+
+Missing or malformed arguments return structured error messages with exit
+status 1. Many remaining operations outside the implemented `observe`
+subcommands, and outside the implemented `act` and `verify` flows, may return
+"not yet implemented" responses while backend wiring is being completed.
 
 The health snapshot is a single-line JSON document describing the current
 state, enabling operators and automation to poll readiness without speaking the
@@ -1030,17 +1038,22 @@ spillover metadata:
 }
 ```
 
-The `constraints` object reflects the applied request parameters after defaults
-are resolved. The `cards` array contains the extracted symbol cards within the
-budget. For prototype archive roadmap item 7.2.1, Weaver builds a deterministic
-same-file slice: the entry card plus additional same-file symbol cards that fit
-within `budget.max_cards`. The `edges` array is therefore currently empty in
-runtime responses, while the stable schema already reserves the typed edge
-shape for later milestones. The `--max-edges` CLI flag is accepted for forward
-compatibility but has no runtime effect in 7.2.1; only `budget.max_cards`
-limits the number of cards produced.
+The `constraints` object echoes the request parameters after defaults are
+resolved. It records what the caller asked for, not what the runtime enforces.
+The `cards` array contains the extracted symbol cards within the budget. For
+prototype archive roadmap item 7.2.1, Weaver builds a deterministic same-file
+slice: the entry card plus additional same-file symbol cards that fit within
+`budget.max_cards`. The `edges` array is therefore currently empty in
+successful runtime responses, while the stable schema already reserves the
+typed edge shape for later milestones. The `--depth`, `--direction`,
+`--edge-types`, `--min-confidence`, `--max-edges`, and `--max-estimated-tokens`
+flags are validated and echoed in `constraints`, but they have no effect on
+card selection or edge traversal in 7.2.1. `budget.max_cards` is the only
+enforced request budget; same-file discovery separately probes at most 256
+non-blank-line positions.
 
-When traversal exceeds the budget, `spillover.truncated` is `true` and
+When discovered same-file cards exceed `max_cards`, or when discovery finds
+more than 256 candidate positions, `spillover.truncated` is `true` and
 `spillover.frontier` lists candidate same-file symbols that were discovered but
 excluded. `spillover.truncated` may also be `true` while `spillover.frontier`
 is empty when the discovery cap, rather than excluded cards, caused truncation.
