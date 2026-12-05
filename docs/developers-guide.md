@@ -1798,9 +1798,8 @@ errors never expose the daemon's absolute directory layout.
 `DomainRouter` retains a `WorkspaceBoundary`, the canonical root plus a
 directory capability opened once at daemon start-up, and `read_slice_source`
 reads through that capability using the canonical target relative to the root.
-Acquisition records the identity the canonical path names before opening it and
-rejects a handle that differs, so a root swapped mid-acquisition cannot bind
-the boundary to another directory. Identity checks open the root as a directory
+Acquisition opens the canonical path and the requested root and rejects a pair
+that names different directories. Identity checks open the root as a directory
 capability, so a non-directory replacement such as a FIFO is rejected without a
 blocking open. Each request rechecks that the stored root still names the
 retained handle; a pathname whose meaning has changed fails the request rather

@@ -4,10 +4,12 @@ use rstest::rstest;
 use tempfile::TempDir;
 use url::Url;
 
+#[cfg(unix)]
+use super::support::symlink_inside;
 use super::{
     FusionBackends,
     SemanticBackendProvider,
-    support::{backends_fixture, make_request, open_workspace, symlink_inside},
+    support::{backends_fixture, make_request, open_workspace},
 };
 use crate::dispatch::{
     errors::DispatchError,

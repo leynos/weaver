@@ -867,14 +867,14 @@ handler canonicalises the path, resolving symlinks and `..` components, before
 reading it and rejects targets that fall outside the workspace root. A client
 therefore cannot use a link planted inside the workspace to reach files beyond
 it. The read itself goes through a directory capability acquired at daemon
-start-up, and acquisition rejects a handle that does not match the identity the
-root path named. Each request also rechecks that the stored root still names
-the retained handle, so replacing the workspace root pathname or one of its
-directories after validation cannot redirect it either. Symbol identity keeps
-the URI-derived path so `graph-slice` and `get-card` agree for the same alias;
-the canonical target is used only for the boundary check and the read.
-Client-facing errors identify the offending file by its final path component
-only, so absolute filesystem paths do not leak.
+start-up, and acquisition opens the canonical path and the requested root and
+rejects a pair that names different directories. Each request also rechecks
+that the stored root still names the retained handle, so replacing the
+workspace root pathname or one of its directories after validation cannot
+redirect it either. Symbol identity keeps the URI-derived path so `graph-slice`
+and `get-card` agree for the same alias; the canonical target is used only for
+the boundary check and the read. Client-facing errors identify the offending
+file by its final path component only, so absolute filesystem paths do not leak.
 
 ### `observe graph-history`
 

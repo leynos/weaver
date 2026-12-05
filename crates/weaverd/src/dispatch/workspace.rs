@@ -4,8 +4,9 @@
 //! validate client-supplied paths use this retained directory capability rather
 //! than resolving the root pathname again per request, so a directory replaced
 //! after start-up cannot redirect a read outside the workspace the daemon was
-//! launched in. The identity the path named before opening is checked against
-//! the opened handle, and the root pathname is rechecked against that handle on
+//! launched in. The canonical path and the requested root are opened and
+//! compared so acquisition does not silently pair a path with a different
+//! directory, and the root pathname is rechecked against the retained handle on
 //! every request that uses it, so a pathname whose meaning has changed is
 //! rejected instead of silently mapping into a different directory.
 
@@ -29,16 +30,17 @@ impl WorkspaceBoundary {
     /// Canonicalises `root` and opens it as a directory capability.
     ///
     /// Acquisition happens once during daemon construction, before the
-    /// dispatcher accepts requests. The identity recorded before the open is
-    /// checked against the opened handle, so a root swapped during acquisition
-    /// is rejected instead of binding the boundary to a different directory.
-    /// Callers that hold the returned value keep operating on the directory
-    /// actually opened, even if its pathname is replaced later.
+    /// dispatcher accepts requests. The canonical path and the requested root
+    /// are opened and compared, so a mismatch between them is rejected. The
+    /// capability defines the workspace from this point; [`Self::verify_binding`]
+    /// rejects requests if the stored root later stops naming it. Callers that
+    /// hold the returned value keep operating on the directory actually
+    /// opened, even if its pathname is replaced later.
     ///
     /// # Errors
     ///
     /// Returns the IO error when the root cannot be canonicalised or opened,
-    /// or when the opened directory is not the one the path named.
+    /// or when the two opens name different directories.
     pub(crate) fn open(root: PathBuf) -> io::Result<Self> {
         let canonical_root = root.canonicalize()?;
         let named = Dir::open_ambient_dir(&canonical_root, cap_std::ambient_authority())?;
