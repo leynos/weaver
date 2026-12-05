@@ -275,11 +275,11 @@ Tree-sitter-backed symbol card for supported Rust, Python, and TypeScript files.
 
 The `observe graph-slice` operation is available in the current prototype as of
 milestone 7.2.1. It accepts the same location arguments plus traversal, detail,
-and budget options, and returns a deterministic same-file card slice. The
-`graph_slice.v1` response echoes the full constraint set, but `max_cards` is
-the only enforced request budget; discovery also probes at most 256
-non-blank-line positions. Relationship traversal and runtime edges are deferred
-to [roadmap 17.1](roadmap.md#17-impact-and-history-slice). See
+and budget options, and returns a deterministic same-file card slice. A
+successful `graph_slice.v1` response echoes the full constraint set, but
+`max_cards` is the only enforced request budget; discovery also probes at most
+256 non-blank-line positions. Relationship traversal and runtime edges are
+deferred to [roadmap 17.1](roadmap.md#17-impact-and-history-slice). See
 [observe graph-slice](#observe-graph-slice) for the constraint set and
 spillover behaviour.
 
