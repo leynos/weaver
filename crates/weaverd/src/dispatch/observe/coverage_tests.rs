@@ -3,6 +3,7 @@
 use rstest::rstest;
 use serde_json::Value;
 use tempfile::TempDir;
+use url::Url;
 use weaver_cards::DetailLevel;
 use weaver_lsp_host::{Language, ServerCapabilitySet};
 
@@ -16,15 +17,19 @@ use super::{
         detail_value,
         dispatch_payload,
         dispatch_source,
+        make_request,
         prepare_request,
         render_functions,
+        response_payload,
     },
 };
 use crate::{
-    dispatch::observe::test_support::{
-        StubLanguageServer,
-        markdown_hover,
-        semantic_backends_with_server,
+    dispatch::{
+        observe::{
+            get_card,
+            test_support::{StubLanguageServer, markdown_hover, semantic_backends_with_server},
+        },
+        response::ResponseWriter,
     },
     test_helpers::{ensure_same, ensure_same_ref, ensure_true},
 };
@@ -221,4 +226,74 @@ fn discovery_cap_marks_spillover_truncated_when_card_budget_remains(
         .and_then(Value::as_array)
         .map(Vec::len);
     ensure_same(frontier_len, Some(0), "spillover.frontier length")
+}
+
+/// `graph-slice` and `get-card` must agree on the symbol ID for a symlink alias.
+///
+/// Both handlers derive symbol identity from the URI-derived path, so a client
+/// can match a card from either operation for the same file.
+#[cfg(unix)]
+#[rstest]
+fn graph_slice_and_get_card_agree_on_symbol_id_for_a_symlink(
+    backends_fixture: Result<(FusionBackends<SemanticBackendProvider>, TempDir), String>,
+) -> Result<(), String> {
+    let (mut graph_backends, temp_dir) = backends_fixture?;
+    let target = temp_dir.path().join("target.rs");
+    crate::tests::support::fs::write(&target, "fn main() {}\n")
+        .map_err(|error| format!("write target: {error}"))?;
+    // `get-card` reads through the parent capability, which rejects an
+    // absolute symlink target even when it stays inside; use a relative link.
+    let (link_dir, link_name) = crate::cap_fs::open_parent_dir(&temp_dir.path().join("alias.rs"))
+        .map_err(|error| format!("open workspace directory: {error}"))?;
+    link_dir
+        .symlink("target.rs", link_name)
+        .map_err(|error| format!("create alias: {error}"))?;
+    let alias_uri = Url::from_file_path(temp_dir.path().join("alias.rs"))
+        .map_err(|()| "file uri".to_owned())?
+        .to_string();
+
+    let graph_request = make_request(&[
+        "--uri",
+        &alias_uri,
+        "--position",
+        "1:4",
+        "--entry-detail",
+        detail_value(DetailLevel::Structure),
+        "--node-detail",
+        detail_value(DetailLevel::Structure),
+    ])?;
+    let (graph_status, graph_payload) =
+        dispatch_payload(&graph_request, &mut graph_backends, temp_dir.path())?;
+    assert_success_response(graph_status, &graph_payload);
+    let graph_id = super::first_at(&graph_payload, &["cards"])
+        .and_then(|card| super::json_at(card, &["symbol", "symbol_id"]))
+        .and_then(Value::as_str)
+        .ok_or_else(|| String::from("graph-slice entry card should carry a symbol_id"))?
+        .to_owned();
+
+    // A separate backend set avoids a cache hit that could mask a path-basis
+    // divergence between the two operations.
+    let (mut card_backends, _card_dir) = super::support::backends_fixture()?;
+    let card_request = make_request(&[
+        "--uri",
+        &alias_uri,
+        "--position",
+        "1:4",
+        "--detail",
+        detail_value(DetailLevel::Structure),
+    ])?;
+    let mut buffer = Vec::new();
+    let mut writer = ResponseWriter::new(&mut buffer);
+    get_card::handle(&card_request, &mut writer, &mut card_backends)
+        .map_err(|error| format!("get-card dispatch: {error}"))?;
+    let card_payload = response_payload(buffer)?;
+    let card_id = card_payload
+        .get("card")
+        .and_then(|card| super::json_at(card, &["symbol", "symbol_id"]))
+        .and_then(Value::as_str)
+        .ok_or_else(|| {
+            format!("get-card success payload should carry a symbol_id: {card_payload}")
+        })?;
+
+    ensure_same_ref(graph_id.as_str(), card_id, "symbol id for a symlink alias")
 }

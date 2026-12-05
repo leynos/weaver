@@ -41,7 +41,7 @@ impl WorkspaceBoundary {
     /// or when the opened directory is not the one the path named.
     pub(crate) fn open(root: PathBuf) -> io::Result<Self> {
         let canonical_root = root.canonicalize()?;
-        let named = FileHandle::from_path(&canonical_root)?;
+        let named = Dir::open_ambient_dir(&canonical_root, cap_std::ambient_authority())?;
         let dir = Dir::open_ambient_dir(root, cap_std::ambient_authority())?;
         ensure_same_directory(&named, &dir)?;
         Ok(Self {
@@ -68,15 +68,18 @@ impl WorkspaceBoundary {
     /// Returns an IO error when the stored root cannot be inspected or names a
     /// different directory from the retained handle.
     pub(crate) fn verify_binding(&self) -> io::Result<()> {
-        let named = FileHandle::from_path(&self.root)?;
+        // Opening as a directory uses `O_DIRECTORY`, so a non-directory
+        // replacement such as a FIFO is rejected without blocking.
+        let named = Dir::open_ambient_dir(&self.root, cap_std::ambient_authority())?;
         ensure_same_directory(&named, &self.dir)
     }
 }
 
-/// Fails unless `dir` is the directory that `named` identified.
-fn ensure_same_directory(named: &FileHandle, dir: &Dir) -> io::Result<()> {
-    let opened = FileHandle::from_file(dir.try_clone()?.into_std_file())?;
-    if named == &opened {
+/// Fails unless `named` and `dir` are capabilities for the same directory.
+fn ensure_same_directory(named: &Dir, dir: &Dir) -> io::Result<()> {
+    let named_handle = FileHandle::from_file(named.try_clone()?.into_std_file())?;
+    let opened_handle = FileHandle::from_file(dir.try_clone()?.into_std_file())?;
+    if named_handle == opened_handle {
         Ok(())
     } else {
         Err(io::Error::new(
@@ -174,16 +177,12 @@ mod tests {
             .create_dir("second")
             .map_err(|error| format!("create second: {error}"))?;
 
-        let first_path = base.path().join("first");
-        let named = FileHandle::from_path(&first_path)
-            .map_err(|error| format!("identify first: {error}"))?;
-        let same = Dir::open_ambient_dir(&first_path, cap_std::ambient_authority())
-            .map_err(|error| format!("open first: {error}"))?;
+        let named = open_child(&base_dir, "first")?;
+        let same = open_child(&base_dir, "first")?;
         ensure_same_directory(&named, &same)
             .map_err(|error| format!("same directory should bind: {error}"))?;
 
-        let other = Dir::open_ambient_dir(base.path().join("second"), cap_std::ambient_authority())
-            .map_err(|error| format!("open second: {error}"))?;
+        let other = open_child(&base_dir, "second")?;
         if ensure_same_directory(&named, &other).is_ok() {
             return Err(String::from("a different directory must be rejected"));
         }

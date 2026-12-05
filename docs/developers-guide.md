@@ -1785,27 +1785,34 @@ enriched before discovery; included sibling cards are enriched immediately after
 ### 18.5 Source resolution and error mapping
 
 `graph_slice/source.rs` turns the client-supplied `file://` URI into a readable
-path. `resolve_file_path(uri, workspace_root)` canonicalises both the target
-and the workspace root before comparing them with `starts_with`, so symlinks and
-`..` components cannot escape the workspace. This follows the §2.1.12
-principle that a client path is untrusted input and must not become filesystem
-authority merely because the client calls it canonical. A target outside the
-root is rejected with `DispatchError::invalid_arguments` and the message
+path. `resolve_file_path(uri, workspace)` canonicalises the target and compares
+it with the retained workspace root using `starts_with`, so symlinks and `..`
+components cannot escape the workspace. This follows the §2.1.12 principle that
+a client path is untrusted input and must not become filesystem authority
+merely because the client calls it canonical. A target outside the root is
+rejected with `DispatchError::invalid_arguments` and the message
 `unable to access '<filename>': path resolves outside workspace boundary`.
 `display_filename` renders only the final path component, so client-facing
-errors never expose the daemon's absolute directory layout. The canonical path
-is returned to `handle` and used for extraction and symbol identity.
+errors never expose the daemon's absolute directory layout.
+
 `DomainRouter` retains a `WorkspaceBoundary`, the canonical root plus a
 directory capability opened once at daemon start-up, and `read_slice_source`
-reads through that capability using the path relative to the root. Acquisition
-records the identity the canonical path names before opening it and rejects a
-handle that differs, so a root swapped mid-acquisition cannot bind the boundary
-to another directory. Each request rechecks that the stored root still names
-the retained handle; a pathname whose meaning has changed fails the request
-rather than mapping into a different directory. Acquiring the capability before
+reads through that capability using the canonical target relative to the root.
+Acquisition records the identity the canonical path names before opening it and
+rejects a handle that differs, so a root swapped mid-acquisition cannot bind
+the boundary to another directory. Identity checks open the root as a directory
+capability, so a non-directory replacement such as a FIFO is rejected without a
+blocking open. Each request rechecks that the stored root still names the
+retained handle; a pathname whose meaning has changed fails the request rather
+than mapping into a different directory. Acquiring the capability before
 requests are served means replacing the root pathname later cannot redirect the
 read outside the directory the daemon started in; resolving components relative
 to the handle also keeps the read inside that directory after validation.
+
+Extraction keeps the URI-derived path even after the boundary check. That path
+is what `observe get-card` hashes into `symbol_id`, so a file reached through
+an alias yields the same identifier from both operations. The canonical target
+is used only for the boundary check and the capability-scoped read.
 
 `map_extraction_error` converts `CardExtractionError` variants into structured
 `GraphSliceResponse::Refusal` payloads. Canonicalisation failures, boundary

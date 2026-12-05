@@ -23,27 +23,30 @@ use crate::dispatch::{errors::DispatchError, filesystem, workspace::WorkspaceBou
 
 /// A source file that has passed workspace-boundary validation.
 ///
-/// The canonical path is what extraction and symbol identity use. The relative
-/// path travels with it so the read can be scoped to the retained workspace
-/// capability without re-deriving either.
+/// `path` stays in the form the client named so extraction and symbol identity
+/// agree with `observe get-card`, which uses the same URI-derived path. The
+/// canonical relative path travels with it so the read can be scoped to the
+/// retained workspace capability without re-deriving either.
 pub(super) struct ResolvedSource {
-    /// Canonical path of the validated source file.
+    /// Absolute path derived from the client URI, used for symbol identity.
     pub(super) path: PathBuf,
-    /// `path` relative to the workspace root, for capability-scoped reads.
+    /// Canonical target relative to the workspace root, for the scoped read.
     relative_path: PathBuf,
 }
 
-/// Validates that `uri` uses the `file` scheme, converts it to a canonical
-/// path, and rejects targets outside the workspace boundary.
+/// Validates that `uri` uses the `file` scheme and rejects targets outside the
+/// workspace boundary.
 ///
-/// The returned path is the canonical path, so callers may read it and use it
-/// for symbol identity without re-resolving symlinks.
+/// The boundary check and the capability-scoped read use the canonical target,
+/// while the URI-derived path is kept for extraction and symbol identity so
+/// aliases yield the same IDs as `observe get-card`.
 ///
 /// # Errors
 ///
 /// Returns an invalid-arguments error when the URI is not a `file` URI, the
 /// path cannot be resolved, or the canonical target escapes the workspace
-/// boundary.
+/// boundary. Returns an internal error when the retained workspace binding is
+/// stale.
 pub(super) fn resolve_file_path(
     uri: &Url,
     workspace: &WorkspaceBoundary,
@@ -80,7 +83,7 @@ pub(super) fn resolve_file_path(
         .map_err(|_| DispatchError::internal("validated source path lost its workspace prefix"))?
         .to_path_buf();
     Ok(ResolvedSource {
-        path: canonical_path,
+        path,
         relative_path,
     })
 }

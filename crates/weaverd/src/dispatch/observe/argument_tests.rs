@@ -7,7 +7,7 @@ use url::Url;
 use super::{
     FusionBackends,
     SemanticBackendProvider,
-    support::{backends_fixture, make_request, open_workspace},
+    support::{backends_fixture, make_request, open_workspace, symlink_inside},
 };
 use crate::dispatch::{
     errors::DispatchError,
@@ -211,19 +211,6 @@ fn symlink_escaping_workspace_returns_invalid_arguments(
         ));
     }
     ensure_paths_redacted(&message, &temp_dir, "symlink escape")
-}
-
-/// Creates a symlink named `link_name` inside `workspace_root`.
-#[cfg(unix)]
-fn symlink_inside(
-    workspace_root: &std::path::Path,
-    target: &std::path::Path,
-    link_name: &str,
-) -> Result<(), String> {
-    let (dir, name) = crate::cap_fs::open_parent_dir(&workspace_root.join(link_name))
-        .map_err(|error| format!("open workspace directory: {error}"))?;
-    dir.symlink_contents(target, name)
-        .map_err(|error| format!("create symlink: {error}"))
 }
 
 /// Replacing the workspace root after acquisition must reject the request.

@@ -96,6 +96,19 @@ pub(crate) fn detail_value(detail: DetailLevel) -> &'static str {
     }
 }
 
+/// Creates a symlink named `link_name` inside `workspace_root`.
+#[cfg(unix)]
+pub(crate) fn symlink_inside(
+    workspace_root: &Path,
+    target: &Path,
+    link_name: &str,
+) -> Result<(), String> {
+    let (dir, name) = crate::cap_fs::open_parent_dir(&workspace_root.join(link_name))
+        .map_err(|error| format!("open workspace directory: {error}"))?;
+    dir.symlink_contents(target, name)
+        .map_err(|error| format!("create symlink: {error}"))
+}
+
 /// Opens `root` as the workspace boundary a test dispatches against.
 pub(crate) fn open_workspace(root: &Path) -> Result<WorkspaceBoundary, String> {
     WorkspaceBoundary::open(root.to_path_buf())
