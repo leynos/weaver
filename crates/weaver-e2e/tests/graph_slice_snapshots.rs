@@ -26,7 +26,7 @@ use crate::fixture_io::write_fixture_path;
 
 /// Owns the temporary directory and its corresponding `file://` URI for one snapshot test run.
 struct WorkspaceUri {
-    _temp_dir: TempDir,
+    temp_dir: TempDir,
     uri: String,
 }
 
@@ -45,10 +45,7 @@ impl SnapshotHarness {
     fn workspace_for_case(case: GraphSliceFixtureCase) -> Result<WorkspaceUri, String> {
         let temp_dir = TempDir::new().map_err(|error| format!("creating temp dir: {error}"))?;
         let uri = fixture_uri(&temp_dir, case)?;
-        Ok(WorkspaceUri {
-            _temp_dir: temp_dir,
-            uri,
-        })
+        Ok(WorkspaceUri { temp_dir, uri })
     }
 
     /// Builds a workspace holding a file the language router cannot classify.
@@ -61,18 +58,28 @@ impl SnapshotHarness {
         let path = write_fixture_path(&temp_dir, "notes.txt", "plain text\n")
             .map_err(|error| format!("write unsupported fixture: {error}"))?;
         let uri = path_uri(&path)?;
-        Ok(WorkspaceUri {
-            _temp_dir: temp_dir,
-            uri,
-        })
+        Ok(WorkspaceUri { temp_dir, uri })
     }
 
-    /// Starts a daemon expecting `expected_requests`, or the harness default.
+    /// Starts a daemon rooted at `workspace`, expecting `expected_requests`, or
+    /// the harness default.
+    ///
+    /// The graph-slice handler validates the source URI against the daemon's
+    /// workspace boundary, so the daemon must serve from the temporary
+    /// directory holding the fixture rather than the process working
+    /// directory.
     ///
     /// # Errors
     /// Returns a description if the daemon cannot bind or start serving.
-    fn daemon(self, expected_requests: Option<usize>) -> Result<TestDaemon, String> {
-        TestDaemon::start(expected_requests.unwrap_or(self.default_expected_requests))
+    fn daemon(
+        self,
+        workspace: &WorkspaceUri,
+        expected_requests: Option<usize>,
+    ) -> Result<TestDaemon, String> {
+        TestDaemon::start_in(
+            expected_requests.unwrap_or(self.default_expected_requests),
+            Some(workspace.temp_dir.path()),
+        )
     }
 
     const fn request(
@@ -154,7 +161,7 @@ fn graph_slice_semantic_snapshots_cover_python_and_rust_fixture_battery(
     snapshot_harness: SnapshotHarness,
 ) -> Result<(), String> {
     let workspace = SnapshotHarness::workspace_for_case(case)?;
-    let daemon = snapshot_harness.daemon(None)?;
+    let daemon = snapshot_harness.daemon(&workspace, None)?;
     let transcript = run_graph_slice(
         &daemon,
         SnapshotHarness::request(&workspace.uri, case.line, case.column, None),
@@ -181,7 +188,7 @@ fn graph_slice_truncation_snapshots(
     snapshot_harness: SnapshotHarness,
 ) -> Result<(), String> {
     let workspace = SnapshotHarness::workspace_for_case(case)?;
-    let daemon = snapshot_harness.daemon(None)?;
+    let daemon = snapshot_harness.daemon(&workspace, None)?;
     let transcript = run_graph_slice(
         &daemon,
         SnapshotHarness::request(&workspace.uri, case.line, case.column, Some(1)),
@@ -241,7 +248,7 @@ struct RefusalSnapshotCase {
 /// transcript rendering fails.
 fn run_refusal_snapshot(harness: SnapshotHarness, case: RefusalSnapshotCase) -> Result<(), String> {
     let workspace = case.workspace.build()?;
-    let daemon = harness.daemon(None)?;
+    let daemon = harness.daemon(&workspace, None)?;
     let transcript = run_graph_slice(
         &daemon,
         SnapshotHarness::request(&workspace.uri, case.line, case.column, None),

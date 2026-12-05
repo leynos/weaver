@@ -39,7 +39,8 @@ fn request_span_carries_the_request_location(
         &["--position", "4:8"],
     )?;
 
-    let (outcome, trace) = with_captured_trace(|| dispatch_payload(&request, &mut backends));
+    let (outcome, trace) =
+        with_captured_trace(|| dispatch_payload(&request, &mut backends, temp_dir.path()));
     let (status, payload) = outcome?;
     assert_success_response(status, &payload);
 

@@ -862,6 +862,24 @@ Every edge will carry a `resolution_scope` set to one of `full_symbol_table`,
 `partial_symbol_table`, or `lsp`, but the runtime may legitimately emit an empty
 `edges` array until those milestones land.
 
+The `--uri` target is resolved against the daemon's workspace boundary. The
+handler canonicalises the path, resolving symlinks and `..` components, before
+reading it and rejects targets that fall outside the workspace root. A client
+therefore cannot use a link planted inside the workspace to reach files beyond
+it. The read itself goes through a directory capability acquired at daemon
+start-up, and acquisition opens the canonical path and the requested root and
+rejects a pair that names different directories. The relative target is
+resolved beneath the retained capability before the read, so it stays inside
+the workspace, though concurrent in-workspace directory replacement can still
+select another in-workspace file. Each request rechecks that the stored root
+still names the retained handle before validation and again at the read
+boundary, so replacing the workspace root pathname or one of its directories
+after validation cannot redirect it either. Symbol identity keeps the
+URI-derived path so `graph-slice` and `get-card` agree for the same alias; the
+canonical target is used only for the boundary check and the read.
+Client-facing errors identify the offending file by its final path component
+only, so absolute filesystem paths do not leak.
+
 ### `observe graph-history`
 
 Purpose: diff a slice over the last N commits.

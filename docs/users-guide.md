@@ -935,7 +935,11 @@ weaver observe graph-slice --uri <URI> --position <LINE:COL> [OPTIONS]
 Arguments:
 
 - `--uri` (required) — file URI of the source file containing the
-  root symbol. Must start with `file://`.
+  root symbol. Must start with `file://` and must resolve to a file inside the
+  daemon's workspace root. Weaver canonicalises the path before reading it, so
+  a symlink inside the workspace that points outside it is rejected. Error
+  messages name only the final path component, never the absolute filesystem
+  path.
 - `--position` (required) — 1-indexed `LINE:COL` position within the
   root symbol.
 - `--depth` (optional) — maximum traversal depth. Default: `2`.

@@ -10,13 +10,20 @@
 //! Rewording an event therefore fails a test instead of silently changing what
 //! operators' log filters match.
 
+use std::path::Path;
+
+use serde_json::Value;
 use tempfile::TempDir;
 
-use super::support::{SourceRequest, prepare_request};
-use crate::dispatch::{
-    request::CommandRequest,
-    router::DISPATCH_TARGET,
-    trace_capture::{CapturedEvent, CapturedTrace, capture_events, capture_trace},
+use super::support::{SourceRequest, dispatch_payload, prepare_request};
+use crate::{
+    backends::FusionBackends,
+    dispatch::{
+        request::CommandRequest,
+        router::DISPATCH_TARGET,
+        trace_capture::{CapturedEvent, CapturedTrace, capture_events, capture_trace},
+    },
+    semantic_provider::SemanticBackendProvider,
 };
 
 /// One decision-boundary event the tests can name.
@@ -104,6 +111,19 @@ pub(crate) fn field_of<'a>(event: &'a CapturedEvent, field: &str) -> Result<&'a 
             event_message(event).unwrap_or("<unnamed>")
         )
     })
+}
+
+/// Dispatches `request` and captures the decision-boundary events it emits.
+///
+/// Every tracing test in this suite needs the same pairing, and keeping the
+/// closure here stops each test repeating it and keeps the test module under
+/// the repository's module-length limit.
+pub(crate) fn capture_dispatch(
+    request: &CommandRequest,
+    backends: &mut FusionBackends<SemanticBackendProvider>,
+    workspace_root: &Path,
+) -> (Result<(i32, Value), String>, Vec<CapturedEvent>) {
+    with_captured_events(|| dispatch_payload(request, backends, workspace_root))
 }
 
 /// Runs `action`, returning its value alongside the tracing events it emitted.

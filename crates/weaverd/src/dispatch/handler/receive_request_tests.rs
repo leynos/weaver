@@ -21,6 +21,8 @@ enum ExpectedDispatchError {
 fn receive_request_handler() -> Result<(DispatchConnectionHandler, tempfile::TempDir), String> {
     let temp_dir = tempfile::TempDir::new().map_err(|error| format!("temp dir: {error}"))?;
     let workspace_root = temp_dir.path().join("workspace");
+    crate::tests::support::fs::create_dir_all(&workspace_root)
+        .map_err(|error| format!("create workspace root: {error}"))?;
     let endpoint = temp_dir.path().join("weaverd-test/socket.sock");
     let config = Config {
         daemon_socket: SocketEndpoint::unix(endpoint.to_string_lossy().into_owned()),

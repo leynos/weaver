@@ -60,14 +60,24 @@ pub(crate) struct TestDaemon {
 }
 
 impl TestDaemon {
-    /// Starts the daemon, binding to an ephemeral loopback port and awaiting `expected_requests`
-    /// connections.
+    /// Starts the daemon rooted at `workspace_root`, binding to an ephemeral
+    /// loopback port and awaiting `expected_requests` connections.
+    ///
+    /// A `None` workspace root means the process working directory, which is
+    /// the daemon's production behaviour. Handlers that validate client-supplied
+    /// paths against the workspace boundary need an explicit root: a fixture
+    /// written into a temporary directory is outside the process working
+    /// directory, so the daemon must serve from the temporary directory that
+    /// holds it.
     ///
     /// # Errors
     /// Returns a description if the CLI binary cannot be located, the loopback
-    /// listener cannot be bound, the working directory is unavailable, or the
-    /// dispatch handler rejects the workspace root.
-    pub(crate) fn start(expected_requests: usize) -> Result<Self, String> {
+    /// listener cannot be bound, the working directory (when used as the root)
+    /// is unavailable, or the dispatch handler rejects the workspace root.
+    pub(crate) fn start_in(
+        expected_requests: usize,
+        workspace_root: Option<&Path>,
+    ) -> Result<Self, String> {
         // Resolve (and if necessary build) the CLI before the daemon starts
         // serving, so a missing binary fails with a clear message up front.
         resolve_or_build_weaver_binary_path()
@@ -78,7 +88,7 @@ impl TestDaemon {
             .local_addr()
             .map_err(|error| format!("listener address: {error}"))?;
         let backend_manager = BackendManager::new(new_backends());
-        let handler = Arc::new(new_handler(&backend_manager, address)?);
+        let handler = Arc::new(new_handler(&backend_manager, address, workspace_root)?);
 
         let join_handle =
             thread::spawn(move || serve_requests(&listener, expected_requests, &handler));
@@ -138,15 +148,23 @@ fn new_backends() -> Arc<Mutex<FusionBackends<SemanticBackendProvider>>> {
 
 /// Builds the dispatch handler serving requests for `address`.
 ///
+/// `workspace_root` overrides the process working directory as the boundary
+/// against which client-supplied paths are validated. It defaults to the
+/// working directory because a daemon launched from a repository normally
+/// serves that repository.
+///
 /// # Errors
 /// Returns a description if the current working directory is unavailable or
-/// the handler rejects it as a workspace root.
+/// the handler rejects the workspace root.
 fn new_handler(
     backend_manager: &BackendManager,
     address: SocketAddr,
+    workspace_root: Option<&Path>,
 ) -> Result<DispatchConnectionHandler, String> {
-    let workspace_root =
-        std::env::current_dir().map_err(|error| format!("workspace root: {error}"))?;
+    let resolved_root = match workspace_root {
+        Some(root) => root.to_path_buf(),
+        None => std::env::current_dir().map_err(|error| format!("workspace root: {error}"))?,
+    };
     let config = Config {
         daemon_socket: SocketEndpoint::tcp(address.ip().to_string(), address.port()),
         ..Config::default()
@@ -155,7 +173,7 @@ fn new_handler(
         .map_err(|error| format!("derive runtime paths: {error}"))?;
     DispatchConnectionHandler::new(
         backend_manager.clone(),
-        workspace_root,
+        resolved_root,
         format!("tcp://{address}"),
         runtime_paths,
     )
