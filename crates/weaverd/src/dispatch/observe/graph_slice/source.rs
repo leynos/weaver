@@ -80,11 +80,24 @@ pub(super) fn resolve_file_path(
     }
     let relative_path = canonical_path
         .strip_prefix(canonical_root)
-        .map_err(|_| DispatchError::internal("validated source path lost its workspace prefix"))?
-        .to_path_buf();
+        .map_err(|_| DispatchError::internal("validated source path lost its workspace prefix"))?;
+    // Resolve the target again beneath the retained capability. Ambient
+    // canonicalisation cannot bind the namespace across the gap between
+    // validation and the read; resolving relative to the capability does, and
+    // a target that no longer exists there is rejected instead of being read
+    // from a replaced namespace.
+    let resolved_relative = workspace
+        .dir()
+        .canonicalize(relative_path)
+        .map_err(|error| {
+            DispatchError::invalid_arguments(format!(
+                "unable to read source file '{}': {error}",
+                display_filename(&path)
+            ))
+        })?;
     Ok(ResolvedSource {
         path,
-        relative_path,
+        relative_path: resolved_relative,
     })
 }
 
