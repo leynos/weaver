@@ -1800,18 +1800,19 @@ directory capability opened once at daemon start-up, and `read_slice_source`
 reads through that capability using the canonical target relative to the root.
 The relative target is resolved again beneath the capability before the read,
 so the read stays inside the retained workspace even if the namespace changes
-after validation. It does not pin the validated file: a concurrent replacement
-of a directory inside the workspace can still redirect the read to another
-in-workspace file. Acquisition opens the canonical path and the requested root
-and rejects a pair that names different directories. Identity checks open the
-root as a directory capability, so a non-directory replacement such as a FIFO
-is rejected without a blocking open. Each request rechecks that the stored root
-still names the retained handle; a pathname whose meaning has changed fails the
-request rather than mapping into a different directory. Acquiring the
-capability before requests are served means replacing the root pathname later
-cannot redirect the read outside the directory the daemon started in; resolving
-components relative to the handle also keeps the read inside that directory
-after validation.
+after validation. The binding is checked again at the read boundary, so a root
+replaced after resolution fails the request. It does not pin the validated
+file: a concurrent replacement of a directory inside the workspace can still
+redirect the read to another in-workspace file. Acquisition opens the canonical
+path and the requested root and rejects a pair that names different
+directories. Identity checks open the root as a directory capability, so a
+non-directory replacement such as a FIFO is rejected without a blocking open.
+Each request rechecks that the stored root still names the retained handle; a
+pathname whose meaning has changed fails the request rather than mapping into a
+different directory. Acquiring the capability before requests are served means
+replacing the root pathname later cannot redirect the read outside the
+directory the daemon started in; resolving components relative to the handle
+also keeps the read inside that directory after validation.
 
 Extraction keeps the URI-derived path even after the boundary check. That path
 is what `observe get-card` hashes into `symbol_id`, so a file reached through

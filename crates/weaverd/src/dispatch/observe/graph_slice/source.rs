@@ -111,6 +111,14 @@ pub(super) fn read_slice_source(
     source: &ResolvedSource,
     workspace: &WorkspaceBoundary,
 ) -> Result<String, DispatchError> {
+    // Recheck the binding at the read boundary. A root replaced between
+    // resolution and this call fails the request instead of reading a file
+    // whose namespace no longer matches the URI the client supplied.
+    workspace.verify_binding().map_err(|error| {
+        DispatchError::internal(format!(
+            "workspace root no longer names the retained directory: {error}"
+        ))
+    })?;
     filesystem::read_to_string_beneath(workspace.dir(), &source.relative_path).map_err(|error| {
         DispatchError::invalid_arguments(format!(
             "unable to read source file '{}': {error}",
