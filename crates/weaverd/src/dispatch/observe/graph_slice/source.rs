@@ -57,6 +57,11 @@ pub(super) fn resolve_file_path(
     let path = uri
         .to_file_path()
         .map_err(|()| DispatchError::invalid_arguments("URI is not a valid file path"))?;
+    workspace.verify_binding().map_err(|error| {
+        DispatchError::internal(format!(
+            "workspace root no longer names the retained directory: {error}"
+        ))
+    })?;
     let canonical_root = workspace.root();
     let canonical_path = path.canonicalize().map_err(|error| {
         DispatchError::invalid_arguments(format!(

@@ -226,6 +226,54 @@ fn symlink_inside(
         .map_err(|error| format!("create symlink: {error}"))
 }
 
+/// Replacing the workspace root after acquisition must reject the request.
+///
+/// Once the root pathname no longer names the retained directory, mapping a
+/// client URI through that pathname would describe a different namespace from
+/// the one actually read, so dispatch fails instead.
+#[rstest]
+fn replaced_workspace_root_is_rejected(
+    backends_fixture: Result<(FusionBackends<SemanticBackendProvider>, TempDir), String>,
+) -> Result<(), String> {
+    let (mut backends, temp_dir) = backends_fixture?;
+    let workspace_root = temp_dir.path().join("ws");
+    crate::tests::support::fs::create_dir_all(&workspace_root)
+        .map_err(|error| format!("create workspace: {error}"))?;
+    crate::tests::support::fs::write(workspace_root.join("slice.rs"), "fn main() {}\n")
+        .map_err(|error| format!("write source: {error}"))?;
+    let workspace = open_workspace(&workspace_root)?;
+
+    let base = cap_std::fs::Dir::open_ambient_dir(temp_dir.path(), cap_std::ambient_authority())
+        .map_err(|error| format!("open base: {error}"))?;
+    base.rename("ws", &base, "ws-original")
+        .map_err(|error| format!("rename workspace: {error}"))?;
+    base.create_dir("ws")
+        .map_err(|error| format!("recreate workspace: {error}"))?;
+    crate::tests::support::fs::write(workspace_root.join("slice.rs"), "fn other() {}\n")
+        .map_err(|error| format!("write replacement: {error}"))?;
+
+    let uri = Url::from_file_path(workspace_root.join("slice.rs"))
+        .map_err(|()| "file uri".to_owned())?
+        .to_string();
+    let request = make_request(&["--uri", &uri, "--position", "1:4"])?;
+    let mut buffer = Vec::new();
+    let mut writer = ResponseWriter::new(&mut buffer);
+
+    match handle(&request, &mut writer, &mut backends, &workspace) {
+        Err(DispatchError::Internal { message })
+            if message.contains("no longer names the retained directory") =>
+        {
+            Ok(())
+        }
+        Ok(_) => Err(String::from(
+            "a replaced workspace root must be rejected, dispatch succeeded",
+        )),
+        Err(other) => Err(format!(
+            "a replaced workspace root must be rejected, got: {other}"
+        )),
+    }
+}
+
 /// A symlink to another file inside the workspace remains a valid source.
 #[cfg(unix)]
 #[rstest]

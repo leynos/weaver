@@ -1800,10 +1800,12 @@ directory capability opened once at daemon start-up, and `read_slice_source`
 reads through that capability using the path relative to the root. Acquisition
 records the identity the canonical path names before opening it and rejects a
 handle that differs, so a root swapped mid-acquisition cannot bind the boundary
-to another directory. Acquiring the capability before requests are served means
-replacing the root pathname later cannot redirect the read outside the
-directory the daemon started in; resolving components relative to the handle
-also keeps the read inside that directory after validation.
+to another directory. Each request rechecks that the stored root still names
+the retained handle; a pathname whose meaning has changed fails the request
+rather than mapping into a different directory. Acquiring the capability before
+requests are served means replacing the root pathname later cannot redirect the
+read outside the directory the daemon started in; resolving components relative
+to the handle also keeps the read inside that directory after validation.
 
 `map_extraction_error` converts `CardExtractionError` variants into structured
 `GraphSliceResponse::Refusal` payloads. Canonicalisation failures, boundary

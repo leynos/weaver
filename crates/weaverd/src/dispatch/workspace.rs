@@ -5,8 +5,9 @@
 //! than resolving the root pathname again per request, so a directory replaced
 //! after start-up cannot redirect a read outside the workspace the daemon was
 //! launched in. The identity the path named before opening is checked against
-//! the opened handle, so a root swapped during acquisition is rejected instead
-//! of silently binding the boundary to a different directory.
+//! the opened handle, and the root pathname is rechecked against that handle on
+//! every request that uses it, so a pathname whose meaning has changed is
+//! rejected instead of silently mapping into a different directory.
 
 use std::{
     io,
@@ -54,6 +55,22 @@ impl WorkspaceBoundary {
 
     /// Returns the retained directory capability.
     pub(crate) const fn dir(&self) -> &Dir { &self.dir }
+
+    /// Ensures the stored root pathname still names the retained directory.
+    ///
+    /// Handlers call this before validating a client path. If the root was
+    /// moved or replaced after acquisition, the stored pathname and the
+    /// retained handle no longer agree, and continuing would map client paths
+    /// through a namespace that does not describe the directory actually read.
+    ///
+    /// # Errors
+    ///
+    /// Returns an IO error when the stored root cannot be inspected or names a
+    /// different directory from the retained handle.
+    pub(crate) fn verify_binding(&self) -> io::Result<()> {
+        let named = FileHandle::from_path(&self.root)?;
+        ensure_same_directory(&named, &self.dir)
+    }
 }
 
 /// Fails unless `dir` is the directory that `named` identified.
@@ -97,6 +114,9 @@ mod tests {
 
         let boundary = WorkspaceBoundary::open(base.path().join("workspace"))
             .map_err(|error| format!("open boundary: {error}"))?;
+        boundary
+            .verify_binding()
+            .map_err(|error| format!("the fresh boundary should bind: {error}"))?;
 
         // Replace the root pathname with a fresh directory holding different
         // content. A pathname-based reopen would observe the replacement.
@@ -119,9 +139,17 @@ mod tests {
                 "retained capability should read the original directory, got {retained:?}"
             ));
         }
+        if boundary.verify_binding().is_ok() {
+            return Err(String::from(
+                "a replaced root pathname must no longer bind to the retained directory",
+            ));
+        }
 
         let reopened = WorkspaceBoundary::open(base.path().join("workspace"))
             .map_err(|error| format!("reopen boundary: {error}"))?;
+        reopened
+            .verify_binding()
+            .map_err(|error| format!("the replacement boundary should bind: {error}"))?;
         let replacement = reopened
             .dir()
             .read_to_string("source.rs")
