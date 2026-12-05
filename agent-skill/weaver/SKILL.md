@@ -23,10 +23,10 @@ instead of raw text edits.
   is mainly for health checks and debugging.
 - In this repository, the implemented semantic read operations are currently
   `observe get-definition`, `observe get-card`, and `observe graph-slice`.
-  `observe graph-slice` inventories cards from the requested symbol's own file
-  and always returns an empty `edges` array, so it cannot answer "who calls
-  this?". Do not route reference lookup, call-graph, or diagnostics requests to
-  Weaver here; use fallback tooling instead.
+  `observe graph-slice` inventories cards from the requested symbol's own file;
+  successful responses carry an empty `edges` array, so it cannot answer "who
+  calls this?". Do not route reference lookup, call-graph, or diagnostics
+  requests to Weaver here; use fallback tooling instead.
 
 ## Operating stance
 

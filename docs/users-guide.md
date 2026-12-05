@@ -276,11 +276,11 @@ Tree-sitter-backed symbol card for supported Rust, Python, and TypeScript files.
 The `observe graph-slice` operation is available in the current prototype as of
 milestone 7.2.1. It accepts the same location arguments plus traversal, detail,
 and budget options, and returns a deterministic same-file card slice. The
-`graph_slice.v1` response echoes the full constraint set, but only `max_cards`
-currently limits the result; relationship traversal and runtime edges are
-deferred to
-[roadmap 17.1](roadmap.md#171-prove-graph-slices-add-useful-context-beyond-cards).
-See [observe graph-slice](#observe-graph-slice) for the constraint set and
+`graph_slice.v1` response echoes the full constraint set, but `max_cards` is
+the only enforced request budget; discovery also probes at most 256
+non-blank-line positions. Relationship traversal and runtime edges are deferred
+to [roadmap 17.1](roadmap.md#17-impact-and-history-slice). See
+[observe graph-slice](#observe-graph-slice) for the constraint set and
 spillover behaviour.
 
 Missing or malformed arguments return structured error messages with exit
@@ -1043,21 +1043,22 @@ resolved. It records what the caller asked for, not what the runtime enforces.
 The `cards` array contains the extracted symbol cards within the budget. For
 prototype archive roadmap item 7.2.1, Weaver builds a deterministic same-file
 slice: the entry card plus additional same-file symbol cards that fit within
-`budget.max_cards`. The `edges` array is therefore currently empty in runtime
-responses, while the stable schema already reserves the typed edge shape for
-later milestones. The `--depth`, `--direction`, `--edge-types`,
-`--min-confidence`, `--max-edges`, and `--max-estimated-tokens` flags are
-validated and echoed in `constraints`, but they have no effect on card
-selection or edge traversal in 7.2.1. Only `budget.max_cards` limits the number
-of cards produced.
+`budget.max_cards`. The `edges` array is therefore currently empty in
+successful runtime responses, while the stable schema already reserves the
+typed edge shape for later milestones. The `--depth`, `--direction`,
+`--edge-types`, `--min-confidence`, `--max-edges`, and `--max-estimated-tokens`
+flags are validated and echoed in `constraints`, but they have no effect on
+card selection or edge traversal in 7.2.1. `budget.max_cards` is the only
+enforced request budget; same-file discovery separately probes at most 256
+non-blank-line positions.
 
-When discovered same-file cards exceed `max_cards`, or when discovery reaches
-its cap, `spillover.truncated` is `true` and `spillover.frontier` lists
-candidate same-file symbols that were discovered but excluded.
-`spillover.truncated` may also be `true` while `spillover.frontier` is empty
-when the discovery cap, rather than excluded cards, caused truncation. The
-`discovery_cap_marks_spillover_truncated_when_card_budget_remains` test is the
-canonical behaviour: `spillover.frontier` is populated only for discovered
+When discovered same-file cards exceed `max_cards`, or when discovery finds
+more than 256 candidate positions, `spillover.truncated` is `true` and
+`spillover.frontier` lists candidate same-file symbols that were discovered but
+excluded. `spillover.truncated` may also be `true` while `spillover.frontier`
+is empty when the discovery cap, rather than excluded cards, caused truncation.
+The `discovery_cap_marks_spillover_truncated_when_card_budget_remains` test is
+the canonical behaviour: `spillover.frontier` is populated only for discovered
 candidate symbols excluded from the response, not for symbols that discovery
 limits prevented Weaver from enumerating.
 
