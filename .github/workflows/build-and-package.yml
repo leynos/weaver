@@ -38,8 +38,7 @@ jobs:
     name: Build ${{ inputs.platform }} artefacts
     # The runner is the caller's decision, not this workflow's: one job
     # definition serves Linux, macOS and FreeBSD cross builds, and only the
-    # caller knows which. `release.yml` passes the reviewed labels, and
-    # `tests/workflow_contracts/ci_runner_placement_test.py` pins them there.
+    # caller knows which. `release.yml` passes the labels.
     runs-on: ${{ inputs.runner }}
     # One ceiling for all three platforms, sized for the slowest leg rather
     # than per platform, because there is one job here and not three. The
