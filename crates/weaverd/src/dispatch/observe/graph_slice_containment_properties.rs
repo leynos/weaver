@@ -6,7 +6,7 @@
 //! generators but cannot cover the open-ended combination of `..`, missing
 //! components, directories, and aliases.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use proptest::prelude::*;
 use tempfile::TempDir;
@@ -147,10 +147,14 @@ fn check_containment(components: &[Component]) -> Result<(), String> {
     let expected = canonical_target
         .as_deref()
         .and_then(|target| target.strip_prefix(&canonical_workspace).ok())
-        .and_then(|target| match target.to_str() {
-            Some("inside.txt") => Some("inside\n"),
-            Some("nested/inside.txt") => Some("inside-nested\n"),
-            _ => None,
+        .and_then(|target| {
+            if target == Path::new("inside.txt") {
+                Some("inside\n")
+            } else if target == Path::new("nested/inside.txt") {
+                Some("inside-nested\n")
+            } else {
+                None
+            }
         });
 
     match read_slice_source(&resolved, &fixture.workspace) {
