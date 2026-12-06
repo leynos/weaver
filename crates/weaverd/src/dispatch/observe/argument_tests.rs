@@ -144,16 +144,21 @@ pub(super) fn file_uri(path: &Path) -> Result<String, String> {
         .map_err(|()| String::from("file uri"))
 }
 
-/// Replacing the workspace root after acquisition must reject the request.
-///
-/// Once the root pathname no longer names the retained directory, mapping a
-/// client URI through that pathname would describe a different namespace from
-/// the one actually read, so dispatch fails instead.
-#[rstest]
-fn replaced_workspace_root_is_rejected(
-    backends_fixture: Result<(FusionBackends<SemanticBackendProvider>, TempDir), String>,
+/// The kind of replacement applied to the workspace root pathname.
+#[derive(Clone, Copy)]
+enum RootReplacement {
+    /// Replace the root with a fresh directory holding different content.
+    Directory,
+    /// Replace the root with a regular file.
+    RegularFile,
+}
+
+/// Replaces the workspace root and asserts dispatch rejects the stale binding.
+fn assert_root_replacement_rejected(
+    backends: &mut FusionBackends<SemanticBackendProvider>,
+    temp_dir: &TempDir,
+    replacement: RootReplacement,
 ) -> Result<(), String> {
-    let (mut backends, temp_dir) = backends_fixture?;
     let workspace_root = temp_dir.path().join("ws");
     crate::tests::support::fs::create_dir_all(&workspace_root)
         .map_err(|error| format!("create workspace: {error}"))?;
@@ -165,10 +170,18 @@ fn replaced_workspace_root_is_rejected(
         .map_err(|error| format!("open base: {error}"))?;
     base.rename("ws", &base, "ws-original")
         .map_err(|error| format!("rename workspace: {error}"))?;
-    base.create_dir("ws")
-        .map_err(|error| format!("recreate workspace: {error}"))?;
-    crate::tests::support::fs::write(workspace_root.join("slice.rs"), "fn other() {}\n")
-        .map_err(|error| format!("write replacement: {error}"))?;
+    match replacement {
+        RootReplacement::Directory => {
+            base.create_dir("ws")
+                .map_err(|error| format!("recreate workspace: {error}"))?;
+            crate::tests::support::fs::write(workspace_root.join("slice.rs"), "fn other() {}\n")
+                .map_err(|error| format!("write replacement: {error}"))?;
+        }
+        RootReplacement::RegularFile => {
+            base.write("ws", b"not a directory")
+                .map_err(|error| format!("write replacement: {error}"))?;
+        }
+    }
 
     let uri = Url::from_file_path(workspace_root.join("slice.rs"))
         .map_err(|()| "file uri".to_owned())?
@@ -177,7 +190,7 @@ fn replaced_workspace_root_is_rejected(
     let mut buffer = Vec::new();
     let mut writer = ResponseWriter::new(&mut buffer);
 
-    match handle(&request, &mut writer, &mut backends, &workspace) {
+    match handle(&request, &mut writer, backends, &workspace) {
         Err(DispatchError::Internal { message })
             if message.contains("no longer names the retained directory") =>
         {
@@ -192,46 +205,20 @@ fn replaced_workspace_root_is_rejected(
     }
 }
 
-/// Replacing the root with a regular file must also reject dispatch.
+/// Replacing the workspace root after acquisition must reject the request.
+///
+/// Once the root pathname no longer names the retained directory, mapping a
+/// client URI through that pathname would describe a different namespace from
+/// the one actually read, so dispatch fails instead.
 #[rstest]
-fn non_directory_root_replacement_is_rejected(
+#[case::directory_replacement(RootReplacement::Directory)]
+#[case::regular_file_replacement(RootReplacement::RegularFile)]
+fn replaced_workspace_root_is_rejected(
     backends_fixture: Result<(FusionBackends<SemanticBackendProvider>, TempDir), String>,
+    #[case] replacement: RootReplacement,
 ) -> Result<(), String> {
     let (mut backends, temp_dir) = backends_fixture?;
-    let workspace_root = temp_dir.path().join("ws");
-    crate::tests::support::fs::create_dir_all(&workspace_root)
-        .map_err(|error| format!("create workspace: {error}"))?;
-    crate::tests::support::fs::write(workspace_root.join("slice.rs"), "fn main() {}\n")
-        .map_err(|error| format!("write source: {error}"))?;
-    let workspace = open_workspace(&workspace_root)?;
-
-    let base = cap_std::fs::Dir::open_ambient_dir(temp_dir.path(), cap_std::ambient_authority())
-        .map_err(|error| format!("open base: {error}"))?;
-    base.rename("ws", &base, "ws-original")
-        .map_err(|error| format!("rename workspace: {error}"))?;
-    base.write("ws", b"not a directory")
-        .map_err(|error| format!("write replacement: {error}"))?;
-
-    let uri = Url::from_file_path(workspace_root.join("slice.rs"))
-        .map_err(|()| "file uri".to_owned())?
-        .to_string();
-    let request = make_request(&["--uri", &uri, "--position", "1:4"])?;
-    let mut buffer = Vec::new();
-    let mut writer = ResponseWriter::new(&mut buffer);
-
-    match handle(&request, &mut writer, &mut backends, &workspace) {
-        Err(DispatchError::Internal { message })
-            if message.contains("no longer names the retained directory") =>
-        {
-            Ok(())
-        }
-        Ok(_) => Err(String::from(
-            "a non-directory workspace root must be rejected, dispatch succeeded",
-        )),
-        Err(other) => Err(format!(
-            "a non-directory workspace root must be rejected, got: {other}"
-        )),
-    }
+    assert_root_replacement_rejected(&mut backends, &temp_dir, replacement)
 }
 
 /// Replacing the root between resolution and reading must reject the read.
