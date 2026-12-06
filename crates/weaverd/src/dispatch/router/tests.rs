@@ -47,6 +47,36 @@ fn build_router_rejects_relative_workspace_root() {
     assert!(matches!(error, DispatchError::InvalidArguments { .. }));
 }
 
+/// A workspace root must be an existing directory, not just an absolute path.
+#[rstest]
+#[case::nonexistent(false)]
+#[case::regular_file(true)]
+fn router_rejects_an_unopenable_workspace(#[case] is_file: bool) -> Result<(), String> {
+    let temp = TempDir::new().map_err(|error| format!("temp dir: {error}"))?;
+    let root = temp.path().join("workspace");
+    if is_file {
+        crate::tests::support::fs::write(&root, b"not a directory")
+            .map_err(|error| format!("write workspace file: {error}"))?;
+    }
+
+    let outcomes = [
+        DomainRouter::new(root.clone()).err(),
+        DomainRouter::with_runtime(root, act::refactor::default_runtime()).err(),
+    ];
+    for outcome in outcomes {
+        match outcome {
+            Some(DispatchError::InvalidArguments { message })
+                if message.contains("workspace root must be an existing directory") => {}
+            other => {
+                return Err(format!(
+                    "expected an invalid-arguments workspace-root error, got: {other:?}"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 #[allow_fixture_expansion_lints]
 #[fixture]
 fn backends() -> FusionBackends<SemanticBackendProvider> { build_backends() }

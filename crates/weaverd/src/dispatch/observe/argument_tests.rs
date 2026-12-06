@@ -192,6 +192,48 @@ fn replaced_workspace_root_is_rejected(
     }
 }
 
+/// Replacing the root with a regular file must also reject dispatch.
+#[rstest]
+fn non_directory_root_replacement_is_rejected(
+    backends_fixture: Result<(FusionBackends<SemanticBackendProvider>, TempDir), String>,
+) -> Result<(), String> {
+    let (mut backends, temp_dir) = backends_fixture?;
+    let workspace_root = temp_dir.path().join("ws");
+    crate::tests::support::fs::create_dir_all(&workspace_root)
+        .map_err(|error| format!("create workspace: {error}"))?;
+    crate::tests::support::fs::write(workspace_root.join("slice.rs"), "fn main() {}\n")
+        .map_err(|error| format!("write source: {error}"))?;
+    let workspace = open_workspace(&workspace_root)?;
+
+    let base = cap_std::fs::Dir::open_ambient_dir(temp_dir.path(), cap_std::ambient_authority())
+        .map_err(|error| format!("open base: {error}"))?;
+    base.rename("ws", &base, "ws-original")
+        .map_err(|error| format!("rename workspace: {error}"))?;
+    base.write("ws", b"not a directory")
+        .map_err(|error| format!("write replacement: {error}"))?;
+
+    let uri = Url::from_file_path(workspace_root.join("slice.rs"))
+        .map_err(|()| "file uri".to_owned())?
+        .to_string();
+    let request = make_request(&["--uri", &uri, "--position", "1:4"])?;
+    let mut buffer = Vec::new();
+    let mut writer = ResponseWriter::new(&mut buffer);
+
+    match handle(&request, &mut writer, &mut backends, &workspace) {
+        Err(DispatchError::Internal { message })
+            if message.contains("no longer names the retained directory") =>
+        {
+            Ok(())
+        }
+        Ok(_) => Err(String::from(
+            "a non-directory workspace root must be rejected, dispatch succeeded",
+        )),
+        Err(other) => Err(format!(
+            "a non-directory workspace root must be rejected, got: {other}"
+        )),
+    }
+}
+
 /// Replacing the root between resolution and reading must reject the read.
 ///
 /// This is the interval a request-level race would exploit: the path has

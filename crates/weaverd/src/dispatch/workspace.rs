@@ -185,9 +185,75 @@ mod tests {
             .map_err(|error| format!("same directory should bind: {error}"))?;
 
         let other = open_child(&base_dir, "second")?;
-        if ensure_same_directory(&named, &other).is_ok() {
-            return Err(String::from("a different directory must be rejected"));
+        match ensure_same_directory(&named, &other) {
+            Err(error)
+                if error.to_string() == "workspace root changed while it was being opened" =>
+            {
+                Ok(())
+            }
+            Err(error) => Err(format!("unexpected rejection message: {error}")),
+            Ok(()) => Err(String::from("a different directory must be rejected")),
         }
-        Ok(())
+    }
+
+    /// Replacing the root with a regular file must fail the binding check.
+    #[test]
+    fn verify_binding_rejects_a_regular_file_root() -> Result<(), String> {
+        let base = TempDir::new().map_err(|error| format!("temp dir: {error}"))?;
+        let workspace_path = base.path().join("ws");
+        crate::tests::support::fs::create_dir_all(&workspace_path)
+            .map_err(|error| format!("create workspace: {error}"))?;
+        let boundary = WorkspaceBoundary::open(workspace_path.clone())
+            .map_err(|error| format!("open boundary: {error}"))?;
+
+        let base_dir = Dir::open_ambient_dir(base.path(), cap_std::ambient_authority())
+            .map_err(|error| format!("open base: {error}"))?;
+        base_dir
+            .rename("ws", &base_dir, "ws-original")
+            .map_err(|error| format!("rename workspace: {error}"))?;
+        base_dir
+            .write("ws", b"not a directory")
+            .map_err(|error| format!("write replacement: {error}"))?;
+
+        match boundary.verify_binding() {
+            Err(_) => Ok(()),
+            Ok(()) => Err(String::from("a regular-file root must be rejected")),
+        }
+    }
+
+    /// A FIFO at the root must be rejected without a blocking open.
+    #[cfg(unix)]
+    #[test]
+    fn verify_binding_rejects_a_fifo_root_without_blocking() -> Result<(), String> {
+        use std::{os::fd::AsFd, sync::mpsc, time::Duration};
+
+        let base = TempDir::new().map_err(|error| format!("temp dir: {error}"))?;
+        let workspace_path = base.path().join("ws");
+        crate::tests::support::fs::create_dir_all(&workspace_path)
+            .map_err(|error| format!("create workspace: {error}"))?;
+        let boundary = WorkspaceBoundary::open(workspace_path.clone())
+            .map_err(|error| format!("open boundary: {error}"))?;
+
+        let base_dir = Dir::open_ambient_dir(base.path(), cap_std::ambient_authority())
+            .map_err(|error| format!("open base: {error}"))?;
+        base_dir
+            .rename("ws", &base_dir, "ws-original")
+            .map_err(|error| format!("rename workspace: {error}"))?;
+        rustix::fs::mkfifoat(
+            base_dir.as_fd(),
+            "ws",
+            rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR,
+        )
+        .map_err(|error| format!("create fifo: {error}"))?;
+
+        let (sender, receiver) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _send = sender.send(boundary.verify_binding().is_err());
+        });
+        match receiver.recv_timeout(Duration::from_secs(5)) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(String::from("a FIFO root must be rejected")),
+            Err(_) => Err(String::from("verify_binding blocked on a FIFO root")),
+        }
     }
 }

@@ -868,8 +868,8 @@ reading it and rejects targets that fall outside the workspace root. A client
 therefore cannot use a link planted inside the workspace to reach files beyond
 it. The read itself goes through a directory capability acquired at daemon
 start-up, and acquisition opens the canonical path and the requested root and
-rejects a pair that names different directories. The relative target is
-resolved beneath the retained capability before the read, so it stays inside
+rejects a pair that names different directories. The read resolves the
+canonical relative target beneath the retained capability, so it stays inside
 the workspace, though concurrent in-workspace directory replacement can still
 select another in-workspace file. Each request rechecks that the stored root
 still names the retained handle before validation and again at the read

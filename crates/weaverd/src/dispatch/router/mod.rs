@@ -185,10 +185,6 @@ impl DomainRouter {
     /// Returns [`DispatchError::InvalidArguments`] if `workspace_root` is not
     /// an absolute path or cannot be opened as a directory.
     #[cfg(test)]
-    #[expect(
-        dead_code,
-        reason = "builder for test-injected runtimes; used by future tests"
-    )]
     pub fn with_runtime(
         workspace_root: PathBuf,
         runtime: Arc<dyn act::refactor::RefactorPluginRuntime + Send + Sync>,

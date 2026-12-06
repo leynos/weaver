@@ -1798,8 +1798,8 @@ errors never expose the daemon's absolute directory layout.
 `DomainRouter` retains a `WorkspaceBoundary`, the canonical root plus a
 directory capability opened once at daemon start-up, and `read_slice_source`
 reads through that capability using the canonical target relative to the root.
-The relative target is resolved again beneath the capability before the read,
-so the read stays inside the retained workspace even if the namespace changes
+The read resolves the canonical relative target beneath the retained
+capability, so it stays inside the workspace even if the namespace changes
 after validation. The binding is checked again immediately before the read, so
 a root replacement present at that check fails the request. It does not pin the
 validated file: a concurrent replacement of a directory inside the workspace,

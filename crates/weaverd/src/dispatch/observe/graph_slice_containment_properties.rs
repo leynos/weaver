@@ -134,21 +134,32 @@ fn check_containment(components: &[Component]) -> Result<(), String> {
         .workspace_path
         .canonicalize()
         .map_err(|error| format!("canonical workspace: {error}"))?;
-    if fixture
-        .workspace_path
-        .join(&relative)
-        .canonicalize()
-        .is_ok_and(|target| !target.starts_with(&canonical_workspace))
+    // Canonicalise the path the resolver actually used. Re-canonicalising the
+    // raw generated expression can differ for URI-normalised components such
+    // as a trailing `/.`.
+    let canonical_target = resolved.path.canonicalize().ok();
+    if canonical_target
+        .as_ref()
+        .is_some_and(|target| !target.starts_with(&canonical_workspace))
     {
         return Err(format!("accepted an outside target {relative:?}"));
     }
+    let expected = canonical_target
+        .as_deref()
+        .and_then(|target| target.strip_prefix(&canonical_workspace).ok())
+        .and_then(|target| match target.to_str() {
+            Some("inside.txt") => Some("inside\n"),
+            Some("nested/inside.txt") => Some("inside-nested\n"),
+            _ => None,
+        });
 
     match read_slice_source(&resolved, &fixture.workspace) {
-        Ok(text) if text == "outside\n" => Err(format!("read outside content for {relative:?}")),
-        Ok(text) if text == "inside\n" || text == "inside-nested\n" => Ok(()),
+        Ok(text) if Some(text.as_str()) == expected => Ok(()),
         Ok(text) => Err(format!("unexpected read content {text:?} for {relative:?}")),
-        Err(DispatchError::InvalidArguments { .. }) => Ok(()),
-        Err(error) => Err(format!("unexpected read error for {relative:?}: {error}")),
+        Err(DispatchError::InvalidArguments { .. }) if expected.is_none() => Ok(()),
+        Err(error) => Err(format!(
+            "expected content for {relative:?} but read failed: {error}"
+        )),
     }
 }
 
