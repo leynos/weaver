@@ -18,13 +18,14 @@ need no action.
 
 ## Impact at a glance
 
-| Priority    | Area                     | What to do                                                                                  |
-| ----------- | ------------------------ | ------------------------------------------------------------------------------------------- |
-| Required    | Explicit selectors       | Make every `--config-path` or `WEAVER_CONFIG_PATH` value name a loadable file, or unset it. |
-| Required    | Environment values       | Remove either the scalar value or the nested values for the same object.                    |
-| Required    | `extends` chains         | Keep the chain at 64 files or fewer.                                                        |
-| None        | Defaults and single file | Upgrade normally.                                                                           |
-| Recommended | Verification             | Run the migration checklist before restarting the daemon.                                   |
+| Priority    | Area                       | What to do                                                                                       |
+| ----------- | -------------------------- | ------------------------------------------------------------------------------------------------ |
+| Required    | Explicit selectors         | Make every `--config-path` or `WEAVER_CONFIG_PATH` value name a loadable file, or unset it.      |
+| Required    | Environment values         | Remove either the scalar value or the nested values for the same object.                         |
+| Required    | `extends` chains           | Keep the chain at 64 files or fewer.                                                             |
+| Required    | `observe graph-slice` URIs | Make each `--uri` resolve inside the daemon's workspace root; symlinks that escape are rejected. |
+| None        | Defaults and single file   | Upgrade normally.                                                                                |
+| Recommended | Verification               | Run the migration checklist before restarting the daemon.                                        |
 
 _Table 1: Obligations when moving from v0.1.0 to v0.2.0._
 
@@ -104,6 +105,33 @@ while preserving the merge order; each file names at most one parent, so a
 separate chain is not a substitute for an overlong one unless the configuration
 is loaded independently.
 
+## 4. Keep graph-slice source URIs inside the workspace
+
+`weaver observe graph-slice --uri` now requires the URI to resolve to a file
+inside the daemon's workspace root. The handler canonicalises the target,
+rejects symlinks and `..` components that escape the root, and reads the file
+through a capability retained from daemon start-up. A rejection is an
+`InvalidArguments` error whose message names only the final path component;
+absolute filesystem paths are not returned to the client.
+
+### Before: escaping symlink
+
+```sh
+# A symlink inside the workspace could reach a file outside it.
+ln -s /etc/hosts ./hosts-link
+weaver observe graph-slice --uri "file://$PWD/hosts-link" --position 1:1
+```
+
+### After: workspace-local URI
+
+```sh
+# Pass a URI that resolves inside the workspace root.
+weaver observe graph-slice --uri "file://$PWD/src/main.rs" --position 1:1
+```
+
+Run the daemon from the target workspace, or pass a URI whose canonical target
+is inside the workspace it serves.
+
 ## What does not need to change
 
 - Configuration files that omit `extends` and contain valid TOML.
@@ -120,6 +148,8 @@ is loaded independently.
   same prefix, and remove one spelling.
 - [ ] Count the files in each `extends` chain and reduce any chain longer than
   64 files.
+- [ ] Confirm every `observe graph-slice --uri` value resolves inside the
+  daemon's workspace root.
 - [ ] Run `weaver --capabilities` with the production environment and confirm
   that it exits successfully.
 
@@ -152,6 +182,15 @@ extends chain exceeds the maximum depth of 64 files: <chain>
 
 Flatten or consolidate the chain while preserving the merge order; use separate
 chains only for configurations loaded independently.
+
+A graph-slice URI that resolves outside the workspace reports:
+
+```text
+error: invalid arguments: unable to access 'hosts-link': path resolves outside workspace boundary
+```
+
+Pass a URI that resolves inside the workspace root, or run the daemon from the
+target workspace.
 
 ## References
 

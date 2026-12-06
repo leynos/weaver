@@ -3,10 +3,13 @@
 use rstest::rstest;
 use serde_json::Value;
 use tempfile::TempDir;
+#[cfg(unix)]
 use url::Url;
 use weaver_cards::DetailLevel;
 use weaver_lsp_host::{Language, ServerCapabilitySet};
 
+#[cfg(unix)]
+use super::support::{make_request, response_payload};
 use super::{
     FusionBackends,
     SemanticBackendProvider,
@@ -17,19 +20,17 @@ use super::{
         detail_value,
         dispatch_payload,
         dispatch_source,
-        make_request,
         prepare_request,
         render_functions,
-        response_payload,
     },
 };
+#[cfg(unix)]
+use crate::dispatch::{observe::get_card, response::ResponseWriter};
 use crate::{
-    dispatch::{
-        observe::{
-            get_card,
-            test_support::{StubLanguageServer, markdown_hover, semantic_backends_with_server},
-        },
-        response::ResponseWriter,
+    dispatch::observe::test_support::{
+        StubLanguageServer,
+        markdown_hover,
+        semantic_backends_with_server,
     },
     test_helpers::{ensure_same, ensure_same_ref, ensure_true},
 };

@@ -321,6 +321,8 @@ fn max_cards_budget_truncates_same_file_symbol_inventory(
 mod argument_tests;
 #[path = "graph_slice_boundary_tests.rs"]
 mod boundary_tests;
+#[path = "graph_slice_containment_properties.rs"]
+mod containment_properties;
 #[path = "coverage_tests.rs"]
 mod coverage_tests;
 #[path = "graph_slice_properties.rs"]

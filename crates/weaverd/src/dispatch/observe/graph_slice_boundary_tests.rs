@@ -6,8 +6,12 @@
 
 use std::path::{Path, PathBuf};
 
+#[cfg(unix)]
+use cap_std::fs::Dir;
 use rstest::rstest;
 use tempfile::TempDir;
+#[cfg(unix)]
+use url::Url;
 
 #[cfg(unix)]
 use super::support::symlink_inside;
@@ -16,6 +20,11 @@ use super::{
     SemanticBackendProvider,
     argument_tests::{ensure_paths_redacted, file_uri, invalid_arguments_message},
     support::{backends_fixture, make_request, open_workspace},
+};
+#[cfg(unix)]
+use crate::dispatch::{
+    errors::DispatchError,
+    observe::graph_slice::source::{read_slice_source, resolve_file_path},
 };
 use crate::dispatch::{observe::graph_slice::handle, response::ResponseWriter};
 
@@ -149,4 +158,63 @@ fn symlink_escaping_workspace_returns_invalid_arguments(
             Ok((file_uri(&link_path)?, Some(link_path), "escape.rs"))
         },
     )
+}
+
+/// Replacing an intermediate workspace directory with an outside symlink
+/// between resolution and the read must not return the outside content.
+#[cfg(unix)]
+#[test]
+fn directory_swap_between_resolution_and_read_is_rejected() -> Result<(), String> {
+    let base = TempDir::new().map_err(|error| format!("temp dir: {error}"))?;
+    let workspace_root = base.path().join("ws");
+    let inside_dir = workspace_root.join("sub");
+    crate::tests::support::fs::create_dir_all(&workspace_root)
+        .map_err(|error| format!("create workspace: {error}"))?;
+    crate::tests::support::fs::create_dir_all(&inside_dir)
+        .map_err(|error| format!("create workspace subdir: {error}"))?;
+    crate::tests::support::fs::write(inside_dir.join("slice.rs"), "fn inside() {}\n")
+        .map_err(|error| format!("write inside source: {error}"))?;
+    let outside = TempDir::new().map_err(|error| format!("outside dir: {error}"))?;
+    let outside_file = outside.path().join("slice.rs");
+    crate::tests::support::fs::write(&outside_file, "fn outside() {}\n")
+        .map_err(|error| format!("write outside source: {error}"))?;
+
+    let workspace = open_workspace(&workspace_root)?;
+    let uri = Url::parse(&file_uri(&inside_dir.join("slice.rs"))?)
+        .map_err(|error| format!("parse uri: {error}"))?;
+    let resolved =
+        resolve_file_path(&uri, &workspace).map_err(|error| format!("resolve source: {error}"))?;
+
+    // Keep the workspace root unchanged so the binding check still passes;
+    // replace only the intermediate directory the read traverses.
+    let ws_dir = Dir::open_ambient_dir(&workspace_root, cap_std::ambient_authority())
+        .map_err(|error| format!("open workspace: {error}"))?;
+    ws_dir
+        .rename("sub", &ws_dir, "sub-original")
+        .map_err(|error| format!("rename sub: {error}"))?;
+    ws_dir
+        .symlink_contents(outside.path(), "sub")
+        .map_err(|error| format!("link sub: {error}"))?;
+
+    match read_slice_source(&resolved, &workspace) {
+        Err(DispatchError::InvalidArguments { message }) => {
+            if !message.contains("unable to read source file") || !message.contains("slice.rs") {
+                return Err(format!(
+                    "error must name the unreadable file, got: {message}"
+                ));
+            }
+            if message.contains("fn outside") {
+                return Err(format!(
+                    "error must not carry outside content, got: {message}"
+                ));
+            }
+            Ok(())
+        }
+        Ok(text) => Err(format!(
+            "a directory swapped for an outside symlink must not be read, got {text:?}"
+        )),
+        Err(other) => Err(format!(
+            "expected an invalid-arguments read failure, got: {other}"
+        )),
+    }
 }

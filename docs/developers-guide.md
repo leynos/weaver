@@ -1805,15 +1805,16 @@ a root replacement present at that check fails the request. It does not pin the
 validated file: a concurrent replacement of a directory inside the workspace,
 including one after the final check, can still redirect the read to another
 in-workspace file. Acquisition opens the canonical path and the requested root
-and rejects a pair that names different directories. Identity checks open the
-root as a directory capability, so a non-directory replacement such as a FIFO
-is rejected without a blocking open. Each request rechecks that the stored root
-still names the retained handle; a pathname whose meaning has changed fails the
-request rather than mapping into a different directory. Acquiring the
-capability before requests are served means replacing the root pathname later
-cannot redirect the read outside the directory the daemon started in; resolving
-components relative to the handle also keeps the read inside that directory
-after validation.
+and rejects a pair that names different directories. Identity comparison uses
+the `same-file` crate. Identity checks open the root as a directory capability,
+so a non-directory replacement such as a FIFO is rejected without a blocking
+open, and `filesystem::read_to_string_beneath` performs the capability-scoped
+read. Each request rechecks that the stored root still names the retained
+handle; a pathname whose meaning has changed fails the request rather than
+mapping into a different directory. Acquiring the capability before requests
+are served means replacing the root pathname later cannot redirect the read
+outside the directory the daemon started in; resolving components relative to
+the handle also keeps the read inside that directory after validation.
 
 Extraction keeps the URI-derived path even after the boundary check. That path
 is what `observe get-card` hashes into `symbol_id`, so a file reached through

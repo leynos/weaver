@@ -3,11 +3,13 @@
 use std::path::Path;
 
 use rstest::rstest;
+#[cfg(unix)]
+use serde_json::Value;
 use tempfile::TempDir;
 use url::Url;
 
 #[cfg(unix)]
-use super::support::symlink_inside;
+use super::support::{dispatch_payload, symlink_inside};
 use super::{
     FusionBackends,
     SemanticBackendProvider,
@@ -246,23 +248,27 @@ fn symlink_inside_workspace_reads_the_target(
     crate::tests::support::fs::write(&target, "fn main() {}\n")
         .map_err(|error| format!("write target: {error}"))?;
     symlink_inside(temp_dir.path(), &target, "link.rs")?;
-    let workspace = open_workspace(temp_dir.path())?;
     let link_path = temp_dir.path().join("link.rs");
     let uri = Url::from_file_path(&link_path)
         .map_err(|()| "file uri".to_owned())?
         .to_string();
     let request = make_request(&["--uri", &uri, "--position", "1:4"])?;
-    let mut buffer = Vec::new();
-    let mut writer = ResponseWriter::new(&mut buffer);
 
-    match handle(&request, &mut writer, &mut backends, &workspace) {
-        Ok(result) if result.status == 0 => Ok(()),
-        Ok(result) => Err(format!(
-            "inside-workspace symlink should succeed, got status {}",
-            result.status
-        )),
-        Err(error) => Err(format!("inside-workspace symlink should succeed: {error}")),
+    let (status, payload) = dispatch_payload(&request, &mut backends, temp_dir.path())?;
+    if status != 0 {
+        return Err(format!(
+            "inside-workspace symlink should succeed, got status {status}"
+        ));
     }
+    let name = super::first_at(&payload, &["cards"])
+        .and_then(|card| super::json_at(card, &["symbol", "ref", "name"]))
+        .and_then(Value::as_str);
+    if name != Some("main") {
+        return Err(format!(
+            "expected the main card through the alias, got: {payload}"
+        ));
+    }
+    Ok(())
 }
 
 /// Read failures after validation name only the file, not its absolute path.

@@ -1,0 +1,9 @@
+---
+source: crates/weaver-e2e/tests/test_support/mod.rs
+---
+{
+  "command": "weaver --daemon-socket tcp://<daemon-endpoint> --output json observe graph-slice --uri <uri> --position 1:4 --entry-detail structure --node-detail minimal",
+  "status": 1,
+  "stdout": "",
+  "stderr": "error: invalid arguments: unable to access 'secret.rs': path resolves outside workspace boundary"
+}

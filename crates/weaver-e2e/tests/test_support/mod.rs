@@ -49,7 +49,7 @@ pub(crate) struct Transcript {
     command: String,
     pub(crate) status: i32,
     pub(crate) stdout: String,
-    stderr: String,
+    pub(crate) stderr: String,
 }
 
 /// In-process test daemon accepting a bounded number of requests over a loopback socket.
