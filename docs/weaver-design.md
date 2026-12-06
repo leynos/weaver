@@ -1012,15 +1012,24 @@ workspace-owned state using the resulting key. A client path is untrusted
 input; it does not become filesystem authority merely because the client calls
 it canonical.
 
-The current implementation still captures one startup directory and retains it
-as the request handler's workspace root. Until the workspace request contract
-and registry land, separate configured sockets remain the only safe way to run
-one daemon against each repository.
+The current implementation captures one startup directory as a
+`WorkspaceBoundary`: the canonical root plus a `cap_std` directory capability
+opened once at daemon start-up. `observe graph-slice` validates a client URI
+against the canonical root, rechecks that the stored root still names the
+retained handle before validation and again before the read, and reads the
+canonical relative target through the retained capability. A root replaced
+after the final check cannot escape the workspace, though a concurrent
+replacement inside it can select another in-workspace file. Until the workspace
+request contract and registry land, separate configured sockets remain the only
+safe way to run one daemon against each repository.
 [RFC 0002](rfcs/rfc-0002-multi-workspace-daemon-and-language-server-lifecycle.md)
 defines the migration from that implementation to the target per-user,
 multi-workspace service.
 [ADR 0008](adrs/adr-0008-workspace-scoped-daemon-tenancy.md) records the
-proposed tenancy boundary.
+proposed tenancy boundary; its
+[2026-12-06 addendum](adrs/adr-0008-workspace-scoped-daemon-tenancy.md#addendum-2026-12-06-retained-workspace-capability)
+records the interim boundary implemented by
+`crates/weaverd/src/dispatch/workspace.rs`.
 
 The workspace key must be resolved before capability selection, cache lookup,
 language-server leasing, plugin execution, or mutation. Workspace-sensitive

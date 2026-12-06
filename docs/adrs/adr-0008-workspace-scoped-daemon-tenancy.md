@@ -122,3 +122,22 @@ registry lock.
 - Define the ordinary CLI workspace-locator source and any explicit override.
 - Define portable handling for aliases that canonical paths cannot distinguish.
 - Set default idle and retained-workspace budgets through configuration work.
+
+## Addendum (2026-12-06): retained workspace capability
+
+The single-workspace implementation now records a `WorkspaceBoundary` at daemon
+start-up: the canonical startup directory plus a `cap_std::fs::Dir` capability
+opened once and retained for the daemon's lifetime. Domain routing passes it to
+`observe graph-slice`, which validates client URIs against the canonical root,
+rechecks that the stored root still names the retained handle before validation
+and again before the read, and reads the canonical relative target through the
+retained capability.
+
+This narrows the boundary to Weaver's own reads. A workspace root replaced
+after acquisition cannot redirect a read outside the retained workspace, and a
+pathname whose meaning changed fails the request. A concurrent replacement of a
+directory inside the workspace can still select another in-workspace file; the
+guarantee is containment, not stable file identity. The per-request workspace
+locator and registry described above remain the target design; this addendum
+records the implemented interim boundary and does not supersede the tenancy
+decision.

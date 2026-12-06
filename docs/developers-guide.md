@@ -1732,12 +1732,14 @@ tested beside it; `graph_slice.rs` keeps the control flow that composes them.
 
 ### 18.1 Entry point
 
-`handle(request, writer, backends)` is the public entry point wired by the
-router. It delegates to `build_response`, which owns request orchestration:
-entry-card extraction, sibling discovery, budget application, and enrichment
-ordering. The file-partitioning arithmetic those steps depend on lives in the
-submodules described below; `graph_slice.rs` keeps the control flow, not every
-helper it calls.
+`handle(request, writer, backends, workspace)` is the public entry point wired
+by the router. The router supplies the workspace boundary captured at daemon
+start-up, mirroring the way `act` handlers receive the root. `handle` delegates
+to `build_response`, which owns request orchestration: entry-card extraction,
+sibling discovery, budget application, and enrichment ordering. The
+file-partitioning arithmetic those steps depend on lives in the submodules
+described below; `graph_slice.rs` keeps the control flow, not every helper it
+calls.
 
 ### 18.2 Same-file discovery
 
@@ -1780,12 +1782,50 @@ cards included in the response pay the enrichment cost. The entry card is
 enriched before discovery; included sibling cards are enriched immediately after
 `apply_card_budget` returns.
 
-### 18.5 Error mapping
+### 18.5 Source resolution and error mapping
+
+`graph_slice/source.rs` turns the client-supplied `file://` URI into a readable
+path. `resolve_file_path(uri, workspace)` canonicalises the target and compares
+it with the retained workspace root using `starts_with`, so symlinks and `..`
+components cannot escape the workspace. This follows the §2.1.12 principle that
+a client path is untrusted input and must not become filesystem authority
+merely because the client calls it canonical. A target outside the root is
+rejected with `DispatchError::invalid_arguments` and the message
+`unable to access '<filename>': path resolves outside workspace boundary`.
+`display_filename` renders only the final path component, so client-facing
+errors never expose the daemon's absolute directory layout.
+
+`DomainRouter` retains a `WorkspaceBoundary`, the canonical root plus a
+directory capability opened once at daemon start-up, and `read_slice_source`
+reads through that capability using the canonical target relative to the root.
+The read resolves the canonical relative target beneath the retained
+capability, so it stays inside the workspace even if the namespace changes
+after validation. The binding is checked again immediately before the read, so
+a root replacement present at that check fails the request. It does not pin the
+validated file: a concurrent replacement of a directory inside the workspace,
+including one after the final check, can still redirect the read to another
+in-workspace file. Acquisition opens the canonical path and the requested root
+and rejects a pair that names different directories. Identity comparison uses
+the `same-file` crate. Identity checks open the root as a directory capability,
+so a non-directory replacement such as a FIFO is rejected without a blocking
+open, and `filesystem::read_to_string_beneath` performs the capability-scoped
+read. Each request rechecks that the stored root still names the retained
+handle; a pathname whose meaning has changed fails the request rather than
+mapping into a different directory. Acquiring the capability before requests
+are served means replacing the root pathname later cannot redirect the read
+outside the directory the daemon started in; resolving components relative to
+the handle also keeps the read inside that directory after validation.
+
+Extraction keeps the URI-derived path even after the boundary check. That path
+is what `observe get-card` hashes into `symbol_id`, so a file reached through
+an alias yields the same identifier from both operations. The canonical target
+is used only for the boundary check and the capability-scoped read.
 
 `map_extraction_error` converts `CardExtractionError` variants into structured
-`GraphSliceResponse::Refusal` payloads. IO failures reading the source file are
-mapped to `DispatchError::invalid_arguments` because the caller is responsible
-for supplying a valid URI pointing to a readable file.
+`GraphSliceResponse::Refusal` payloads. Canonicalisation failures, boundary
+violations, and IO failures reading the source file are mapped to
+`DispatchError::invalid_arguments` because the caller is responsible for
+supplying a valid URI pointing to a readable file inside the workspace.
 
 ### 18.6 Stable card ordering
 
@@ -1847,6 +1887,13 @@ command-specific request builders live in sibling files (`graph_slice.rs`,
 `get_card.rs`) so that each test binary compiles only the helpers it actually
 uses. `GraphSliceRequest<'a>` and `run_graph_slice` live in
 `crates/weaver-e2e/tests/test_support/graph_slice.rs`.
+
+The in-process `TestDaemon` roots the dispatch handler at the process working
+directory by default, matching production. `TestDaemon::start_in` accepts an
+explicit workspace root for handlers, such as `observe graph-slice`, that
+validate client-supplied paths against it. The graph-slice snapshot suite
+passes the fixture `TempDir`, because its fixtures live outside the process
+working directory and would otherwise be rejected by the boundary check.
 
 ### 19.1 `run_cli`
 

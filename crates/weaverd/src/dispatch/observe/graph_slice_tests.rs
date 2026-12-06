@@ -202,8 +202,9 @@ fn valid_request_returns_success_and_echoed_constraints(
     };
 
     let request = prepare_request(&source)?;
-    let (status, payload) = dispatch_payload(&request, &mut backends)?;
-    let (second_status, second_payload) = dispatch_payload(&request, &mut backends)?;
+    let (status, payload) = dispatch_payload(&request, &mut backends, temp_dir.path())?;
+    let (second_status, second_payload) =
+        dispatch_payload(&request, &mut backends, temp_dir.path())?;
 
     assert_success_response(status, &payload);
     assert_success_response(second_status, &second_payload);
@@ -275,8 +276,9 @@ fn max_cards_budget_truncates_same_file_symbol_inventory(
     };
 
     let request = prepare_request(&source)?;
-    let (status, payload) = dispatch_payload(&request, &mut backends)?;
-    let (second_status, second_payload) = dispatch_payload(&request, &mut backends)?;
+    let (status, payload) = dispatch_payload(&request, &mut backends, temp_dir.path())?;
+    let (second_status, second_payload) =
+        dispatch_payload(&request, &mut backends, temp_dir.path())?;
 
     assert_success_response(status, &payload);
     ensure(
@@ -317,6 +319,10 @@ fn max_cards_budget_truncates_same_file_symbol_inventory(
 
 #[path = "argument_tests.rs"]
 mod argument_tests;
+#[path = "graph_slice_boundary_tests.rs"]
+mod boundary_tests;
+#[path = "graph_slice_containment_properties.rs"]
+mod containment_properties;
 #[path = "coverage_tests.rs"]
 mod coverage_tests;
 #[path = "graph_slice_properties.rs"]

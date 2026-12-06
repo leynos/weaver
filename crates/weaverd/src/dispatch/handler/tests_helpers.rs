@@ -153,6 +153,8 @@ pub(crate) fn harness(
     let temp_dir = TempDir::new().map_err(|error| format!("temporary directory: {error}"))?;
     let (listener, addr) = create_listener()?;
     let workspace_root = temp_dir.path().join("weaverd-test-workspace");
+    crate::tests::support::fs::create_dir_all(&workspace_root)
+        .map_err(|error| format!("create workspace root: {error}"))?;
     let endpoint = temp_dir.path().join("weaverd-test/socket.sock");
     let config = Config {
         daemon_socket: SocketEndpoint::unix(endpoint.to_string_lossy().into_owned()),

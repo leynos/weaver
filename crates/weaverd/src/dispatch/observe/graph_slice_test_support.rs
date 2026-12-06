@@ -3,6 +3,8 @@
 //! Every helper here propagates failure to the calling test so panics stay in
 //! test bodies, where the reported line number is useful.
 
+use std::path::Path;
+
 use camino::Utf8PathBuf;
 use rstest::fixture;
 use serde_json::Value;
@@ -13,7 +15,12 @@ use weaver_config::{CapabilityMatrix, Config, SocketEndpoint};
 
 use crate::{
     backends::FusionBackends,
-    dispatch::{observe::graph_slice::handle, request::CommandRequest, response::ResponseWriter},
+    dispatch::{
+        observe::graph_slice::handle,
+        request::CommandRequest,
+        response::ResponseWriter,
+        workspace::WorkspaceBoundary,
+    },
     semantic_provider::SemanticBackendProvider,
     tests::support::fs as test_fs,
 };
@@ -89,13 +96,34 @@ pub(crate) fn detail_value(detail: DetailLevel) -> &'static str {
     }
 }
 
+/// Creates a symlink named `link_name` inside `workspace_root`.
+#[cfg(unix)]
+pub(crate) fn symlink_inside(
+    workspace_root: &Path,
+    target: &Path,
+    link_name: &str,
+) -> Result<(), String> {
+    let (dir, name) = crate::cap_fs::open_parent_dir(&workspace_root.join(link_name))
+        .map_err(|error| format!("open workspace directory: {error}"))?;
+    dir.symlink_contents(target, name)
+        .map_err(|error| format!("create symlink: {error}"))
+}
+
+/// Opens `root` as the workspace boundary a test dispatches against.
+pub(crate) fn open_workspace(root: &Path) -> Result<WorkspaceBoundary, String> {
+    WorkspaceBoundary::open(root.to_path_buf())
+        .map_err(|error| format!("open workspace boundary: {error}"))
+}
+
 pub(crate) fn dispatch_payload(
     request: &CommandRequest,
     backends: &mut FusionBackends<SemanticBackendProvider>,
+    workspace_root: &Path,
 ) -> Result<(i32, Value), String> {
+    let workspace = open_workspace(workspace_root)?;
     let mut output = Vec::new();
     let mut writer = ResponseWriter::new(&mut output);
-    let result = handle(request, &mut writer, backends)
+    let result = handle(request, &mut writer, backends, &workspace)
         .map_err(|error| format!("dispatch fails: {error}"))?;
     response_payload(output).map(|payload| (result.status, payload))
 }
@@ -125,7 +153,7 @@ pub(crate) fn dispatch_source(
     source: &SourceRequest<'_>,
 ) -> Result<(i32, Value), String> {
     let request = prepare_request(source)?;
-    dispatch_payload(&request, backends)
+    dispatch_payload(&request, backends, source.temp_dir.path())
 }
 
 /// Renders `count` distinct single-symbol functions as Rust source.
