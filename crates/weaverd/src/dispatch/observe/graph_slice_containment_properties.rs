@@ -154,7 +154,20 @@ fn check_containment(components: &[Component]) -> Result<(), String> {
 
 /// A named regression case: a plain inside file must be read successfully.
 #[test]
-fn named_inside_path_is_readable() -> Result<(), String> { check_containment(&[Component::Inside]) }
+fn named_inside_path_is_readable() -> Result<(), String> {
+    let fixture = fixture()?;
+    let uri = Url::parse(&file_uri(&fixture.workspace_path.join("inside.txt"))?)
+        .map_err(|error| format!("parse uri: {error}"))?;
+
+    let resolved = resolve_file_path(&uri, &fixture.workspace)
+        .map_err(|error| format!("inside path must resolve: {error}"))?;
+    let text = read_slice_source(&resolved, &fixture.workspace)
+        .map_err(|error| format!("inside path must be readable: {error}"))?;
+    if text != "inside\n" {
+        return Err(format!("expected the inside content, got {text:?}"));
+    }
+    Ok(())
+}
 
 /// A named regression case: parent traversal must be rejected.
 #[test]

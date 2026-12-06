@@ -246,10 +246,13 @@ fn unsupported_language_is_a_refusal() -> Result<(), String> {
 }
 
 /// `--max-cards 1` still truncates correctly through the daemon.
+///
+/// The fixture must resolve to a symbol in a file with more than one
+/// candidate; a refusal would say nothing about truncation.
 #[rstest]
 fn truncation_through_the_daemon_is_honoured() -> Result<(), String> {
     let workspace = TempDir::new().map_err(|error| format!("workspace dir: {error}"))?;
-    let case = RUST_CASES[7];
+    let case = RUST_CASES[5];
     let uri = fixture_uri(&workspace, case)?;
 
     let transcript = run_one(
@@ -262,15 +265,12 @@ fn truncation_through_the_daemon_is_honoured() -> Result<(), String> {
         },
     )?;
     let payload = assert_graph_slice_envelope(&transcript, "graph_slice_boundary_truncation")?;
-    if is_success(&payload) {
-        assert_truncated_to_single_card(&payload, "graph_slice_boundary_truncation");
-    } else {
-        assert_refusal(
-            &payload,
-            "no_symbol_at_position",
-            "graph_slice_boundary_truncation",
-        );
+    if !is_success(&payload) {
+        return Err(format!(
+            "truncation fixture must resolve a symbol, got: {payload}"
+        ));
     }
+    assert_truncated_to_single_card(&payload, "graph_slice_boundary_truncation");
     assert_named_snapshot(
         "graph_slice_boundary_truncation",
         &render_snapshot(&transcript)?,
