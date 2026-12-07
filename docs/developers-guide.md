@@ -501,7 +501,7 @@ minutes are free.
 | `coverage-main.yml`     | `coverage-warmup`   | push, dispatch         | `ubicloud-standard-2` | 30 min   |
 | `release.yml`           | `metadata`          | tag push, dry run      | `ubicloud-standard-2` | 10 min   |
 | `release.yml`           | `release`           | tag push               | `ubicloud-standard-2` | 15 min   |
-| `release.yml`           | `build-linux`       | tag push, dry run      | `ubicloud-standard-4` | callee's |
+| `release.yml`           | `build-linux`       | tag push, dry run      | `ubicloud-standard-2` | callee's |
 | `release.yml`           | `build-freebsd`     | tag push, dry run      | `ubuntu-latest`       | callee's |
 | `release.yml`           | `build-macos`       | tag push, dry run      | `macos-15`            | callee's |
 | `build-and-package.yml` | `build`             | called                 | caller's choice       | 30 min   |
@@ -539,16 +539,17 @@ and Ubicloud offer none. `build-freebsd` stays on `ubuntu-latest` for a
 different reason: it is switched off by the `ENABLE_FREEBSD_RELEASE_BUILDS`
 repository variable and has never run, so there is nothing to measure, nothing
 to speed up, and no way to observe that a move worked. Moving it would be a
-change to dead code. The contract pins it where it is, so staying put reads as
-a decision, and it moves when somebody re-enables the leg and can watch it run.
+change to dead code. It stays where it is, so staying put reads as a decision,
+and it moves when somebody re-enables the leg and can watch it run.
 
 ### 7.2 Sizes
 
-`ubicloud-standard-4` for anything that compiles the workspace, and
-`ubicloud-standard-2` for the rest. Ubicloud's four vCPU are 1.5 to 2 times
-slower than a GitHub public runner's four for Rust compilation, measured on
-wireframe, so two vCPU would roughly triple a lane that already takes a quarter
-of an hour.
+`ubicloud-standard-4` for anything that compiles the workspace on the critical
+path, and `ubicloud-standard-2` for the rest, including the `build-linux`
+release builds, which are short and nothing waits on them. Ubicloud's four vCPU
+are 1.5 to 2 times slower than a GitHub public runner's four for Rust
+compilation, measured on wireframe, so two vCPU would roughly triple a lane
+that already takes a quarter of an hour.
 
 `coverage-main.yml` is split three ways. `coverage-upload`, which measures and
 uploads, is GitHub-hosted (four vCPU, no compiler cache), because its whole
@@ -634,64 +635,16 @@ rejects `timeout-minutes` on a job with `uses:`. What bounds them is
 `build-and-package.yml`'s own ceiling, one number for all three platforms
 because there is one job there and not three, sized for the slowest leg.
 
-### 7.5 The contract
+### 7.5 No placement contract
 
-`tests/workflow_contracts/ci_runner_placement_test.py` holds all of the above,
-beside two modules it imports: `runner_placement_policy.py` for the reviewed
-decisions and the reason for each, and `runner_placement_reader.py` for the
-machinery that derives facts from the workflow tree.
-
-It reads every runner declaration from the parsed document and fails on an
-embedded line break; compares each guard (the fork test or the Dependabot
-author test) and both arms against exact strings; pins placement by
-`(workflow, job id)` coordinate and compares that set against the tree in both
-directions; reads `runner` inputs as placements, not just `runs-on` lines; pins
-each ceiling by value and separately walks the tree for any unbounded Ubicloud
-lane; asserts that delegating jobs declare neither a runner nor a ceiling;
-checks the reviewed tables are total against each other; and compares
-`.github/actionlint.yaml` against the labels in use in both directions.
-
-That last comparison is why the registry exists as a checked artefact rather
-than as a list someone remembers to update. A label registered and used nowhere
-silently permits a runner family nobody reviewed for whatever lane adopts it
-next.
-
-#### 7.5.1 Every form of `runs-on`, or a refusal
-
-GitHub accepts `runs-on` in three forms: a scalar label or expression, a
-sequence of labels a runner must all carry, and a mapping with `group` and
-`labels`. Every lane here is a scalar today, so a reader that mishandled the
-other two would pass against this tree whatever it did. The failure it would
-hide is expensive: a mapping read as one stringified label begins with `{`,
-which no Ubicloud prefix matches, so a paid lane would escape the ceiling walk.
-
-The reader therefore models all three, and refuses anything else rather than
-reading it as "declares no runner", because that reading exempts a lane from
-every placement, ceiling and registry assertion at once:
-
-- a mapping is read only when `labels` is its sole key, so a `group` is
-  refused. No lane here is placed by runner group, and a group selects runners
-  by an organization setting the contract cannot read; admitting one is a
-  reviewed decision with its own assertion;
-- an empty sequence, a non-string label, or any other type is refused;
-- an expression is read only in the two forms the tree uses, and refused
-  otherwise: the fork fallback `${{ <guard> && '<a>' || '<b>' }}`, which
-  selects both arms, and `${{ inputs.runner }}`, the reusable-workflow form
-  whose caller names the labels in `with.runner`. A reader that took any quoted
-  literal as enough would read `${{ matrix.os || 'ubuntu-latest' }}` as
-  selecting only the fallback, and one that passed any `inputs.<name>` would
-  miss a caller passing its runner under a key it never reads;
-- an explicit null `runs-on:` or `runner:` is a declaration to refuse, not the
-  absence of one.
-
-`runner_placement_reader_test.py` drives each form and each refusal with
-constructed jobs, and holds every job in the tree to a readable form, naming
-the coordinate when one is not. Both workflow contracts load the tree through
-`workflow_loader.py`, which refuses a duplicated mapping key, so a lane cannot
-declare `runs-on` twice and have the first value discarded unseen. Two
-reader-level tests point the reader at a temporary tree and registry, each
-declaring a key twice, and require the refusal, so a reader reverted to
-`yaml.safe_load` fails them.
+Runner labels are not pinned by a test. A table of per-job labels and a
+totality test over it only restated the workflow, and failed on every
+deliberate change. What stays checked is behaviour: `.github/actionlint.yaml`
+registers every non-hosted label the workflows use, and actionlint rejects an
+unknown label written as a literal `runs-on` value or supplied by a matrix
+value in the same job. It does not see a label passed through an expression
+such as a reusable-workflow `runner` input, so a new label of that kind must be
+registered by hand.
 
 ## 8 Where CodeScene may appear
 
