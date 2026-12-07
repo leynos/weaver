@@ -199,6 +199,18 @@ fn is_rtl(character: char) -> bool {
             .any(|&(start, end)| (start..=end).contains(&code))
 }
 
+/// Finds the first value that does not begin with a right-to-left character.
+///
+/// Returns the value's index and leading character. A placeable-led value
+/// contributes `None` as its leading character and therefore fails the check.
+fn first_non_rtl_leading(chars: &[Option<char>]) -> Option<(usize, Option<char>)> {
+    chars
+        .iter()
+        .copied()
+        .enumerate()
+        .find(|&(_, character)| !character.is_some_and(is_rtl))
+}
+
 /// Builds a consumer-only localizer for `tag` from `resource`.
 fn localizer_for(tag: &str, resource: &'static str) -> FluentLocalizer {
     let locale: LanguageIdentifier = match tag.parse() {
@@ -289,16 +301,12 @@ fn catalogues_are_not_verbatim_english_copies() {
 #[test]
 fn right_to_left_catalogues_begin_with_a_right_to_left_character() {
     for tag in RTL_LOCALES {
-        let resource = resource_for(tag);
-        let chars = leading_chars(resource);
+        let chars = leading_chars(resource_for(tag));
         assert!(!chars.is_empty(), "{tag}: no message values found");
-        for (index, character) in chars.iter().enumerate() {
-            match character {
-                Some(value) if is_rtl(*value) => {}
-                other => panic!(
-                    "{tag}: value {index} begins with {other:?}, not an RTL character or U+200F"
-                ),
-            }
+        if let Some((index, character)) = first_non_rtl_leading(&chars) {
+            panic!(
+                "{tag}: value {index} begins with {character:?}, not an RTL character or U+200F"
+            );
         }
     }
 }
