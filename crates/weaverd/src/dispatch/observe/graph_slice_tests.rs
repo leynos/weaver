@@ -325,6 +325,8 @@ mod boundary_tests;
 mod containment_properties;
 #[path = "coverage_tests.rs"]
 mod coverage_tests;
+#[path = "graph_slice_dedup_property_tests.rs"]
+mod dedup_property_tests;
 #[path = "graph_slice_properties.rs"]
 mod properties;
 #[path = "graph_slice_span_tests.rs"]

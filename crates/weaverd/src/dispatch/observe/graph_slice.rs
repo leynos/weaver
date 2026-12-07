@@ -263,6 +263,9 @@ fn first_non_whitespace_column(line: &str) -> Option<u32> {
     u32::try_from(index).ok()?.checked_add(1)
 }
 /// Defines a deterministic total order over `SymbolCard` values for reproducible slice output.
+///
+/// The symbol ID is the final tie-breaker, so cards that share every display
+/// and location key still sort canonically rather than retaining input order.
 fn stable_card_order(left: &SymbolCard, right: &SymbolCard) -> std::cmp::Ordering {
     let left_ref = &left.symbol.symbol_ref;
     let right_ref = &right.symbol.symbol_ref;
@@ -274,6 +277,7 @@ fn stable_card_order(left: &SymbolCard, right: &SymbolCard) -> std::cmp::Orderin
         left_ref.range.start.column,
         left_ref.range.end.line,
         left_ref.range.end.column,
+        left.symbol.symbol_id.as_str(),
     )
         .cmp(&(
             right_ref.container.as_deref().unwrap_or_default(),
@@ -283,6 +287,7 @@ fn stable_card_order(left: &SymbolCard, right: &SymbolCard) -> std::cmp::Orderin
             right_ref.range.start.column,
             right_ref.range.end.line,
             right_ref.range.end.column,
+            right.symbol.symbol_id.as_str(),
         ))
 }
 /// Applies LSP semantic enrichment to `card` when `detail` is at least `Semantic`.
