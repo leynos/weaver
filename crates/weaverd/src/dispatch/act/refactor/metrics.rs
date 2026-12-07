@@ -236,9 +236,7 @@ impl CountingRefactorMetrics {
     }
 
     /// Increments one counter by one, saturating at [`u64::MAX`].
-    const fn increment(counter: &std::cell::Cell<u64>) {
-        counter.set(counter.get().saturating_add(1));
-    }
+    fn increment(counter: &std::cell::Cell<u64>) { counter.set(counter.get().saturating_add(1)); }
 }
 
 #[cfg(test)]

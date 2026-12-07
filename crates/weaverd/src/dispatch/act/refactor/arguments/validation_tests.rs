@@ -188,8 +188,7 @@ mod tracing_tests {
         event
             .fields
             .get(name)
-            .map(String::as_str)
-            .unwrap_or_else(|| panic!("expected a `{name}` field"))
+            .map_or_else(|| panic!("expected a `{name}` field"), String::as_str)
     }
 
     #[test]
