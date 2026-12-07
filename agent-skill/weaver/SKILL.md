@@ -122,7 +122,8 @@ Notes:
 - Use `get-definition` for "where is this defined?"
 - Use `get-card` for a compact semantic brief on a symbol.
 - Use `graph-slice` for a same-file card inventory around a symbol; it does
-  not traverse call, import, or config edges.
+  not traverse call, import, or config edges. Check `spillover.truncated` in
+  the response and disclose an incomplete inventory when it is `true`.
 - Use `act refactor rename` only for deliberate symbol changes with a clear
   target location.
 - Use fallback tooling, not Weaver, for:
