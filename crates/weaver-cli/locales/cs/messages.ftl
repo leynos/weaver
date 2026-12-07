@@ -1,0 +1,48 @@
+# Weaver CLI message catalogue for Czech (cs).
+# Source: crates/weaver-cli/locales/en-US/messages.ftl.
+# Status: draft translation prepared from the en-US source. Native-speaker
+# review has not been recorded; see docs/translators-guide.md.
+
+# Blok nápovědy při holém vyvolání, který se zobrazí při spuštění weaver bez argumentů.
+weaver-bare-help-command-domain-required = doména příkazu musí být zadána
+weaver-bare-help-usage = Použití: weaver <DOMAIN> <OPERATION> [ARG]...
+weaver-bare-help-header = Domény:
+weaver-bare-help-domain-observe = observe   Dotazování na strukturu kódu a vztahy
+weaver-bare-help-domain-act = act       Provádění úprav kódu
+weaver-bare-help-domain-verify = verify    Ověřování správnosti kódu
+weaver-bare-help-pointer = Spusťte 'weaver --help' pro další informace.
+
+# Pokyny k doméně při předběžné kontrole pro neznámé domény nebo chybějící operace.
+weaver-domain-guidance-missing-operation-error = pro doménu '{$domain}' je vyžadována operace
+weaver-domain-guidance-unknown-domain-error = neznámá doména '{$domain}'
+weaver-domain-guidance-available-operations = Dostupné operace:
+weaver-domain-guidance-valid-domains = Platné domény: {$domains}
+weaver-domain-guidance-did-you-mean-domain = Mysleli jste '{$suggested_domain}'?
+weaver-domain-guidance-help-hint = Podrobnosti o operaci zobrazíte příkazem 'weaver {$domain} {$hint_operation} --help'.
+weaver-domain-guidance-help-hint-unknown-domain = Podrobnosti o operaci zobrazíte příkazem 'weaver {$hint_domain} {$hint_operation} --help'.
+
+# Rekurzivní metadata příkazů spotřebovávaná nápovědou a vykreslováním manuálové stránky.
+weaver-command-root = Nástroj pro sémantickou inteligenci kódu pro dotazování, úpravy a ověřování kódu
+weaver-command-definitions = Dotazování na definice symbolů
+weaver-command-definitions-get = Vrací umístění definice pro pozici ve zdrojovém kódu
+weaver-command-definitions-get-uri = URI dokumentu obsahujícího pozici odkazu
+weaver-command-definitions-get-position = Pozice line:column indexovaná od 1, kterou chcete vyřešit
+weaver-command-daemon = Spouští příkazy životního cyklu démona
+weaver-command-daemon-start = Spustí démona a čeká na připravenost
+weaver-command-daemon-stop = Zastaví démona elegantně
+weaver-command-daemon-status = Vypíše informace o stavu démona
+weaver-command-domain-operation = Předá zastaralou doménu a operaci démonovi
+weaver-command-domain-observe = Dotazování na strukturu kódu a vztahy
+weaver-command-domain-act = Provádění úprav kódu
+weaver-command-domain-verify = Ověřování správnosti kódu
+weaver-doc-heading-name = NÁZEV
+weaver-doc-heading-synopsis = PŘEHLED
+weaver-doc-heading-description = POPIS
+weaver-doc-heading-options = VOLBY
+weaver-doc-heading-environment = PROSTŘEDÍ
+weaver-doc-heading-files = SOUBORY
+weaver-doc-heading-precedence = PŘEDNOST
+weaver-doc-heading-exit-status = STAV UKONČENÍ
+weaver-doc-heading-examples = PŘÍKLADY
+weaver-doc-heading-see-also = VIZ TAKÉ
+weaver-doc-heading-commands = PŘÍKAZY

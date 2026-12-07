@@ -9,7 +9,12 @@
       "tables": false,
       "headings": false
     },
-    "MD029": { "style": "ordered" }
+    "MD029": { "style": "ordered" },
+    // MD060 measures table display width with a different algorithm from
+    // mdtablefix for combining scripts. Tables containing Devanagari, Thai,
+    // or CJK terms cannot satisfy both tools, and mdtablefix owns table
+    // formatting in this repository.
+    "MD060": false
   },
   "ignores": [
     "**/.venv/**",

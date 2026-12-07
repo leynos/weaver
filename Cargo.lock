@@ -3329,6 +3329,7 @@ dependencies = [
  "cap-std",
  "clap",
  "clap_mangen",
+ "fluent-syntax",
  "insta",
  "libc",
  "mockable",

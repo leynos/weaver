@@ -1,0 +1,48 @@
+# Weaver CLI message catalogue for Danish (da).
+# Source: crates/weaver-cli/locales/en-US/messages.ftl.
+# Status: draft translation prepared from the en-US source. Native-speaker
+# review has not been recorded; see docs/translators-guide.md.
+
+# Hjælpeblok ved bart påkald, der vises, når weaver køres uden argumenter.
+weaver-bare-help-command-domain-required = kommandodomænet skal angives
+weaver-bare-help-usage = Anvendelse: weaver <DOMAIN> <OPERATION> [ARG]...
+weaver-bare-help-header = Domæner:
+weaver-bare-help-domain-observe = observe   Forespørg om kodestruktur og relationer
+weaver-bare-help-domain-act = act       Udfør kodeændringer
+weaver-bare-help-domain-verify = verify    Validér kodens korrekthed
+weaver-bare-help-pointer = Kør 'weaver --help' for at få flere oplysninger.
+
+# Domænevejledning før konfiguration for ukendte domæner eller manglende handlinger.
+weaver-domain-guidance-missing-operation-error = der kræves en handling for domænet '{$domain}'
+weaver-domain-guidance-unknown-domain-error = ukendt domæne '{$domain}'
+weaver-domain-guidance-available-operations = Tilgængelige handlinger:
+weaver-domain-guidance-valid-domains = Gyldige domæner: {$domains}
+weaver-domain-guidance-did-you-mean-domain = Mente du '{$suggested_domain}'?
+weaver-domain-guidance-help-hint = Kør 'weaver {$domain} {$hint_operation} --help' for at få oplysninger om handlingen.
+weaver-domain-guidance-help-hint-unknown-domain = Kør 'weaver {$hint_domain} {$hint_operation} --help' for at få oplysninger om handlingen.
+
+# Rekursive kommandometadata, der bruges af hjælp og gengivelse af manualsiden.
+weaver-command-root = Værktøj til semantisk kodeintelligens til at forespørge om, ændre og validere kode
+weaver-command-definitions = Forespørg om symboldefinitioner
+weaver-command-definitions-get = Returnerer definitionsplaceringen for en kildekodeposition
+weaver-command-definitions-get-uri = Dokument-URI'en, der indeholder referencepositionen
+weaver-command-definitions-get-position = Positionen line:column (1-indekseret), der skal løses
+weaver-command-daemon = Kører livscykluskommandoer for dæmonen
+weaver-command-daemon-start = Starter dæmonen og venter på, at den er klar
+weaver-command-daemon-stop = Stopper dæmonen kontrolleret
+weaver-command-daemon-status = Udskriver oplysninger om dæmonens tilstand
+weaver-command-domain-operation = Videresender et ældre domæne og en ældre handling til dæmonen
+weaver-command-domain-observe = Forespørg om kodestruktur og relationer
+weaver-command-domain-act = Udfør kodeændringer
+weaver-command-domain-verify = Validér kodens korrekthed
+weaver-doc-heading-name = NAVN
+weaver-doc-heading-synopsis = OVERSIGT
+weaver-doc-heading-description = BESKRIVELSE
+weaver-doc-heading-options = VALGMULIGHEDER
+weaver-doc-heading-environment = MILJØ
+weaver-doc-heading-files = FILER
+weaver-doc-heading-precedence = PRIORITERING
+weaver-doc-heading-exit-status = AFSLUTNINGSSTATUS
+weaver-doc-heading-examples = EKSEMPLER
+weaver-doc-heading-see-also = SE OGSÅ
+weaver-doc-heading-commands = KOMMANDOER

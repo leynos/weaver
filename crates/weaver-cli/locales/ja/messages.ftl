@@ -1,0 +1,48 @@
+# Weaver CLI message catalogue for Japanese (ja).
+# Source: crates/weaver-cli/locales/en-US/messages.ftl.
+# Status: draft translation prepared from the en-US source. Native-speaker
+# review has not been recorded; see docs/translators-guide.md.
+
+# weaver を引数なしで実行したときに表示される、引数なし呼び出しのヘルプブロックです。
+weaver-bare-help-command-domain-required = コマンドドメインを指定してください
+weaver-bare-help-usage = 使用法：weaver <DOMAIN> <OPERATION> [ARG]...
+weaver-bare-help-header = ドメイン：
+weaver-bare-help-domain-observe = observe   コードの構造と関係を照会します
+weaver-bare-help-domain-act = act       コードを変更します
+weaver-bare-help-domain-verify = verify    コードの正確性を検証します
+weaver-bare-help-pointer = 詳細については 'weaver --help' を実行してください。
+
+# 不明なドメインまたは不足している操作に対する起動前のドメイン案内です。
+weaver-domain-guidance-missing-operation-error = ドメイン '{$domain}' には操作が必要です
+weaver-domain-guidance-unknown-domain-error = 不明なドメイン '{$domain}'
+weaver-domain-guidance-available-operations = 使用可能な操作：
+weaver-domain-guidance-valid-domains = 有効なドメイン： {$domains}
+weaver-domain-guidance-did-you-mean-domain = '{$suggested_domain}' のことを指していますか？
+weaver-domain-guidance-help-hint = 操作の詳細については 'weaver {$domain} {$hint_operation} --help' を実行してください。
+weaver-domain-guidance-help-hint-unknown-domain = 操作の詳細については 'weaver {$hint_domain} {$hint_operation} --help' を実行してください。
+
+# ヘルプとマニュアルページのレンダリングで使用される再帰的なコマンドメタデータです。
+weaver-command-root = コードを照会、変更、検証するためのセマンティックコードインテリジェンスツール
+weaver-command-definitions = シンボル定義を照会します
+weaver-command-definitions-get = ソース位置に対応する定義の場所を返します
+weaver-command-definitions-get-uri = 参照位置を含むドキュメントの URI
+weaver-command-definitions-get-position = 解決する line:column 位置（1 から始まる）
+weaver-command-daemon = デーモンのライフサイクルコマンドを実行します
+weaver-command-daemon-start = デーモンを起動し、準備が整うまで待機します
+weaver-command-daemon-stop = デーモンを正常に停止します
+weaver-command-daemon-status = デーモンのヘルス情報を出力します
+weaver-command-domain-operation = 従来のドメインと操作をデーモンに渡します
+weaver-command-domain-observe = コードの構造と関係を照会します
+weaver-command-domain-act = コードを変更します
+weaver-command-domain-verify = コードの正確性を検証します
+weaver-doc-heading-name = 名前
+weaver-doc-heading-synopsis = 概要
+weaver-doc-heading-description = 説明
+weaver-doc-heading-options = オプション
+weaver-doc-heading-environment = 環境
+weaver-doc-heading-files = ファイル
+weaver-doc-heading-precedence = 優先順位
+weaver-doc-heading-exit-status = 終了ステータス
+weaver-doc-heading-examples = 例
+weaver-doc-heading-see-also = 関連項目
+weaver-doc-heading-commands = コマンド
