@@ -546,10 +546,11 @@ and it moves when somebody re-enables the leg and can watch it run.
 
 `ubicloud-standard-4` for anything that compiles the workspace on the critical
 path, and `ubicloud-standard-2` for the rest, including the `build-linux`
-release builds, which are short and nothing waits on them. Ubicloud's four vCPU
-are 1.5 to 2 times slower than a GitHub public runner's four for Rust
-compilation, measured on wireframe, so two vCPU would roughly triple a lane
-that already takes a quarter of an hour.
+release builds, which are short, and on a pull request no job waits on them (the
+`release` job needs them only on a tag push). Ubicloud's four vCPU are 1.5 to
+2 times slower than a GitHub public runner's four for Rust compilation,
+measured on wireframe, so two vCPU would roughly triple a lane that already
+takes a quarter of an hour.
 
 `coverage-main.yml` is split three ways. `coverage-upload`, which measures and
 uploads, is GitHub-hosted (four vCPU, no compiler cache), because its whole
@@ -839,8 +840,8 @@ local calls, the secret and host readers, the call-by-`@ref` classifier or the
 publisher's clauses. What stays here is `workflow_loader.py`, which loads every
 workflow through a strict `SafeLoader` that refuses a duplicated mapping key,
 because PyYAML otherwise keeps the last `runs-on` or `env` and says nothing,
-and reads a `.YML` extension like `.yml`; the runner-placement and concurrency
-readers and their tests read through it.
+and reads a `.YML` extension like `.yml`; the concurrency readers and their
+tests read through it.
 
 [`cv005_wiring_test.py`](../tests/workflow_contracts/cv005_wiring_test.py)
 holds the local wiring: the pin is a full commit, the target runs the pinned
