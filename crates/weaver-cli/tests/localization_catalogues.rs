@@ -1,0 +1,304 @@
+//! Catalogue integrity tests for every prepared Weaver locale.
+//!
+//! Each catalogue must parse, cover exactly the source message IDs and
+//! placeables, differ from the English source, and satisfy the
+//! right-to-left first-strong-character rule described in the translator's
+//! guide.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use fluent_syntax::{
+    ast::{Entry, Expression, InlineExpression, Pattern, PatternElement},
+    parser,
+};
+use ortho_config::{FluentLocalizer, FluentValue, LanguageIdentifier, LocalizationArgs, Localizer};
+
+/// The `en-US` source catalogue.
+const SOURCE: &str = include_str!("../locales/en-US/messages.ftl");
+
+/// Every prepared non-source catalogue, paired with its locale tag.
+///
+/// `en-GB` is a dialect variant of the source and may match it textually, so
+/// the copy check exempts it.
+const CATALOGUES: &[(&str, &str)] = &[
+    ("ar", include_str!("../locales/ar/messages.ftl")),
+    ("cs", include_str!("../locales/cs/messages.ftl")),
+    ("cy", include_str!("../locales/cy/messages.ftl")),
+    ("da", include_str!("../locales/da/messages.ftl")),
+    ("de", include_str!("../locales/de/messages.ftl")),
+    ("el", include_str!("../locales/el/messages.ftl")),
+    ("en-GB", include_str!("../locales/en-GB/messages.ftl")),
+    ("es-419", include_str!("../locales/es-419/messages.ftl")),
+    ("es-ES", include_str!("../locales/es-ES/messages.ftl")),
+    ("fa", include_str!("../locales/fa/messages.ftl")),
+    ("fi", include_str!("../locales/fi/messages.ftl")),
+    ("fr", include_str!("../locales/fr/messages.ftl")),
+    ("gd", include_str!("../locales/gd/messages.ftl")),
+    ("he", include_str!("../locales/he/messages.ftl")),
+    ("hi", include_str!("../locales/hi/messages.ftl")),
+    ("hu", include_str!("../locales/hu/messages.ftl")),
+    ("id", include_str!("../locales/id/messages.ftl")),
+    ("it", include_str!("../locales/it/messages.ftl")),
+    ("ja", include_str!("../locales/ja/messages.ftl")),
+    ("ko", include_str!("../locales/ko/messages.ftl")),
+    ("nb", include_str!("../locales/nb/messages.ftl")),
+    ("nl", include_str!("../locales/nl/messages.ftl")),
+    ("pl", include_str!("../locales/pl/messages.ftl")),
+    ("pt-BR", include_str!("../locales/pt-BR/messages.ftl")),
+    ("pt-PT", include_str!("../locales/pt-PT/messages.ftl")),
+    ("ro", include_str!("../locales/ro/messages.ftl")),
+    ("ru", include_str!("../locales/ru/messages.ftl")),
+    ("sv", include_str!("../locales/sv/messages.ftl")),
+    ("th", include_str!("../locales/th/messages.ftl")),
+    ("tr", include_str!("../locales/tr/messages.ftl")),
+    ("uk", include_str!("../locales/uk/messages.ftl")),
+    ("vi", include_str!("../locales/vi/messages.ftl")),
+    ("zh-Hans", include_str!("../locales/zh-Hans/messages.ftl")),
+    ("zh-Hant", include_str!("../locales/zh-Hant/messages.ftl")),
+];
+
+/// Locale tags whose values must begin with a right-to-left character.
+const RTL_LOCALES: &[&str] = &["ar", "fa", "he"];
+
+/// Prefix substituted for every variable when rendering a message.
+const SENTINEL_PREFIX: &str = "sentinel-";
+
+/// Returns each message ID mapped to the variable names its value uses.
+fn message_variables(source: &str) -> BTreeMap<String, BTreeSet<String>> {
+    let resource = match parser::parse(source) {
+        Ok(resource) => resource,
+        Err(errors) => panic!("catalogue does not parse: {errors:?}"),
+    };
+    resource
+        .body
+        .iter()
+        .filter_map(|entry| match entry {
+            Entry::Message(message) => {
+                let mut variables = BTreeSet::new();
+                if let Some(pattern) = &message.value {
+                    collect_pattern(pattern, &mut variables);
+                }
+                for attribute in &message.attributes {
+                    collect_pattern(&attribute.value, &mut variables);
+                }
+                Some((message.id.name.to_owned(), variables))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Collects variable names from a pattern.
+fn collect_pattern(pattern: &Pattern<&str>, variables: &mut BTreeSet<String>) {
+    for element in &pattern.elements {
+        if let PatternElement::Placeable { expression } = element {
+            collect_expression(expression, variables);
+        }
+    }
+}
+
+/// Collects variable names from an expression, including select variants.
+fn collect_expression(expression: &Expression<&str>, variables: &mut BTreeSet<String>) {
+    match expression {
+        Expression::Select { selector, variants } => {
+            collect_inline(selector, variables);
+            for variant in variants {
+                collect_pattern(&variant.value, variables);
+            }
+        }
+        Expression::Inline(inline) => collect_inline(inline, variables),
+    }
+}
+
+/// Collects variable names from an inline expression and its call arguments.
+fn collect_inline(expression: &InlineExpression<&str>, variables: &mut BTreeSet<String>) {
+    match expression {
+        InlineExpression::VariableReference { id } => {
+            variables.insert(id.name.to_owned());
+        }
+        InlineExpression::FunctionReference { arguments, .. } => {
+            for positional in &arguments.positional {
+                collect_inline(positional, variables);
+            }
+            for named in &arguments.named {
+                collect_inline(&named.value, variables);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Collects the first literal character of every message value and variant.
+///
+/// A value that opens with a placeable contributes `None`, because its
+/// direction depends on the substituted value.
+fn leading_chars(source: &str) -> Vec<Option<char>> {
+    let resource = match parser::parse(source) {
+        Ok(resource) => resource,
+        Err(errors) => panic!("catalogue does not parse: {errors:?}"),
+    };
+    let mut chars = Vec::new();
+    for entry in &resource.body {
+        if let Entry::Message(message) = entry {
+            if let Some(pattern) = &message.value {
+                collect_leading(pattern, &mut chars);
+            }
+            for attribute in &message.attributes {
+                collect_leading(&attribute.value, &mut chars);
+            }
+        }
+    }
+    chars
+}
+
+/// Appends the first literal character of a pattern or its select variants.
+fn collect_leading(pattern: &Pattern<&str>, chars: &mut Vec<Option<char>>) {
+    let Some(first) = pattern.elements.first() else {
+        chars.push(None);
+        return;
+    };
+    match first {
+        PatternElement::TextElement { value } => chars.push(value.chars().next()),
+        PatternElement::Placeable { expression } => {
+            if let Expression::Select { variants, .. } = expression {
+                for variant in variants {
+                    collect_leading(&variant.value, chars);
+                }
+            } else {
+                chars.push(None);
+            }
+        }
+    }
+}
+
+/// Inclusive Unicode ranges whose scripts read right to left.
+const RTL_RANGES: &[(u32, u32)] = &[
+    (0x0590, 0x05ff),
+    (0x0600, 0x06ff),
+    (0x0700, 0x074f),
+    (0x0750, 0x077f),
+    (0x0780, 0x07bf),
+    (0x07c0, 0x07ff),
+    (0x0800, 0x085f),
+    (0x0860, 0x086f),
+    (0x0870, 0x089f),
+    (0x08a0, 0x08ff),
+    (0xfb1d, 0xfb4f),
+    (0xfb50, 0xfdff),
+    (0xfe70, 0xfeff),
+    (0x10800, 0x10fff),
+    (0x1e800, 0x1efff),
+];
+
+/// Reports whether `character` belongs to a right-to-left script or is U+200F.
+fn is_rtl(character: char) -> bool {
+    let code = u32::from(character);
+    character == '\u{200f}'
+        || RTL_RANGES
+            .iter()
+            .any(|&(start, end)| (start..=end).contains(&code))
+}
+
+/// Builds a consumer-only localizer for `tag` from `resource`.
+fn localizer_for(tag: &str, resource: &'static str) -> FluentLocalizer {
+    let locale: LanguageIdentifier = match tag.parse() {
+        Ok(locale) => locale,
+        Err(error) => panic!("invalid locale tag {tag}: {error}"),
+    };
+    match FluentLocalizer::builder(locale)
+        .disable_defaults()
+        .with_consumer_resources([resource])
+        .try_build()
+    {
+        Ok(localizer) => localizer,
+        Err(error) => panic!("catalogue {tag} failed to build: {error}"),
+    }
+}
+
+/// Renders `id` with a sentinel value for every expected variable.
+fn render(localizer: &FluentLocalizer, id: &str, variables: &BTreeSet<String>) -> Option<String> {
+    let mut args = LocalizationArgs::new();
+    for variable in variables {
+        args.insert(
+            variable.as_str(),
+            FluentValue::from(format!("{SENTINEL_PREFIX}{variable}")),
+        );
+    }
+    localizer.lookup(id, Some(&args))
+}
+
+/// Finds the resource for `tag` in [`CATALOGUES`].
+fn resource_for(tag: &str) -> &'static str {
+    CATALOGUES
+        .iter()
+        .find(|(candidate, _)| *candidate == tag)
+        .map_or_else(
+            || panic!("missing catalogue for {tag}"),
+            |(_, resource)| *resource,
+        )
+}
+
+/// Verifies parseability, ID parity, and placeable parity for every catalogue.
+#[test]
+fn catalogues_parse_and_cover_the_source_contract() {
+    let source = message_variables(SOURCE);
+    assert!(!source.is_empty(), "source catalogue has no messages");
+    for &(tag, resource) in CATALOGUES {
+        let localizer = localizer_for(tag, resource);
+        let catalogue = message_variables(resource);
+        let source_ids: BTreeSet<&String> = source.keys().collect();
+        let catalogue_ids: BTreeSet<&String> = catalogue.keys().collect();
+        assert_eq!(
+            catalogue_ids, source_ids,
+            "{tag}: message IDs differ from en-US"
+        );
+        for (id, variables) in &source {
+            let Some(translated) = catalogue.get(id) else {
+                panic!("{tag}: missing message {id}");
+            };
+            assert_eq!(translated, variables, "{tag}: placeables differ for {id}");
+            assert!(
+                render(&localizer, id, variables).is_some(),
+                "{tag}: {id} failed to render"
+            );
+        }
+    }
+}
+
+/// Verifies each catalogue translates at least one message.
+#[test]
+fn catalogues_are_not_verbatim_english_copies() {
+    let source = message_variables(SOURCE);
+    let english = match FluentLocalizer::with_en_us_defaults([SOURCE]) {
+        Ok(localizer) => localizer,
+        Err(error) => panic!("source catalogue failed to build: {error}"),
+    };
+    for &(tag, resource) in CATALOGUES {
+        if tag == "en-GB" {
+            continue;
+        }
+        let localizer = localizer_for(tag, resource);
+        let differs = source.iter().any(|(id, variables)| {
+            render(&english, id, variables) != render(&localizer, id, variables)
+        });
+        assert!(differs, "{tag}: catalogue is a verbatim copy of en-US");
+    }
+}
+
+/// Verifies the right-to-left first-strong-character rule for `ar`, `fa`, and `he`.
+#[test]
+fn right_to_left_catalogues_begin_with_a_right_to_left_character() {
+    for tag in RTL_LOCALES {
+        let resource = resource_for(tag);
+        let chars = leading_chars(resource);
+        assert!(!chars.is_empty(), "{tag}: no message values found");
+        for (index, character) in chars.iter().enumerate() {
+            match character {
+                Some(value) if is_rtl(*value) => {}
+                other => panic!(
+                    "{tag}: value {index} begins with {other:?}, not an RTL character or U+200F"
+                ),
+            }
+        }
+    }
+}

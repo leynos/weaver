@@ -1,0 +1,48 @@
+# Weaver CLI message catalogue for Dutch (nl).
+# Source: crates/weaver-cli/locales/en-US/messages.ftl.
+# Status: draft translation prepared from the en-US source. Native-speaker
+# review has not been recorded; see docs/translators-guide.md.
+
+# Helpblok bij een kale aanroep dat wordt getoond wanneer weaver zonder argumenten wordt uitgevoerd.
+weaver-bare-help-command-domain-required = het opdrachtdomein moet worden opgegeven
+weaver-bare-help-usage = Gebruik: weaver <DOMAIN> <OPERATION> [ARG]...
+weaver-bare-help-header = Domeinen:
+weaver-bare-help-domain-observe = observe   Codestructuur en relaties opvragen
+weaver-bare-help-domain-act = act       Codewijzigingen aanbrengen
+weaver-bare-help-domain-verify = verify    De juistheid van de code valideren
+weaver-bare-help-pointer = Voer 'weaver --help' uit voor meer informatie.
+
+# Domeinrichtlijnen in de voorafgaande controle voor onbekende domeinen of ontbrekende bewerkingen.
+weaver-domain-guidance-missing-operation-error = voor domein '{$domain}' is een bewerking vereist
+weaver-domain-guidance-unknown-domain-error = onbekend domein '{$domain}'
+weaver-domain-guidance-available-operations = Beschikbare bewerkingen:
+weaver-domain-guidance-valid-domains = Geldige domeinen: {$domains}
+weaver-domain-guidance-did-you-mean-domain = Bedoelde u '{$suggested_domain}'?
+weaver-domain-guidance-help-hint = Voer 'weaver {$domain} {$hint_operation} --help' uit voor details over de bewerking.
+weaver-domain-guidance-help-hint-unknown-domain = Voer 'weaver {$hint_domain} {$hint_operation} --help' uit voor details over de bewerking.
+
+# Recursieve opdrachtmetadata die door de help en het renderen van de manpagina worden gebruikt.
+weaver-command-root = Hulpmiddel voor semantische code-intelligentie om code op te vragen, te wijzigen en te valideren
+weaver-command-definitions = Symbooldefinities opvragen
+weaver-command-definitions-get = Retourneert de definitielocatie voor een positie in de broncode
+weaver-command-definitions-get-uri = De document-URI die de referentiepositie bevat
+weaver-command-definitions-get-position = De line:column-positie (1-geïndexeerd) die moet worden opgelost
+weaver-command-daemon = Voert levenscyclusopdrachten voor de daemon uit
+weaver-command-daemon-start = Start de daemon en wacht tot deze gereed is
+weaver-command-daemon-stop = Stopt de daemon op een gecontroleerde manier
+weaver-command-daemon-status = Drukt informatie over de status van de daemon af
+weaver-command-domain-operation = Geeft een verouderd domein en een verouderde bewerking door aan de daemon
+weaver-command-domain-observe = Codestructuur en relaties opvragen
+weaver-command-domain-act = Codewijzigingen aanbrengen
+weaver-command-domain-verify = De juistheid van de code valideren
+weaver-doc-heading-name = NAAM
+weaver-doc-heading-synopsis = SYNOPSIS
+weaver-doc-heading-description = BESCHRIJVING
+weaver-doc-heading-options = OPTIES
+weaver-doc-heading-environment = OMGEVING
+weaver-doc-heading-files = BESTANDEN
+weaver-doc-heading-precedence = VOORRANG
+weaver-doc-heading-exit-status = AFSLUITSTATUS
+weaver-doc-heading-examples = VOORBEELDEN
+weaver-doc-heading-see-also = ZIE OOK
+weaver-doc-heading-commands = OPDRACHTEN

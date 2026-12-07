@@ -80,6 +80,15 @@ readers can find the source of truth without scanning the whole tree.
 - [Formal verification methods in Weaver](formal-verification-methods-in-weaver.md)
   - Recommended Kani, Verus, and testing strategy for Weaver's transactional
     and routing invariants.
+- [Localization glossary](localization-glossary.md)
+  - Source terminology, invariants, localizability hazards, and per-locale
+    working terminology for the prepared catalogues.
+- [Localization style guide](localization-styleguide.md)
+  - Voice, tone by content type, usage rules, and cross-locale mechanics for
+    Weaver's user-facing text.
+- [Translator's guide](translators-guide.md)
+  - Fluent catalogue mechanics, locale selection status, fallback, validation,
+    and contribution workflow.
 - [`adrs/`](adrs/)
   - Architectural decision records capturing accepted and proposed design
     decisions.

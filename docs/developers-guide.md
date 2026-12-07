@@ -2128,6 +2128,14 @@ formatted. The current `Locale` type exists, so the configuration contract is
 real now, and the later localization bootstrap can reuse the validated domain
 value.
 
+Prepared catalogues for the additional tags live under
+`crates/weaver-cli/locales/<tag>/messages.ftl` and are validated by
+`crates/weaver-cli/tests/localization_catalogues.rs`; they are not embedded or
+selectable until the bootstrap lands. The
+[localization style guide](localization-styleguide.md), [localization glossary](localization-glossary.md),
+and [translator's guide](translators-guide.md) record the terminology,
+register, and registration mechanics.
+
 ### 21.5 Daemon command execution glue (`crates/weaver-cli/src/runner_glue.rs`)
 
 `runner_glue` extracts the daemon transport path from `lib.rs` so the top-level

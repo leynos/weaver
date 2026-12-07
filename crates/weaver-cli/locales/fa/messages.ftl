@@ -1,0 +1,48 @@
+# Weaver CLI message catalogue for Persian (fa).
+# Source: crates/weaver-cli/locales/en-US/messages.ftl.
+# Status: draft translation prepared from the en-US source. Native-speaker
+# review has not been recorded; see docs/translators-guide.md.
+
+# بلوک راهنمای فراخوانی بدون آرگومان که هنگام اجرای weaver بدون آرگومان نمایش داده می‌شود.
+weaver-bare-help-command-domain-required = دامنه دستور باید مشخص شود
+weaver-bare-help-usage = کاربرد: weaver <DOMAIN> <OPERATION> [ARG]...
+weaver-bare-help-header = دامنه‌ها:
+weaver-bare-help-domain-observe = ‏observe   جست‌وجوی ساختار و روابط کد
+weaver-bare-help-domain-act = ‏act       انجام تغییرات در کد
+weaver-bare-help-domain-verify = ‏verify    اعتبارسنجی درستی کد
+weaver-bare-help-pointer = برای اطلاعات بیشتر 'weaver --help' را اجرا کنید.
+
+# راهنمای دامنه در بررسی پیش‌پرواز برای دامنه‌های ناشناخته یا عملیات‌های جاافتاده.
+weaver-domain-guidance-missing-operation-error = برای دامنه '{$domain}' عملیات لازم است
+weaver-domain-guidance-unknown-domain-error = دامنه ناشناخته '{$domain}'
+weaver-domain-guidance-available-operations = عملیات‌های موجود:
+weaver-domain-guidance-valid-domains = دامنه‌های معتبر: {$domains}
+weaver-domain-guidance-did-you-mean-domain = آیا منظور شما '{$suggested_domain}' بود؟
+weaver-domain-guidance-help-hint = برای جزئیات عملیات، 'weaver {$domain} {$hint_operation} --help' را اجرا کنید.
+weaver-domain-guidance-help-hint-unknown-domain = برای جزئیات عملیات، 'weaver {$hint_domain} {$hint_operation} --help' را اجرا کنید.
+
+# فراداده‌های بازگشتی دستورها که راهنما و رندر صفحه راهنما از آن استفاده می‌کنند.
+weaver-command-root = ابزار هوش معنایی کد برای جست‌وجو، تغییر و اعتبارسنجی کد
+weaver-command-definitions = جست‌وجوی تعریف‌های نمادها
+weaver-command-definitions-get = مکان تعریف را برای یک موقعیت در کد منبع برمی‌گرداند
+weaver-command-definitions-get-uri = نشانی URI سندی که موقعیت ارجاع را در بر دارد
+weaver-command-definitions-get-position = موقعیت line:column (با نمایه‌گذاری از ۱) که باید حل شود
+weaver-command-daemon = دستورهای چرخه عمر سرویس پس‌زمینه را اجرا می‌کند
+weaver-command-daemon-start = سرویس پس‌زمینه را راه‌اندازی می‌کند و منتظر آمادگی می‌ماند
+weaver-command-daemon-stop = سرویس پس‌زمینه را به‌آرامی متوقف می‌کند
+weaver-command-daemon-status = اطلاعات سلامت سرویس پس‌زمینه را چاپ می‌کند
+weaver-command-domain-operation = یک دامنه و عملیات قدیمی را به سرویس پس‌زمینه می‌فرستد
+weaver-command-domain-observe = جست‌وجوی ساختار و روابط کد
+weaver-command-domain-act = انجام تغییرات در کد
+weaver-command-domain-verify = اعتبارسنجی درستی کد
+weaver-doc-heading-name = نام
+weaver-doc-heading-synopsis = خلاصه
+weaver-doc-heading-description = شرح
+weaver-doc-heading-options = گزینه‌ها
+weaver-doc-heading-environment = محیط
+weaver-doc-heading-files = فایل‌ها
+weaver-doc-heading-precedence = اولویت
+weaver-doc-heading-exit-status = وضعیت خروج
+weaver-doc-heading-examples = نمونه‌ها
+weaver-doc-heading-see-also = همچنین ببینید
+weaver-doc-heading-commands = دستورها

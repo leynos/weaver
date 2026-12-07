@@ -1,0 +1,48 @@
+# Weaver CLI message catalogue for Spanish, Spain (es-ES).
+# Source: crates/weaver-cli/locales/en-US/messages.ftl.
+# Status: draft translation prepared from the en-US source. Native-speaker
+# review has not been recorded; see docs/translators-guide.md.
+
+# Bloque de ayuda de invocación simple que se muestra al ejecutar weaver sin argumentos.
+weaver-bare-help-command-domain-required = se debe proporcionar un dominio de comando
+weaver-bare-help-usage = Uso: weaver <DOMAIN> <OPERATION> [ARG]...
+weaver-bare-help-header = Dominios:
+weaver-bare-help-domain-observe = observe   Consultar la estructura y las relaciones del código
+weaver-bare-help-domain-act = act       Realizar modificaciones en el código
+weaver-bare-help-domain-verify = verify    Validar la corrección del código
+weaver-bare-help-pointer = Ejecute 'weaver --help' para obtener más información.
+
+# Orientación de dominio en la comprobación previa para dominios desconocidos u operaciones ausentes.
+weaver-domain-guidance-missing-operation-error = se requiere una operación para el dominio '{$domain}'
+weaver-domain-guidance-unknown-domain-error = dominio desconocido '{$domain}'
+weaver-domain-guidance-available-operations = Operaciones disponibles:
+weaver-domain-guidance-valid-domains = Dominios válidos: {$domains}
+weaver-domain-guidance-did-you-mean-domain = ¿Quiso decir '{$suggested_domain}'?
+weaver-domain-guidance-help-hint = Ejecute 'weaver {$domain} {$hint_operation} --help' para ver los detalles de la operación.
+weaver-domain-guidance-help-hint-unknown-domain = Ejecute 'weaver {$hint_domain} {$hint_operation} --help' para ver los detalles de la operación.
+
+# Metadatos recursivos de comandos que consumen la ayuda y la representación de la página de manual.
+weaver-command-root = Herramienta de inteligencia semántica de código para consultar, modificar y validar código
+weaver-command-definitions = Consultar definiciones de símbolos
+weaver-command-definitions-get = Devuelve la ubicación de la definición para una posición del código fuente
+weaver-command-definitions-get-uri = El URI del documento que contiene la posición de referencia
+weaver-command-definitions-get-position = La posición line:column (con índice desde 1) que se va a resolver
+weaver-command-daemon = Ejecuta comandos del ciclo de vida del demonio
+weaver-command-daemon-start = Inicia el demonio y espera a que esté listo
+weaver-command-daemon-stop = Detiene el demonio de forma ordenada
+weaver-command-daemon-status = Imprime información sobre el estado del demonio
+weaver-command-domain-operation = Pasa un dominio y una operación heredados al demonio
+weaver-command-domain-observe = Consultar la estructura y las relaciones del código
+weaver-command-domain-act = Realizar modificaciones en el código
+weaver-command-domain-verify = Validar la corrección del código
+weaver-doc-heading-name = NOMBRE
+weaver-doc-heading-synopsis = SINOPSIS
+weaver-doc-heading-description = DESCRIPCIÓN
+weaver-doc-heading-options = OPCIONES
+weaver-doc-heading-environment = ENTORNO
+weaver-doc-heading-files = ARCHIVOS
+weaver-doc-heading-precedence = PRECEDENCIA
+weaver-doc-heading-exit-status = ESTADO DE SALIDA
+weaver-doc-heading-examples = EJEMPLOS
+weaver-doc-heading-see-also = CONSULTE TAMBIÉN
+weaver-doc-heading-commands = COMANDOS
