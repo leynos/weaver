@@ -641,7 +641,10 @@ Runner labels are not pinned by a test. A table of per-job labels and a
 totality test over it only restated the workflow, and failed on every
 deliberate change. What stays checked is behaviour: `.github/actionlint.yaml`
 registers every non-hosted label the workflows use, and actionlint rejects an
-unknown one.
+unknown label written as a literal `runs-on` value or supplied by a matrix
+value in the same job. It does not see a label passed through an expression
+such as a reusable-workflow `runner` input, so a new label of that kind must be
+registered by hand.
 
 ## 8 Where CodeScene may appear
 
