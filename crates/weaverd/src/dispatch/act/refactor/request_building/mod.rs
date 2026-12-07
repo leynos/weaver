@@ -4,7 +4,7 @@
 //!
 //! Position-aware mapping converts line and column pairs to provider byte
 //! offsets via `positions.rs`, and any conversion failures are reported
-//! through `PositionMetrics`.
+//! through `RefactorMetrics`.
 
 use std::{
     collections::HashMap,
@@ -16,7 +16,7 @@ use weaver_plugins::{PluginRequest, capability::CapabilityId, protocol::FilePayl
 
 use super::{
     arguments,
-    metrics::PositionMetrics,
+    metrics::RefactorMetrics,
     positions::{LineCol, line_col_to_byte_offset},
     requirements::{
         capability_for_operation,
@@ -44,7 +44,7 @@ struct CapabilityMappingContext<'a> {
     /// Operator-supplied `LINE:COL` position, if any.
     position: Option<LineCol>,
     /// Sink for position conversion counters.
-    metrics: &'a dyn PositionMetrics,
+    metrics: &'a dyn RefactorMetrics,
 }
 
 /// Resolves the target file, reads its content, builds the [`PluginRequest`],
@@ -58,7 +58,7 @@ struct CapabilityMappingContext<'a> {
 pub(super) fn prepare_plugin_request(
     workspace_root: &Path,
     args: &arguments::RefactorArgs,
-    metrics: &dyn PositionMetrics,
+    metrics: &dyn RefactorMetrics,
 ) -> Result<(PluginRequest, CapabilityId, PathBuf), DispatchError> {
     let canonical_workspace = workspace_root.canonicalize().map_err(|error| {
         DispatchError::invalid_arguments(format!(

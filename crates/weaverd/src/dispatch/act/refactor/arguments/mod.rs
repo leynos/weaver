@@ -1,12 +1,19 @@
 //! Argument parsing for `act refactor`.
 //! This module keeps CLI-token parsing separate from routing and plugin
 //! execution so the handler can stay within the repository's file-size limit.
+//!
+//! Parsing is instrumented so an operator can correlate a rejected request
+//! with the validation decision that refused it. Spans cover the parse entry
+//! point and the builder, while every rejection emits a structured event on
+//! [`DISPATCH_TARGET`] and increments the matching failure counter.
+use tracing::{debug, warn};
+
 use super::{
-    metrics::PositionMetrics,
+    metrics::RefactorMetrics,
     positions::{LineCol, parse_line_col},
     requirements::{missing_requirements_error, validate_provider, validate_refactoring},
 };
-use crate::dispatch::errors::DispatchError;
+use crate::dispatch::{errors::DispatchError, router::DISPATCH_TARGET};
 /// Parsed `act refactor` arguments after validation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct RefactorArgs {
@@ -76,21 +83,16 @@ impl RefactorArgsBuilder {
     /// Returns an invalid-arguments error when a required flag is missing, the
     /// position contract is violated, or a provider or refactoring value is
     /// unsupported.
-    fn build(self) -> Result<RefactorArgs, DispatchError> {
-        let Some(provider) = self.provider else {
-            return Err(missing_requirements_error());
-        };
-        let Some(refactoring) = self.refactoring else {
-            return Err(missing_requirements_error());
-        };
-        let Some(file) = self.file else {
-            return Err(missing_requirements_error());
-        };
+    #[tracing::instrument(level = "debug", skip_all, name = "validate_refactor_args")]
+    fn build(self, metrics: &dyn RefactorMetrics) -> Result<RefactorArgs, DispatchError> {
+        let provider = require_flag(self.provider, Flag::Provider, metrics)?;
+        let refactoring = require_flag(self.refactoring, Flag::Refactoring, metrics)?;
+        let file = require_flag(self.file, Flag::File, metrics)?;
         let position = self.position;
-        validate_position_contract(position, &self.extra)?;
-        validate_trailing_extra_arguments(&self.extra)?;
-        validate_provider(&provider)?;
-        validate_refactoring(&refactoring)?;
+        validate_position_contract(position, &self.extra, metrics)?;
+        validate_trailing_extra_arguments(&self.extra, metrics)?;
+        validate_provider(&provider, metrics)?;
+        validate_refactoring(&refactoring, metrics)?;
         Ok(RefactorArgs {
             provider,
             refactoring,
@@ -99,6 +101,27 @@ impl RefactorArgsBuilder {
             extra: self.extra,
         })
     }
+}
+/// Returns a required flag value, recording a rejection when it is absent.
+///
+/// # Errors
+///
+/// Returns the canonical missing-requirements error when `value` is `None`.
+fn require_flag<T>(
+    value: Option<T>,
+    flag: Flag,
+    metrics: &dyn RefactorMetrics,
+) -> Result<T, DispatchError> {
+    value.ok_or_else(|| {
+        metrics.increment_missing_required_flags();
+        warn!(
+            target: DISPATCH_TARGET,
+            event = "missing_required_flags",
+            flag = flag.as_str(),
+            "act refactor rejected: missing required flag"
+        );
+        missing_requirements_error()
+    })
 }
 /// Enforces that exactly one of `--position` or `offset=` is supplied.
 ///
@@ -109,11 +132,29 @@ impl RefactorArgsBuilder {
 fn validate_position_contract(
     position: Option<LineCol>,
     extra: &[String],
+    metrics: &dyn RefactorMetrics,
 ) -> Result<(), DispatchError> {
-    if position.is_none() && !has_deprecated_offset_argument(extra) {
+    let has_offset = has_deprecated_offset_argument(extra);
+    if position.is_none() && !has_offset {
+        metrics.increment_missing_required_flags();
+        warn!(
+            target: DISPATCH_TARGET,
+            event = "missing_required_flags",
+            flag = Flag::Position.as_str(),
+            alternative = "offset=",
+            "act refactor rejected: missing required position"
+        );
         return Err(missing_requirements_error());
     }
-    if position.is_some() && has_deprecated_offset_argument(extra) {
+    if position.is_some() && has_offset {
+        metrics.increment_conflicting_position_arguments();
+        warn!(
+            target: DISPATCH_TARGET,
+            event = "conflicting_position_arguments",
+            flag = Flag::Position.as_str(),
+            conflicting = "offset=",
+            "act refactor rejected: conflicting position arguments"
+        );
         return Err(DispatchError::invalid_arguments(
             "refactor rename must not supply both '--position' and deprecated 'offset='",
         ));
@@ -125,7 +166,10 @@ fn validate_position_contract(
 /// # Errors
 ///
 /// Returns an invalid-arguments error naming every rejected trailing token.
-fn validate_trailing_extra_arguments(extra: &[String]) -> Result<(), DispatchError> {
+fn validate_trailing_extra_arguments(
+    extra: &[String],
+    metrics: &dyn RefactorMetrics,
+) -> Result<(), DispatchError> {
     let invalid_extra_arguments: Vec<&str> = extra
         .iter()
         .map(String::as_str)
@@ -139,6 +183,13 @@ fn validate_trailing_extra_arguments(extra: &[String]) -> Result<(), DispatchErr
         .map(|token| format!("'{token}'"))
         .collect::<Vec<_>>()
         .join(", ");
+    metrics.increment_malformed_trailing_arguments();
+    warn!(
+        target: DISPATCH_TARGET,
+        event = "malformed_trailing_arguments",
+        offending = %offending_tokens,
+        "act refactor rejected: malformed trailing arguments"
+    );
     Err(DispatchError::invalid_arguments(format!(
         "act refactor only accepts trailing KEY=VALUE arguments; invalid trailing arguments: \
          {offending_tokens}. Use only --provider <plugin>, --refactoring <operation>, --file \
@@ -151,16 +202,21 @@ fn validate_trailing_extra_arguments(extra: &[String]) -> Result<(), DispatchErr
 ///
 /// Returns an invalid-arguments error when a flag is malformed, a required flag
 /// is missing, or a value fails provider, refactoring, or position validation.
+#[tracing::instrument(
+    level = "debug",
+    skip(arguments, metrics),
+    fields(argument_count = arguments.len())
+)]
 pub(crate) fn parse_refactor_args(
     arguments: &[String],
-    metrics: &dyn PositionMetrics,
+    metrics: &dyn RefactorMetrics,
 ) -> Result<RefactorArgs, DispatchError> {
     let mut builder = RefactorArgsBuilder::default();
     let mut iter = arguments.iter();
     while let Some(arg) = iter.next() {
         apply_flag(arg, &mut iter, &mut builder, metrics)?;
     }
-    builder.build()
+    builder.build(metrics)
 }
 /// Consumes one CLI token, storing a flag value or a trailing argument.
 ///
@@ -172,13 +228,21 @@ fn apply_flag<'a>(
     arg: &str,
     iter: &mut impl Iterator<Item = &'a String>,
     builder: &mut RefactorArgsBuilder,
-    metrics: &dyn PositionMetrics,
+    metrics: &dyn RefactorMetrics,
 ) -> Result<(), DispatchError> {
     let Some(flag) = Flag::parse(arg) else {
         builder.extra.push(arg.to_owned());
         return Ok(());
     };
     if !builder.extra.is_empty() {
+        metrics.increment_malformed_trailing_arguments();
+        warn!(
+            target: DISPATCH_TARGET,
+            event = "malformed_trailing_arguments",
+            flag = flag.as_str(),
+            reason = "interleaved",
+            "act refactor rejected: interleaved trailing arguments"
+        );
         return Err(DispatchError::invalid_arguments(format!(
             "act refactor only accepts trailing KEY=VALUE arguments after all flags; interleaved \
              KEY=VALUE arguments cannot appear before flag '{}'",
@@ -186,11 +250,17 @@ fn apply_flag<'a>(
         )));
     }
     match flag {
-        Flag::Provider => builder.provider = Some(parse_flag_value(flag, iter)?),
-        Flag::Refactoring => builder.refactoring = Some(parse_flag_value(flag, iter)?),
-        Flag::File => builder.file = Some(parse_flag_value(flag, iter)?),
+        Flag::Provider => builder.provider = Some(parse_flag_value(flag, iter, metrics)?),
+        Flag::Refactoring => builder.refactoring = Some(parse_flag_value(flag, iter, metrics)?),
+        Flag::File => builder.file = Some(parse_flag_value(flag, iter, metrics)?),
         Flag::Position => builder.position = Some(parse_position_flag(flag, iter, metrics)?),
     }
+    debug!(
+        target: DISPATCH_TARGET,
+        event = "flag_accepted",
+        flag = flag.as_str(),
+        "act refactor flag accepted"
+    );
     Ok(())
 }
 /// Parses the `LINE:COL` value following `--position`.
@@ -202,13 +272,24 @@ fn apply_flag<'a>(
 fn parse_position_flag<'a>(
     flag: Flag,
     iter: &mut impl Iterator<Item = &'a String>,
-    metrics: &dyn PositionMetrics,
+    metrics: &dyn RefactorMetrics,
 ) -> Result<LineCol, DispatchError> {
-    let value = parse_flag_value(flag, iter)?;
+    let value = parse_flag_value(flag, iter, metrics)?;
     let position = parse_line_col(&value).inspect_err(|_error| {
         metrics.increment_parse_error();
+        warn!(
+            target: DISPATCH_TARGET,
+            event = "invalid_position",
+            position = value.as_str(),
+            "act refactor rejected: invalid position"
+        );
     })?;
-    tracing::debug!(position = value, "stored valid act refactor position flag");
+    debug!(
+        target: DISPATCH_TARGET,
+        event = "position_accepted",
+        position = value.as_str(),
+        "stored valid act refactor position flag"
+    );
     Ok(position)
 }
 /// Reads the value token following `flag`, rejecting a following flag.
@@ -220,14 +301,30 @@ fn parse_position_flag<'a>(
 fn parse_flag_value<'a>(
     flag: Flag,
     iter: &mut impl Iterator<Item = &'a String>,
+    metrics: &dyn RefactorMetrics,
 ) -> Result<String, DispatchError> {
     let flag_str = flag.as_str();
-    let error = || DispatchError::invalid_arguments(format!("{flag_str} requires a value"));
-    let value = iter.next().ok_or_else(error)?;
+    let value = iter
+        .next()
+        .ok_or_else(|| missing_flag_value_error(flag_str, metrics))?;
     if value.starts_with("--") {
-        return Err(error());
+        return Err(missing_flag_value_error(flag_str, metrics));
     }
     Ok(value.clone())
+}
+/// Builds the error for a flag supplied without its required value.
+///
+/// Records the rejection before returning so the failure is visible in both
+/// logs and metrics.
+fn missing_flag_value_error(flag: &'static str, metrics: &dyn RefactorMetrics) -> DispatchError {
+    metrics.increment_missing_flag_value();
+    warn!(
+        target: DISPATCH_TARGET,
+        event = "missing_flag_value",
+        flag,
+        "act refactor rejected: flag requires a value"
+    );
+    DispatchError::invalid_arguments(format!("{flag} requires a value"))
 }
 /// Reports whether `argument` is a non-empty-key `KEY=VALUE` pair.
 fn is_valid_extra_argument(argument: &str) -> bool {
@@ -248,3 +345,5 @@ fn has_deprecated_offset_argument(arguments: &[String]) -> bool {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod validation_tests;

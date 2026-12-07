@@ -3,13 +3,15 @@ use rstest::rstest;
 
 use super::{LineCol, parse_refactor_args};
 use crate::dispatch::act::refactor::{
-    metrics::NullPositionMetrics,
+    metrics::NullRefactorMetrics,
     refactor_helpers::errors::invalid_arguments_message,
 };
-fn args(tokens: &[&str]) -> Vec<String> { tokens.iter().copied().map(String::from).collect() }
+pub(super) fn args(tokens: &[&str]) -> Vec<String> {
+    tokens.iter().copied().map(String::from).collect()
+}
 /// Parses `args`, expecting rejection, and returns the operator message.
 fn rejection_message(args: &[String]) -> Result<String, String> {
-    let metrics = NullPositionMetrics;
+    let metrics = NullRefactorMetrics;
     let error = parse_refactor_args(args, &metrics)
         .err()
         .ok_or_else(|| String::from("parse should fail"))?;
@@ -173,7 +175,7 @@ fn parses_complete_argument_set() {
         "1:5",
     ]);
 
-    let metrics = NullPositionMetrics;
+    let metrics = NullRefactorMetrics;
     let parsed = parse_refactor_args(&args, &metrics).expect("parse succeeds");
     assert_eq!(parsed.provider, "rope");
     assert_eq!(parsed.refactoring, "rename");

@@ -2571,20 +2571,25 @@ line content and before any line ending.
 ### 24.2 `metrics` (`weaverd/src/dispatch/act/refactor/metrics.rs`)
 
 `crates/weaverd/src/dispatch/act/refactor/metrics.rs` defines
-`PositionMetrics`, the trait used to record parse and conversion failures.
-`AtomicPositionMetrics` is the production implementation; it uses private,
-process-local `AtomicU64` counters. `NullPositionMetrics` is the test-only
-no-op implementation.
+`RefactorMetrics`, the metrics port for `act refactor`. It records position
+parse and conversion failures plus the argument-validation failures that refuse
+a request before plugin work begins: missing required flags, missing flag
+values, conflicting `--position` and `offset=` arguments, malformed or
+interleaved trailing arguments, unsupported providers, and unsupported
+refactorings. `AtomicRefactorMetrics` is the production implementation; it uses
+private, process-local `AtomicU64` counters. `NullRefactorMetrics` is the
+test-only no-op implementation, and `CountingRefactorMetrics` records
+increments so tests can assert exactly one counter moved per rejection.
 
-`parse_refactor_args` receives metrics and increments the parse-error counter
-when `parse_position_flag` rejects a value. `prepare_plugin_request` threads
-the same metrics into rename mapping and increments the conversion-error
-counter when `line_col_to_byte_offset` fails.
+`parse_refactor_args` receives metrics and increments the matching counter at
+each rejection point. `prepare_plugin_request` threads the same metrics into
+rename mapping and increments the conversion-error counter when
+`line_col_to_byte_offset` fails.
 
-Crate-visible accessors expose the current process-local counts. Exporter
-integration remains pending RFC 0001 and issue `#122`.
+Crate-visible accessors expose the current process-local counts for every
+counter. Exporter integration remains pending RFC 0001 and issue `#122`.
 
-### 24.3 `arguments` (`weaverd/src/dispatch/act/refactor/arguments.rs`)
+### 24.3 `arguments` (`weaverd/src/dispatch/act/refactor/arguments/mod.rs`)
 
 `RefactorArgs` carries the optional `position: Option<LineCol>` field alongside
 `provider`, `refactoring`, `file`, and trailing `KEY=VALUE` arguments. The
@@ -2599,7 +2604,18 @@ rejects requests that provide both `--position` and deprecated trailing
 `offset=` before request building begins. The byte-offset conversion happens
 later, after request building has loaded the target file content.
 
-### 24.4 `request_building` (`weaverd/src/dispatch/act/refactor/request_building.rs`)
+Validation is observable at the dispatch target. `parse_refactor_args` is
+instrumented at `DEBUG` level and records the argument count; the builder,
+`validate_provider`, and `validate_refactoring` create nested spans. Each
+accepted flag emits a `debug!` event, while each rejection emits a `warn!`
+event whose `event` field names the failure (`missing_required_flags`,
+`missing_flag_value`, `conflicting_position_arguments`,
+`malformed_trailing_arguments`, `unsupported_provider`,
+`unsupported_refactoring`, or `invalid_position`). The instrumentation only
+adds spans, events, and counter increments; it does not change the
+`DispatchError` variants or the JSONL transport envelope.
+
+### 24.4 `request_building` (`weaverd/src/dispatch/act/refactor/request_building/mod.rs`)
 
 `CapabilityMappingContext` carries the data needed to translate user-facing
 arguments into the plugin contract: `capability`, `file_path`, `file_content`,

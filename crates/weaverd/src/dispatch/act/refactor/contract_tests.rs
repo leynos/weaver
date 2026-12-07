@@ -15,6 +15,7 @@ use std::{
 };
 
 use rstest::{fixture, rstest};
+use serial_test::serial;
 use tempfile::TempDir;
 use url::Url;
 use weaver_plugins::{CapabilityId, PluginError, PluginOutput, PluginRequest, PluginResponse};
@@ -268,6 +269,9 @@ fn handler_rename_contract_parametrised(
 }
 
 #[rstest]
+// FIXME(`#148`): `#[serial]` required until global AtomicU64 metrics statics are
+// replaced with an encapsulated metrics actor or registry.
+#[serial]
 fn handler_rejects_conflicting_offset_and_position(
     socket_dir: Result<TempDir, String>,
 ) -> Result<(), String> {
@@ -289,6 +293,9 @@ fn handler_rejects_conflicting_offset_and_position(
 }
 
 #[rstest]
+// FIXME(`#148`): `#[serial]` required until global AtomicU64 metrics statics are
+// replaced with an encapsulated metrics actor or registry.
+#[serial]
 fn handler_rejects_missing_position(socket_dir: Result<TempDir, String>) -> Result<(), String> {
     let dir = socket_dir?;
     let error = dispatch_inspecting_rename(RenameDispatch {

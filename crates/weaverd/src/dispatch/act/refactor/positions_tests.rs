@@ -71,37 +71,17 @@ fn line_col_to_byte_offset_rejects_out_of_range_positions(
 mod counter_tests {
     //! Counter tests for command-side position metrics.
 
-    use std::cell::Cell;
-
     use crate::dispatch::{
         act::refactor::{
-            metrics::PositionMetrics,
+            metrics::{CountingRefactorMetrics, RefactorMetrics},
             positions::{LineCol, line_col_to_byte_offset, parse_line_col},
         },
         errors::DispatchError,
     };
 
-    #[derive(Default)]
-    struct CountingPositionMetrics {
-        parse_errors: Cell<u64>,
-        conversion_errors: Cell<u64>,
-    }
-
-    impl PositionMetrics for CountingPositionMetrics {
-        fn increment_parse_error(&self) {
-            self.parse_errors
-                .set(self.parse_errors.get().saturating_add(1));
-        }
-
-        fn increment_conversion_error(&self) {
-            self.conversion_errors
-                .set(self.conversion_errors.get().saturating_add(1));
-        }
-    }
-
     fn parse_with_metrics(
         value: &str,
-        metrics: &dyn PositionMetrics,
+        metrics: &dyn RefactorMetrics,
     ) -> Result<LineCol, DispatchError> {
         parse_line_col(value).inspect_err(|_error| {
             metrics.increment_parse_error();
@@ -112,7 +92,7 @@ mod counter_tests {
         content: &str,
         line: u32,
         column: u32,
-        metrics: &dyn PositionMetrics,
+        metrics: &dyn RefactorMetrics,
     ) -> Result<usize, DispatchError> {
         line_col_to_byte_offset(content, line, column, None).inspect_err(|_error| {
             metrics.increment_conversion_error();
@@ -121,38 +101,38 @@ mod counter_tests {
 
     #[test]
     fn parse_success_does_not_increment_parse_counter() {
-        let metrics = CountingPositionMetrics::default();
+        let metrics = CountingRefactorMetrics::default();
 
         let _ = parse_with_metrics("1:1", &metrics).expect("position parses");
 
-        assert_eq!(metrics.parse_errors.get(), 0);
+        assert_eq!(metrics.position_parse_errors(), 0);
     }
 
     #[test]
     fn parse_failure_increments_parse_counter_once() {
-        let metrics = CountingPositionMetrics::default();
+        let metrics = CountingRefactorMetrics::default();
 
         let _ = parse_with_metrics("1", &metrics).expect_err("position should fail");
 
-        assert_eq!(metrics.parse_errors.get(), 1);
+        assert_eq!(metrics.position_parse_errors(), 1);
     }
 
     #[test]
     fn conversion_success_does_not_increment_conversion_counter() {
-        let metrics = CountingPositionMetrics::default();
+        let metrics = CountingRefactorMetrics::default();
 
         let _ = convert_with_metrics("hello\n", 1, 1, &metrics).expect("position converts");
 
-        assert_eq!(metrics.conversion_errors.get(), 0);
+        assert_eq!(metrics.position_conversion_errors(), 0);
     }
 
     #[test]
     fn conversion_failure_increments_conversion_counter_once() {
-        let metrics = CountingPositionMetrics::default();
+        let metrics = CountingRefactorMetrics::default();
 
         let _ = convert_with_metrics("hello\n", 2, 1, &metrics).expect_err("position should fail");
 
-        assert_eq!(metrics.conversion_errors.get(), 1);
+        assert_eq!(metrics.position_conversion_errors(), 1);
     }
 }
 

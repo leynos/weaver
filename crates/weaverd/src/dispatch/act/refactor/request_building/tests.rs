@@ -16,7 +16,7 @@ fn rename_mapping_context<'a>() -> CapabilityMappingContext<'a> {
         file_path: Path::new("/tmp"),
         file_content: "hello world",
         position: None,
-        metrics: &crate::dispatch::act::refactor::metrics::NullPositionMetrics,
+        metrics: &crate::dispatch::act::refactor::metrics::NullRefactorMetrics,
     }
 }
 

@@ -5,8 +5,8 @@
 
 use weaver_plugins::CapabilityId;
 
-use super::manifests::built_in_provider_names;
-use crate::dispatch::errors::DispatchError;
+use super::{manifests::built_in_provider_names, metrics::RefactorMetrics};
+use crate::dispatch::{errors::DispatchError, router::DISPATCH_TARGET};
 
 /// Flags required by `act refactor`, in operator-facing order.
 const REQUIRED_FLAGS: &[&str] = &[
@@ -73,17 +73,59 @@ pub(crate) const fn supported_refactoring_names() -> &'static [&'static str] {
 /// Validates an operator-supplied provider name.
 ///
 /// Returns [`DispatchError::InvalidArguments`] when `provider` is not one of
-/// [`supported_provider_names`].
-pub(crate) fn validate_provider(provider: &str) -> Result<(), DispatchError> {
-    validate_value("provider", supported_provider_names(), provider)
+/// [`supported_provider_names`]. A rejection increments the unsupported-provider
+/// counter and emits a structured warning.
+#[tracing::instrument(level = "debug", skip_all, fields(provider = %provider))]
+pub(crate) fn validate_provider(
+    provider: &str,
+    metrics: &dyn RefactorMetrics,
+) -> Result<(), DispatchError> {
+    if !supported_provider_names().contains(&provider) {
+        metrics.increment_unsupported_provider();
+        tracing::warn!(
+            target: DISPATCH_TARGET,
+            event = "unsupported_provider",
+            provider = %provider,
+            "act refactor rejected: unsupported provider"
+        );
+        return Err(invalid_supported_value("provider", provider));
+    }
+    tracing::debug!(
+        target: DISPATCH_TARGET,
+        event = "provider_supported",
+        provider = %provider,
+        "act refactor provider accepted"
+    );
+    Ok(())
 }
 
 /// Validates an operator-supplied refactoring name.
 ///
 /// Returns [`DispatchError::InvalidArguments`] when `refactoring` is not one of
-/// [`supported_refactoring_names`].
-pub(crate) fn validate_refactoring(refactoring: &str) -> Result<(), DispatchError> {
-    validate_value("refactoring", supported_refactoring_names(), refactoring)
+/// [`supported_refactoring_names`]. A rejection increments the
+/// unsupported-refactoring counter and emits a structured warning.
+#[tracing::instrument(level = "debug", skip_all, fields(refactoring = %refactoring))]
+pub(crate) fn validate_refactoring(
+    refactoring: &str,
+    metrics: &dyn RefactorMetrics,
+) -> Result<(), DispatchError> {
+    if !supported_refactoring_names().contains(&refactoring) {
+        metrics.increment_unsupported_refactoring();
+        tracing::warn!(
+            target: DISPATCH_TARGET,
+            event = "unsupported_refactoring",
+            refactoring = %refactoring,
+            "act refactor rejected: unsupported refactoring"
+        );
+        return Err(invalid_supported_value("refactoring", refactoring));
+    }
+    tracing::debug!(
+        target: DISPATCH_TARGET,
+        event = "refactoring_supported",
+        refactoring = %refactoring,
+        "act refactor refactoring accepted"
+    );
+    Ok(())
 }
 
 /// Maps a user-facing refactoring name to the plugin capability operation.
@@ -119,20 +161,6 @@ pub(crate) fn capability_for_operation(operation: &str) -> Result<CapabilityId, 
                  capability operations: {supported_operations})"
             ))
         })
-}
-
-/// Validates a `value` of the given `kind` against the canonical supported list.
-///
-/// # Errors
-///
-/// Returns [`DispatchError::InvalidArguments`] when `value` is not in
-/// `supported`.
-fn validate_value(kind: &str, supported: &[&str], value: &str) -> Result<(), DispatchError> {
-    if supported.contains(&value) {
-        Ok(())
-    } else {
-        Err(invalid_supported_value(kind, value))
-    }
 }
 
 /// Builds the deterministic missing-arguments error for `act refactor`.
@@ -207,7 +235,10 @@ mod tests {
         validate_provider,
         validate_refactoring,
     };
-    use crate::dispatch::act::refactor::refactor_helpers::errors::invalid_arguments_message;
+    use crate::dispatch::act::refactor::{
+        metrics::NullRefactorMetrics,
+        refactor_helpers::errors::invalid_arguments_message,
+    };
 
     #[test]
     fn missing_requirements_error_lists_full_contract() {
@@ -232,9 +263,10 @@ mod tests {
 
     #[test]
     fn invalid_provider_error_lists_supported_values() {
-        let message =
-            invalid_arguments_message(validate_provider("missing-provider").expect_err("invalid"))
-                .expect("provider validation should be an invalid-arguments error");
+        let message = invalid_arguments_message(
+            validate_provider("missing-provider", &NullRefactorMetrics).expect_err("invalid"),
+        )
+        .expect("provider validation should be an invalid-arguments error");
 
         assert!(message.contains("does not support provider 'missing-provider'"));
         assert!(message.contains("Providers: rope, rust-analyzer"));
@@ -242,9 +274,10 @@ mod tests {
 
     #[test]
     fn invalid_refactoring_error_lists_supported_values() {
-        let message =
-            invalid_arguments_message(validate_refactoring("extract-method").expect_err("invalid"))
-                .expect("refactoring validation should be an invalid-arguments error");
+        let message = invalid_arguments_message(
+            validate_refactoring("extract-method", &NullRefactorMetrics).expect_err("invalid"),
+        )
+        .expect("refactoring validation should be an invalid-arguments error");
 
         assert!(message.contains("does not support refactoring 'extract-method'"));
         assert!(message.contains("Refactorings: rename"));

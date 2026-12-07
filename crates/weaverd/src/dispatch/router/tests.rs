@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use rstest::{fixture, rstest};
+use serial_test::serial;
 use tempfile::TempDir;
 use url::Url;
 use weaver_cards::DEFAULT_CACHE_CAPACITY;
@@ -161,6 +162,9 @@ fn domain_parse_rejects_unknown() {
 #[case::observe("observe", DomainRoutingContext::OBSERVE.known_operations)]
 #[case::act("act", DomainRoutingContext::ACT.known_operations)]
 #[case::verify("verify", DomainRoutingContext::VERIFY.known_operations)]
+// FIXME(`#148`): `#[serial]` required until global AtomicU64 metrics statics are
+// replaced with an encapsulated metrics actor or registry.
+#[serial]
 fn routes_known_operations(
     #[case] domain: &str,
     #[case] operations: &'static [&'static str],
