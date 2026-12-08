@@ -1,0 +1,48 @@
+# Weaver CLI message catalogue for Arabic (ar).
+# Source: crates/weaver-cli/locales/en-US/messages.ftl.
+# Status: draft translation prepared from the en-US source. Native-speaker
+# review has not been recorded; see docs/translators-guide.md.
+
+# كتلة مساعدة الاستدعاء المجرد التي تظهر عند تشغيل weaver دون وسائط.
+weaver-bare-help-command-domain-required = يجب توفير نطاق الأمر
+weaver-bare-help-usage = الاستخدام: weaver <DOMAIN> <OPERATION> [ARG]...
+weaver-bare-help-header = النطاقات:
+weaver-bare-help-domain-observe = ‏observe   استعلام بنية الشيفرة وعلاقاتها
+weaver-bare-help-domain-act = ‏act       تنفيذ تعديلات على الشيفرة
+weaver-bare-help-domain-verify = ‏verify    التحقق من صحة الشيفرة
+weaver-bare-help-pointer = شغّل 'weaver --help' لمزيد من المعلومات.
+
+# إرشادات النطاق في مرحلة الفحص المسبق للنطاقات غير المعروفة أو العمليات المفقودة.
+weaver-domain-guidance-missing-operation-error = العملية مطلوبة للنطاق '{$domain}'
+weaver-domain-guidance-unknown-domain-error = نطاق غير معروف '{$domain}'
+weaver-domain-guidance-available-operations = العمليات المتاحة:
+weaver-domain-guidance-valid-domains = النطاقات الصالحة: {$domains}
+weaver-domain-guidance-did-you-mean-domain = هل تقصد '{$suggested_domain}'؟
+weaver-domain-guidance-help-hint = شغّل 'weaver {$domain} {$hint_operation} --help' لتفاصيل العملية.
+weaver-domain-guidance-help-hint-unknown-domain = شغّل 'weaver {$hint_domain} {$hint_operation} --help' لتفاصيل العملية.
+
+# بيانات وصفية متكررة للأوامر تستهلكها المساعدة وعرض صفحات الدليل.
+weaver-command-root = أداة ذكاء دلالي للشيفرة للاستعلام والتعديل والتحقق من الشيفرة
+weaver-command-definitions = استعلام تعريفات الرموز
+weaver-command-definitions-get = يعيد موقع التعريف لموضع في الشيفرة المصدرية
+weaver-command-definitions-get-uri = معرّف URI للمستند الذي يتضمن موضع المرجع
+weaver-command-definitions-get-position = الموضع line:column (فهرس يبدأ من 1) المراد تحليله
+weaver-command-daemon = يشغّل أوامر دورة حياة الخدمة الخلفية
+weaver-command-daemon-start = يبدأ الخدمة الخلفية وينتظر جاهزيتها
+weaver-command-daemon-stop = يوقف الخدمة الخلفية بسلاسة
+weaver-command-daemon-status = يطبع معلومات صحة الخدمة الخلفية
+weaver-command-domain-operation = يمرر نطاقًا وعملية قديمين إلى الخدمة الخلفية
+weaver-command-domain-observe = استعلام بنية الشيفرة وعلاقاتها
+weaver-command-domain-act = تنفيذ تعديلات على الشيفرة
+weaver-command-domain-verify = التحقق من صحة الشيفرة
+weaver-doc-heading-name = الاسم
+weaver-doc-heading-synopsis = الملخص
+weaver-doc-heading-description = الوصف
+weaver-doc-heading-options = الخيارات
+weaver-doc-heading-environment = البيئة
+weaver-doc-heading-files = الملفات
+weaver-doc-heading-precedence = الأسبقية
+weaver-doc-heading-exit-status = حالة الخروج
+weaver-doc-heading-examples = الأمثلة
+weaver-doc-heading-see-also = انظر أيضًا
+weaver-doc-heading-commands = الأوامر

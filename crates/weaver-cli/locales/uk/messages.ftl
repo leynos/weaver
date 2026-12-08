@@ -1,0 +1,48 @@
+# Weaver CLI message catalogue for Ukrainian (uk).
+# Source: crates/weaver-cli/locales/en-US/messages.ftl.
+# Status: draft translation prepared from the en-US source. Native-speaker
+# review has not been recorded; see docs/translators-guide.md.
+
+# Блок довідки для виклику без аргументів, що показується під час запуску weaver без аргументів.
+weaver-bare-help-command-domain-required = потрібно вказати домен команди
+weaver-bare-help-usage = Використання: weaver <DOMAIN> <OPERATION> [ARG]...
+weaver-bare-help-header = Домени:
+weaver-bare-help-domain-observe = observe   Запит структури коду та зв'язків
+weaver-bare-help-domain-act = act       Внесення змін до коду
+weaver-bare-help-domain-verify = verify    Перевірка правильності коду
+weaver-bare-help-pointer = Запустіть 'weaver --help', щоб отримати додаткові відомості.
+
+# Підказки щодо домену під час попередньої перевірки для невідомих доменів або відсутніх операцій.
+weaver-domain-guidance-missing-operation-error = для домену '{$domain}' потрібна операція
+weaver-domain-guidance-unknown-domain-error = невідомий домен '{$domain}'
+weaver-domain-guidance-available-operations = Доступні операції:
+weaver-domain-guidance-valid-domains = Дійсні домени: {$domains}
+weaver-domain-guidance-did-you-mean-domain = Ви мали на увазі '{$suggested_domain}'?
+weaver-domain-guidance-help-hint = Запустіть 'weaver {$domain} {$hint_operation} --help', щоб отримати відомості про операцію.
+weaver-domain-guidance-help-hint-unknown-domain = Запустіть 'weaver {$hint_domain} {$hint_operation} --help', щоб отримати відомості про операцію.
+
+# Рекурсивні метадані команд, які використовує довідка та відтворення сторінки посібника.
+weaver-command-root = Інструмент семантичного аналізу коду для запиту, зміни та перевірки коду
+weaver-command-definitions = Запит визначень символів
+weaver-command-definitions-get = Повертає розташування визначення для позиції у вихідному коді
+weaver-command-definitions-get-uri = URI документа, що містить позицію посилання
+weaver-command-definitions-get-position = Позиція line:column (з індексом від 1), яку потрібно розв'язати
+weaver-command-daemon = Виконує команди життєвого циклу демона
+weaver-command-daemon-start = Запускає демона і чекає на готовність
+weaver-command-daemon-stop = Зупиняє демона коректно
+weaver-command-daemon-status = Виводить відомості про стан демона
+weaver-command-domain-operation = Передає застарілий домен і операцію демону
+weaver-command-domain-observe = Запит структури коду та зв'язків
+weaver-command-domain-act = Внесення змін до коду
+weaver-command-domain-verify = Перевірка правильності коду
+weaver-doc-heading-name = ІМ'Я
+weaver-doc-heading-synopsis = СИНТАКСИС
+weaver-doc-heading-description = ОПИС
+weaver-doc-heading-options = ПАРАМЕТРИ
+weaver-doc-heading-environment = СЕРЕДОВИЩЕ
+weaver-doc-heading-files = ФАЙЛИ
+weaver-doc-heading-precedence = ПРІОРИТЕТ
+weaver-doc-heading-exit-status = СТАН ВИХОДУ
+weaver-doc-heading-examples = ПРИКЛАДИ
+weaver-doc-heading-see-also = ДИВ. ТАКОЖ
+weaver-doc-heading-commands = КОМАНДИ

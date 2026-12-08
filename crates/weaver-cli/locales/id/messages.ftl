@@ -1,0 +1,48 @@
+# Weaver CLI message catalogue for Indonesian (id).
+# Source: crates/weaver-cli/locales/en-US/messages.ftl.
+# Status: draft translation prepared from the en-US source. Native-speaker
+# review has not been recorded; see docs/translators-guide.md.
+
+# Blok bantuan pemanggilan kosong yang ditampilkan saat weaver dijalankan tanpa argumen.
+weaver-bare-help-command-domain-required = domain perintah harus disediakan
+weaver-bare-help-usage = Penggunaan: weaver <DOMAIN> <OPERATION> [ARG]...
+weaver-bare-help-header = Domain:
+weaver-bare-help-domain-observe = observe   Kueri struktur dan hubungan kode
+weaver-bare-help-domain-act = act       Lakukan modifikasi kode
+weaver-bare-help-domain-verify = verify    Validasi kebenaran kode
+weaver-bare-help-pointer = Jalankan 'weaver --help' untuk informasi selengkapnya.
+
+# Panduan domain pada pemeriksaan awal untuk domain tidak dikenal atau operasi yang hilang.
+weaver-domain-guidance-missing-operation-error = operasi diperlukan untuk domain '{$domain}'
+weaver-domain-guidance-unknown-domain-error = domain tidak dikenal '{$domain}'
+weaver-domain-guidance-available-operations = Operasi yang tersedia:
+weaver-domain-guidance-valid-domains = Domain yang valid: {$domains}
+weaver-domain-guidance-did-you-mean-domain = Apakah maksud Anda '{$suggested_domain}'?
+weaver-domain-guidance-help-hint = Jalankan 'weaver {$domain} {$hint_operation} --help' untuk detail operasi.
+weaver-domain-guidance-help-hint-unknown-domain = Jalankan 'weaver {$hint_domain} {$hint_operation} --help' untuk detail operasi.
+
+# Metadata perintah rekursif yang digunakan oleh bantuan dan perenderan halaman manual.
+weaver-command-root = Alat intelijen kode semantik untuk mengueri, memodifikasi, dan memvalidasi kode
+weaver-command-definitions = Kueri definisi simbol
+weaver-command-definitions-get = Mengembalikan lokasi definisi untuk posisi dalam kode sumber
+weaver-command-definitions-get-uri = URI dokumen yang berisi posisi referensi
+weaver-command-definitions-get-position = Posisi line:column (berbasis 1) yang akan diselesaikan
+weaver-command-daemon = Menjalankan perintah siklus hidup daemon
+weaver-command-daemon-start = Memulai daemon dan menunggu hingga siap
+weaver-command-daemon-stop = Menghentikan daemon dengan rapi
+weaver-command-daemon-status = Mencetak informasi kesehatan daemon
+weaver-command-domain-operation = Meneruskan domain dan operasi lama ke daemon
+weaver-command-domain-observe = Kueri struktur dan hubungan kode
+weaver-command-domain-act = Lakukan modifikasi kode
+weaver-command-domain-verify = Validasi kebenaran kode
+weaver-doc-heading-name = NAMA
+weaver-doc-heading-synopsis = SINOPSIS
+weaver-doc-heading-description = DESKRIPSI
+weaver-doc-heading-options = OPSI
+weaver-doc-heading-environment = LINGKUNGAN
+weaver-doc-heading-files = BERKAS
+weaver-doc-heading-precedence = PRIORITAS
+weaver-doc-heading-exit-status = STATUS KELUAR
+weaver-doc-heading-examples = CONTOH
+weaver-doc-heading-see-also = LIHAT JUGA
+weaver-doc-heading-commands = PERINTAH

@@ -1,0 +1,48 @@
+# Weaver CLI message catalogue for Greek (el).
+# Source: crates/weaver-cli/locales/en-US/messages.ftl.
+# Status: draft translation prepared from the en-US source. Native-speaker
+# review has not been recorded; see docs/translators-guide.md.
+
+# Μπλοκ βοήθειας κενού αιτήματος που εμφανίζεται όταν το weaver εκτελείται χωρίς ορίσματα.
+weaver-bare-help-command-domain-required = πρέπει να δοθεί τομέας εντολής
+weaver-bare-help-usage = Χρήση: weaver <DOMAIN> <OPERATION> [ARG]...
+weaver-bare-help-header = Τομείς:
+weaver-bare-help-domain-observe = observe   Αναζήτηση δομής κώδικα και σχέσεων
+weaver-bare-help-domain-act = act       Πραγματοποίηση αλλαγών κώδικα
+weaver-bare-help-domain-verify = verify    Επαλήθευση ορθότητας κώδικα
+weaver-bare-help-pointer = Εκτελέστε 'weaver --help' για περισσότερες πληροφορίες.
+
+# Καθοδήγηση τομέα κατά τον προέλεγχο για άγνωστους τομείς ή λειτουργίες που λείπουν.
+weaver-domain-guidance-missing-operation-error = απαιτείται λειτουργία για τον τομέα '{$domain}'
+weaver-domain-guidance-unknown-domain-error = άγνωστος τομέας '{$domain}'
+weaver-domain-guidance-available-operations = Διαθέσιμες λειτουργίες:
+weaver-domain-guidance-valid-domains = Έγκυροι τομείς: {$domains}
+weaver-domain-guidance-did-you-mean-domain = Μήπως εννοούσατε '{$suggested_domain}';
+weaver-domain-guidance-help-hint = Εκτελέστε 'weaver {$domain} {$hint_operation} --help' για λεπτομέρειες λειτουργίας.
+weaver-domain-guidance-help-hint-unknown-domain = Εκτελέστε 'weaver {$hint_domain} {$hint_operation} --help' για λεπτομέρειες λειτουργίας.
+
+# Αναδρομικά μεταδεδομένα εντολών που χρησιμοποιούνται από τη βοήθεια και την απόδοση της σελίδας εγχειριδίου.
+weaver-command-root = Εργαλείο σημασιολογικής ευφυΐας κώδικα για αναζήτηση, αλλαγή και επαλήθευση κώδικα
+weaver-command-definitions = Αναζήτηση ορισμών συμβόλων
+weaver-command-definitions-get = Επιστρέφει τη θέση του ορισμού για μια θέση στον πηγαίο κώδικα
+weaver-command-definitions-get-uri = Το URI του εγγράφου που περιέχει τη θέση αναφοράς
+weaver-command-definitions-get-position = Η θέση line:column (με δείκτη από το 1) που θα επιλυθεί
+weaver-command-daemon = Εκτελεί εντολές κύκλου ζωής του δαίμονα
+weaver-command-daemon-start = Ξεκινά τον δαίμονα και περιμένει να είναι έτοιμος
+weaver-command-daemon-stop = Σταματά τον δαίμονα με ομαλό τρόπο
+weaver-command-daemon-status = Εκτυπώνει πληροφορίες υγείας του δαίμονα
+weaver-command-domain-operation = Μεταβιβάζει έναν παλαιότερο τομέα και λειτουργία στον δαίμονα
+weaver-command-domain-observe = Αναζήτηση δομής κώδικα και σχέσεων
+weaver-command-domain-act = Πραγματοποίηση αλλαγών κώδικα
+weaver-command-domain-verify = Επαλήθευση ορθότητας κώδικα
+weaver-doc-heading-name = ΟΝΟΜΑ
+weaver-doc-heading-synopsis = ΣΥΝΟΨΗ
+weaver-doc-heading-description = ΠΕΡΙΓΡΑΦΗ
+weaver-doc-heading-options = ΕΠΙΛΟΓΕΣ
+weaver-doc-heading-environment = ΠΕΡΙΒΑΛΛΟΝ
+weaver-doc-heading-files = ΑΡΧΕΙΑ
+weaver-doc-heading-precedence = ΠΡΟΤΕΡΑΙΟΤΗΤΑ
+weaver-doc-heading-exit-status = ΚΑΤΑΣΤΑΣΗ ΕΞΟΔΟΥ
+weaver-doc-heading-examples = ΠΑΡΑΔΕΙΓΜΑΤΑ
+weaver-doc-heading-see-also = ΔΕΙΤΕ ΕΠΙΣΗΣ
+weaver-doc-heading-commands = ΕΝΤΟΛΕΣ
