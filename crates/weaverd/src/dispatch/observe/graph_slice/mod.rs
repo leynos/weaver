@@ -4,16 +4,13 @@
 
 use std::{collections::BTreeMap, io::Write, path::Path};
 
-#[path = "graph_slice/budget.rs"]
+mod adapter;
 mod budget;
-#[path = "graph_slice/source.rs"]
-mod source;
-#[path = "graph_slice/status.rs"]
+mod file_adapter;
+mod fusion_adapter;
 mod status;
-#[path = "graph_slice/trace.rs"]
 mod trace;
 
-use url::Url;
 use weaver_cards::{
     CardExtractionError,
     CardExtractionInput,
@@ -26,8 +23,10 @@ use weaver_cards::{
 };
 
 use self::{
+    adapter::{BackendAdapter, ResolvedSource, SourceAdapter},
     budget::apply_card_budget,
-    source::{read_slice_source, resolve_file_path},
+    file_adapter::FileSourceAdapter,
+    fusion_adapter::FusionBackendAdapter,
     status::{GRAPH_SLICE_SCHEMA_VERSION, exit_status, refusal},
     trace::{
         log_discovery_capped,
@@ -36,7 +35,7 @@ use self::{
         log_request_received,
     },
 };
-use super::enrich::{self, EnrichmentOutcome};
+use super::enrich::EnrichmentOutcome;
 use crate::{
     backends::FusionBackends,
     dispatch::{
@@ -77,13 +76,43 @@ pub fn handle<W: Write>(
     backends: &mut FusionBackends<SemanticBackendProvider>,
     workspace: &WorkspaceBoundary,
 ) -> Result<DispatchResult, DispatchError> {
+    handle_with_adapters(
+        request,
+        writer,
+        &FileSourceAdapter::new(workspace),
+        &mut FusionBackendAdapter::new(backends),
+    )
+}
+
+/// Runs the handler against injected source and backend ports.
+///
+/// This is the composition seam for the handler. Production dispatch reaches it
+/// through [`handle`], which supplies the filesystem and fused-backend
+/// adapters; tests supply stubs so the slice policy can be exercised without
+/// touching a real file or backend.
+///
+/// # Errors
+///
+/// Returns a [`DispatchError`] when the request arguments are malformed, the
+/// source adapter cannot resolve or read the requested URI, or the response
+/// cannot be serialized. The adapter's source error is converted at this
+/// boundary, so the orchestration below never names an infrastructure error
+/// type.
+fn handle_with_adapters<W, S, B>(
+    request: &CommandRequest,
+    writer: &mut ResponseWriter<W>,
+    source_adapter: &S,
+    backend_adapter: &mut B,
+) -> Result<DispatchResult, DispatchError>
+where
+    W: Write,
+    S: SourceAdapter,
+    B: BackendAdapter,
+{
     let slice_request = GraphSliceRequest::parse(&request.arguments)
         .map_err(|error| DispatchError::invalid_arguments(error.to_string()))?;
-    let parsed_uri = Url::parse(slice_request.uri())
-        .map_err(|error| DispatchError::invalid_arguments(format!("invalid URI: {error}")))?;
-    let resolved = resolve_file_path(&parsed_uri, workspace)?;
-    let source = read_slice_source(&resolved, workspace)?;
-    let response = build_response(&slice_request, &resolved.path, &source, backends)?;
+    let source = source_adapter.resolve_source(slice_request.uri())?;
+    let response = build_response(&slice_request, &source, backend_adapter)?;
 
     let status = exit_status(&response);
     let json = serde_json::to_string(&response)?;
@@ -106,17 +135,16 @@ pub fn handle<W: Write>(
     skip_all,
     fields(uri = %request.uri(), line = request.line(), column = request.column())
 )]
-fn build_response(
+fn build_response<B: BackendAdapter>(
     request: &GraphSliceRequest,
-    path: &Path,
-    source: &str,
-    backends: &mut FusionBackends<SemanticBackendProvider>,
+    source: &ResolvedSource,
+    backend: &mut B,
 ) -> Result<GraphSliceResponse, DispatchError> {
     log_request_received(request);
-    let extractor = backends.provider().card_extractor().clone();
+    let extractor = backend.card_extractor();
     let mut entry_card = match extractor.extract(CardExtractionInput {
-        path,
-        source,
+        path: &source.path,
+        source: &source.content,
         line: request.line(),
         column: request.column(),
         detail: request.entry_detail(),
@@ -124,14 +152,15 @@ fn build_response(
         Ok(card) => card,
         Err(error) => return map_extraction_error(error),
     };
-    enrich_card_if_requested(&mut entry_card, request.entry_detail(), source, backends);
+    enrich_card_if_requested(
+        backend,
+        &mut entry_card,
+        request.entry_detail(),
+        &source.content,
+    );
     let entry_symbol_id = entry_card.symbol.symbol_id.clone();
-    let (sibling_cards, discovery_capped) = discover_same_file_cards(
-        request,
-        SliceDocument { path, source },
-        &entry_symbol_id,
-        backends,
-    )?;
+    let (sibling_cards, discovery_capped) =
+        discover_same_file_cards(request, source, &entry_symbol_id, backend)?;
     let (mut cards, spillover) = apply_card_budget(
         entry_card,
         &sibling_cards,
@@ -140,7 +169,7 @@ fn build_response(
     );
     // Enrich only the cards that survive budget truncation (entry card is already enriched).
     for card in cards.iter_mut().skip(1) {
-        enrich_card_if_requested(card, request.node_detail(), source, backends);
+        enrich_card_if_requested(backend, card, request.node_detail(), &source.content);
     }
 
     Ok(GraphSliceResponse::Success {
@@ -163,33 +192,25 @@ fn build_response(
         spillover,
     })
 }
-/// Bundles the filesystem path and source text for same-file slice operations.
-#[derive(Clone, Copy)]
-struct SliceDocument<'a> {
-    /// File the source text was read from.
-    path: &'a Path,
-    /// Text extracted from `path`.
-    source: &'a str,
-}
 /// Extracts sibling `SymbolCard` values from the same source file, bounded by the discovery cap.
-fn discover_same_file_cards(
+fn discover_same_file_cards<B: BackendAdapter>(
     request: &GraphSliceRequest,
-    document: SliceDocument<'_>,
+    source: &ResolvedSource,
     entry_symbol_id: &str,
-    backends: &FusionBackends<SemanticBackendProvider>,
+    backend: &B,
 ) -> Result<(Vec<SymbolCard>, bool), DispatchError> {
-    let extractor = backends.provider().card_extractor().clone();
+    let extractor = backend.card_extractor();
     let mut cards = BTreeMap::new();
-    let (candidate_positions, discovery_capped) = candidate_positions(document.source);
+    let (candidate_positions, discovery_capped) = candidate_positions(&source.content);
     if discovery_capped {
-        log_discovery_capped(document.path, document.source);
+        log_discovery_capped(&source.path, &source.content);
     }
     for (line, column) in candidate_positions {
         if (line, column) == (request.line(), request.column()) {
             continue;
         }
         let Some(card) =
-            extract_same_file_card(&extractor, document, (line, column), request.node_detail())?
+            extract_same_file_card(&extractor, source, (line, column), request.node_detail())?
         else {
             continue;
         };
@@ -206,14 +227,14 @@ fn discover_same_file_cards(
 /// Attempts to extract one `SymbolCard` at `position`, returning `None` for benign misses.
 fn extract_same_file_card(
     extractor: &TreeSitterCardExtractor,
-    document: SliceDocument<'_>,
+    source: &ResolvedSource,
     position: (u32, u32),
     detail: DetailLevel,
 ) -> Result<Option<SymbolCard>, DispatchError> {
     let (line, column) = position;
     match extractor.extract(CardExtractionInput {
-        path: document.path,
-        source: document.source,
+        path: &source.path,
+        source: &source.content,
         line,
         column,
         detail,
@@ -287,24 +308,26 @@ fn stable_card_order(left: &SymbolCard, right: &SymbolCard) -> std::cmp::Orderin
 }
 /// Applies LSP semantic enrichment to `card` when `detail` is at least `Semantic`.
 ///
-/// Enrichment is **best-effort**: if the LSP backend is unavailable or returns
-/// no hover information, the card is left unchanged and the function returns
-/// normally. Callers must not rely on enrichment having occurred; use the
-/// card's `provenance.sources` field to confirm which providers contributed.
+/// The detail threshold and provenance normalisation are slice policy and stay
+/// here; the backend adapter only performs the LSP attempt. Enrichment is
+/// **best-effort**: if the LSP backend is unavailable or returns no hover
+/// information, the card is left unchanged and the function returns normally.
+/// Callers must not rely on enrichment having occurred; use the card's
+/// `provenance.sources` field to confirm which providers contributed.
 ///
 /// On successful enrichment, `normalize_lsp_provenance` is called to remove
 /// degraded tree-sitter entries and ensure `lsp_hover` appears in sources.
-fn enrich_card_if_requested(
+fn enrich_card_if_requested<B: BackendAdapter>(
+    backend: &mut B,
     card: &mut SymbolCard,
     detail: DetailLevel,
     source: &str,
-    backends: &mut FusionBackends<SemanticBackendProvider>,
 ) {
     if detail < DetailLevel::Semantic {
         log_enrichment_skipped(&card.symbol.symbol_id);
         return;
     }
-    let outcome = enrich::try_lsp_enrichment(card, source, backends);
+    let outcome = backend.try_enrich_card(card, source);
     if outcome == EnrichmentOutcome::Enriched {
         normalize_lsp_provenance(card);
     }
@@ -355,5 +378,11 @@ fn map_extraction_error(error: CardExtractionError) -> Result<GraphSliceResponse
     }
 }
 #[cfg(test)]
-#[path = "graph_slice_tests.rs"]
+#[path = "../graph_slice_file_adapter_tests.rs"]
+mod file_adapter_tests;
+#[cfg(test)]
+#[path = "../graph_slice_orchestration_tests.rs"]
+mod orchestration_tests;
+#[cfg(test)]
+#[path = "../graph_slice_tests.rs"]
 mod tests;

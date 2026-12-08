@@ -60,6 +60,10 @@ readers can find the source of truth without scanning the whole tree.
   artefacts](adrs/adr-0014-endpoint-scoped-runtime-artefacts.md)
   - Accepted decision for endpoint-derived runtime filenames and the
     pre-upgrade stop requirement for older daemons.
+- [Architectural decision record (ADR) 0015: Handler-local adapter ports for
+  graph-slice](adrs/adr-0015-handler-local-adapter-ports-for-graph-slice.md)
+  - Accepted decision for isolating graph-slice infrastructure behind
+    handler-private source and backend ports.
 - [OrthoConfig consumer boundary matrix](orthoconfig-consumer-boundary.md)
   - Generated matrix classifying every command-contract roadmap task as an
     OrthoConfig consumer, temporary wrapper, pending dependency, or deliberate

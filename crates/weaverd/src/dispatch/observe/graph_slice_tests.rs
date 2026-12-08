@@ -15,7 +15,7 @@ use super::{MAX_SAME_FILE_DISCOVERY_POSITIONS, first_non_whitespace_column};
 use crate::{backends::FusionBackends, semantic_provider::SemanticBackendProvider};
 
 #[path = "graph_slice_test_support.rs"]
-mod support;
+pub(super) mod support;
 
 /// Returns the value at a nested object path, or `None` when any level is absent.
 fn json_at<'a>(value: &'a serde_json::Value, path: &[&str]) -> Option<&'a serde_json::Value> {
@@ -319,18 +319,25 @@ fn max_cards_budget_truncates_same_file_symbol_inventory(
 
 #[path = "argument_tests.rs"]
 mod argument_tests;
+
 #[path = "graph_slice_boundary_tests.rs"]
 mod boundary_tests;
+
 #[path = "graph_slice_containment_properties.rs"]
 mod containment_properties;
+
 #[path = "coverage_tests.rs"]
 mod coverage_tests;
+
 #[path = "graph_slice_properties.rs"]
 mod properties;
+
 #[path = "graph_slice_span_tests.rs"]
 mod span_tests;
+
 #[path = "graph_slice_tracing_support.rs"]
 mod tracing_support;
+
 #[path = "graph_slice_tracing_tests.rs"]
 mod tracing_tests;
 
