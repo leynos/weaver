@@ -187,7 +187,8 @@ fn validate_trailing_extra_arguments(
     warn!(
         target: DISPATCH_TARGET,
         event = "malformed_trailing_arguments",
-        offending = %offending_tokens,
+        reason = "invalid_key_value",
+        rejected_count = invalid_extra_arguments.len(),
         "act refactor rejected: malformed trailing arguments"
     );
     Err(DispatchError::invalid_arguments(format!(

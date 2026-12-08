@@ -315,4 +315,44 @@ mod tracing_tests {
         assert_eq!(event_field(warning, "position"), "1", "position field");
         assert_eq!(metrics.position_parse_errors(), 1, "position parse counter");
     }
+
+    #[test]
+    fn malformed_trailing_arguments_redact_token_values() {
+        let metrics = CountingRefactorMetrics::default();
+        let arguments = args(&[
+            "--provider",
+            "rope",
+            "--refactoring",
+            "rename",
+            "--file",
+            "src/main.py",
+            "--position",
+            "1:1",
+            "secret-token",
+        ]);
+        let trace = capture_trace(|| {
+            let _error = parse_refactor_args(&arguments, &metrics);
+        });
+
+        let warning = event_named(&trace.events, "malformed_trailing_arguments");
+        assert_eq!(warning.level, Level::WARN, "warning level");
+        assert_eq!(warning.target, DISPATCH_TARGET, "warning target");
+        assert_eq!(
+            event_field(warning, "reason"),
+            "invalid_key_value",
+            "reason field"
+        );
+        assert_eq!(
+            event_field(warning, "rejected_count"),
+            "1",
+            "rejected token count"
+        );
+        assert!(
+            !warning
+                .fields
+                .values()
+                .any(|value| value.contains("secret-token")),
+            "warning must not log trailing argument values"
+        );
+    }
 }
