@@ -360,6 +360,8 @@ fn has_deprecated_offset_argument(arguments: &[String]) -> bool {
 #[cfg(test)]
 mod production_counter_tests;
 #[cfg(test)]
+mod property_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tracing_tests;

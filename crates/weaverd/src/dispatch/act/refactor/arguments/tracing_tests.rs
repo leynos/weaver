@@ -290,3 +290,43 @@ fn warning_events_move_the_expected_counter(#[case] case: CounterWarningCase) {
         case.counter_name
     );
 }
+
+#[test]
+fn accepted_path_emits_debug_decisions_and_validation_span() {
+    let arguments = args(&[
+        "--provider",
+        "rope",
+        "--refactoring",
+        "rename",
+        "--file",
+        "src/main.py",
+        "--position",
+        "1:1",
+        "new_name=woven",
+    ]);
+    let metrics = CountingRefactorMetrics::default();
+    let trace = capture_trace(|| {
+        let _parsed =
+            parse_refactor_args(&arguments, &metrics).expect("valid arguments should parse");
+    });
+
+    for event_name in [
+        "flag_accepted",
+        "position_accepted",
+        "position_contract_accepted",
+        "trailing_arguments_accepted",
+        "provider_supported",
+        "refactoring_supported",
+    ] {
+        let event = event_named(&trace.events, event_name);
+        assert_eq!(event.level, Level::DEBUG, "{event_name} level");
+        assert_eq!(event.target, DISPATCH_TARGET, "{event_name} target");
+    }
+    assert!(
+        trace
+            .spans
+            .iter()
+            .any(|span| span.name == "validate_refactor_args"),
+        "validation span should be created"
+    );
+}

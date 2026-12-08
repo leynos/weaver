@@ -2384,17 +2384,23 @@ readable after automated wrapping:
   sourced from the built-in provider manifest catalogue.
 - `supported_refactoring_names() -> &'static [&'static str]` — returns the
   canonical slice of accepted user-facing refactoring names (e.g. `rename`).
-- `validate_provider(provider: &str) -> Result<(), DispatchError>` — delegates
-  to `validate_value("provider", supported_provider_names(), provider)` and
+- `validate_provider` (`provider: &str`, `metrics: &dyn RefactorMetrics`) —
+  delegates to
+  `validate_supported(SupportedValueKind::Provider, provider, metrics)` and
   returns `DispatchError::InvalidArguments` with
   `act refactor does not support provider '<value>'` plus the shared guidance
   block when `provider` is not in `supported_provider_names()`.
-- `validate_refactoring(refactoring: &str) -> Result<(), DispatchError>` —
-  delegates to
-  `validate_value("refactoring", supported_refactoring_names(), refactoring)`
+- `validate_refactoring` (`refactoring: &str`, `metrics: &dyn RefactorMetrics`)
+  — delegates to
+  `validate_supported(SupportedValueKind::Refactoring, refactoring, metrics)`
   and returns `DispatchError::InvalidArguments` with
   `act refactor does not support refactoring '<value>'` plus the shared
   guidance block when `refactoring` is not in `supported_refactoring_names()`.
+- `validate_supported` — private helper shared by the two public validators,
+  taking a `SupportedValueKind`, the value, and `&dyn RefactorMetrics`. It
+  checks `value` against `kind.supported()`, increments the matching rejection
+  counter through `kind.increment_rejection(metrics)`, and emits the reject
+  warning or accept debug event.
 - `effective_operation(...)` — maps a user-facing refactoring name to the
   underlying plugin capability operation string (`"rename"` →
   `"rename-symbol"`), returning the same unsupported-refactoring
@@ -2412,6 +2418,11 @@ readable after automated wrapping:
   values, and a next-command example derived from the first supported
   provider/refactoring or the `<plugin>` / `<operation>` placeholders. Called
   by the argument-builder when one or more required flags are absent.
+
+Both public validators are instrumented with `tracing` spans at `debug` level.
+The `GuidanceValues` struct carries the provider and refactoring lists into
+guidance construction so the next-command example and the shared error block
+stay sourced from one place.
 
 ## 23 `weaver-lsp-host` BDD world rebuild guarantee
 
