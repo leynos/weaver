@@ -2384,17 +2384,23 @@ readable after automated wrapping:
   sourced from the built-in provider manifest catalogue.
 - `supported_refactoring_names() -> &'static [&'static str]` — returns the
   canonical slice of accepted user-facing refactoring names (e.g. `rename`).
-- `validate_provider(provider: &str) -> Result<(), DispatchError>` — delegates
-  to `validate_value("provider", supported_provider_names(), provider)` and
+- `validate_provider` (`provider: &str`, `metrics: &dyn RefactorMetrics`) —
+  delegates to
+  `validate_supported(SupportedValueKind::Provider, provider, metrics)` and
   returns `DispatchError::InvalidArguments` with
   `act refactor does not support provider '<value>'` plus the shared guidance
   block when `provider` is not in `supported_provider_names()`.
-- `validate_refactoring(refactoring: &str) -> Result<(), DispatchError>` —
-  delegates to
-  `validate_value("refactoring", supported_refactoring_names(), refactoring)`
+- `validate_refactoring` (`refactoring: &str`, `metrics: &dyn RefactorMetrics`)
+  — delegates to
+  `validate_supported(SupportedValueKind::Refactoring, refactoring, metrics)`
   and returns `DispatchError::InvalidArguments` with
   `act refactor does not support refactoring '<value>'` plus the shared
   guidance block when `refactoring` is not in `supported_refactoring_names()`.
+- `validate_supported` — private helper shared by the two public validators,
+  taking a `SupportedValueKind`, the value, and `&dyn RefactorMetrics`. It
+  checks `value` against `kind.supported()`, increments the matching rejection
+  counter through `kind.increment_rejection(metrics)`, and emits the reject
+  warning or accept debug event.
 - `effective_operation(...)` — maps a user-facing refactoring name to the
   underlying plugin capability operation string (`"rename"` →
   `"rename-symbol"`), returning the same unsupported-refactoring
@@ -2412,6 +2418,11 @@ readable after automated wrapping:
   values, and a next-command example derived from the first supported
   provider/refactoring or the `<plugin>` / `<operation>` placeholders. Called
   by the argument-builder when one or more required flags are absent.
+
+Both public validators are instrumented with `tracing` spans at `debug` level.
+The `GuidanceValues` struct carries the provider and refactoring lists into
+guidance construction so the next-command example and the shared error block
+stay sourced from one place.
 
 ## 23 `weaver-lsp-host` BDD world rebuild guarantee
 
@@ -2571,20 +2582,25 @@ line content and before any line ending.
 ### 24.2 `metrics` (`weaverd/src/dispatch/act/refactor/metrics.rs`)
 
 `crates/weaverd/src/dispatch/act/refactor/metrics.rs` defines
-`PositionMetrics`, the trait used to record parse and conversion failures.
-`AtomicPositionMetrics` is the production implementation; it uses private,
-process-local `AtomicU64` counters. `NullPositionMetrics` is the test-only
-no-op implementation.
+`RefactorMetrics`, the metrics port for `act refactor`. It records position
+parse and conversion failures plus the argument-validation failures that refuse
+a request before plugin work begins: missing required flags, missing flag
+values, conflicting `--position` and `offset=` arguments, malformed or
+interleaved trailing arguments, unsupported providers, and unsupported
+refactorings. `AtomicRefactorMetrics` is the production implementation; it uses
+private, process-local `AtomicU64` counters. `NullRefactorMetrics` is the
+test-only no-op implementation, and `CountingRefactorMetrics` records
+increments so tests can assert exactly one counter moved per rejection.
 
-`parse_refactor_args` receives metrics and increments the parse-error counter
-when `parse_position_flag` rejects a value. `prepare_plugin_request` threads
-the same metrics into rename mapping and increments the conversion-error
-counter when `line_col_to_byte_offset` fails.
+`parse_refactor_args` receives metrics and increments the matching counter at
+each rejection point. `prepare_plugin_request` threads the same metrics into
+rename mapping and increments the conversion-error counter when
+`line_col_to_byte_offset` fails.
 
-Crate-visible accessors expose the current process-local counts. Exporter
-integration remains pending RFC 0001 and issue `#122`.
+Crate-visible accessors expose the current process-local counts for every
+counter. Exporter integration remains pending RFC 0001 and issue `#122`.
 
-### 24.3 `arguments` (`weaverd/src/dispatch/act/refactor/arguments.rs`)
+### 24.3 `arguments` (`weaverd/src/dispatch/act/refactor/arguments/mod.rs`)
 
 `RefactorArgs` carries the optional `position: Option<LineCol>` field alongside
 `provider`, `refactoring`, `file`, and trailing `KEY=VALUE` arguments. The
@@ -2599,7 +2615,18 @@ rejects requests that provide both `--position` and deprecated trailing
 `offset=` before request building begins. The byte-offset conversion happens
 later, after request building has loaded the target file content.
 
-### 24.4 `request_building` (`weaverd/src/dispatch/act/refactor/request_building.rs`)
+Validation is observable at the dispatch target. `parse_refactor_args` is
+instrumented at `DEBUG` level and records the argument count; the builder,
+`validate_provider`, and `validate_refactoring` create nested spans. Each
+accepted flag emits a `debug!` event, while each rejection emits a `warn!`
+event whose `event` field names the failure (`missing_required_flags`,
+`missing_flag_value`, `conflicting_position_arguments`,
+`malformed_trailing_arguments`, `unsupported_provider`,
+`unsupported_refactoring`, or `invalid_position`). The instrumentation only
+adds spans, events, and counter increments; it does not change the
+`DispatchError` variants or the JSONL transport envelope.
+
+### 24.4 `request_building` (`weaverd/src/dispatch/act/refactor/request_building/mod.rs`)
 
 `CapabilityMappingContext` carries the data needed to translate user-facing
 arguments into the plugin contract: `capability`, `file_path`, `file_content`,

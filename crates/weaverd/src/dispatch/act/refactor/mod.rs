@@ -13,8 +13,17 @@ use std::{io::Write, path::Path, sync::Arc};
 
 use arguments::parse_refactor_args;
 use manifests::{rope_manifest, rust_analyzer_manifest};
-use metrics::AtomicPositionMetrics;
-pub(crate) use metrics::{position_conversion_error_count, position_parse_error_count};
+use metrics::AtomicRefactorMetrics;
+pub(crate) use metrics::{
+    conflicting_position_arguments_count,
+    malformed_trailing_arguments_count,
+    missing_flag_value_count,
+    missing_required_flags_count,
+    position_conversion_error_count,
+    position_parse_error_count,
+    unsupported_provider_count,
+    unsupported_refactoring_count,
+};
 use mockable::{DefaultEnv, Env};
 use plugin_paths::{
     ROPE_PLUGIN_PATH_ENV,
@@ -241,12 +250,18 @@ pub fn handle<W: Write>(
     writer: &mut ResponseWriter<W>,
     mut context: RefactorContext<'_>,
 ) -> Result<DispatchResult, DispatchError> {
-    let metrics = AtomicPositionMetrics;
+    let metrics = AtomicRefactorMetrics;
     debug!(
         target: DISPATCH_TARGET,
         position_parse_error_count = position_parse_error_count(),
         position_conversion_error_count = position_conversion_error_count(),
-        "act refactor position metrics snapshot"
+        missing_required_flags_count = missing_required_flags_count(),
+        missing_flag_value_count = missing_flag_value_count(),
+        conflicting_position_arguments_count = conflicting_position_arguments_count(),
+        malformed_trailing_arguments_count = malformed_trailing_arguments_count(),
+        unsupported_provider_count = unsupported_provider_count(),
+        unsupported_refactoring_count = unsupported_refactoring_count(),
+        "act refactor metrics snapshot"
     );
     let args = parse_refactor_args(&request.arguments, &metrics)?;
 

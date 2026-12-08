@@ -1236,6 +1236,31 @@ See the
 [rename position migration guide](weaver-act-refactor-rename-position-migration-guide.md)
 for upgrade examples.
 
+##### Validation logging
+
+`weaverd` records `act refactor` argument-validation decisions as structured
+`tracing` events on the `weaverd::dispatch` target. A rejected request emits a
+`warn!` event whose `event` field identifies the failure:
+`missing_required_flags`, `missing_flag_value`,
+`conflicting_position_arguments`, `malformed_trailing_arguments`,
+`unsupported_provider`, `unsupported_refactoring`, or `invalid_position`. These
+warnings appear under the default `info` log filter.
+
+Accepted decisions emit `debug!` events. Enable them with
+`--log-filter 'info,weaverd::dispatch=debug'`.
+
+The `malformed_trailing_arguments` warning has two shapes. An invalid trailing
+token emits `reason = "invalid_key_value"` with a `rejected_count`; an
+interleaved trailing argument emits `reason = "interleaved"` with the offending
+`flag`, but no count. Neither shape logs the raw token values. The handler also
+logs the unchanged `DispatchError` text, which may still include the offending
+tokens.
+
+The command error text, exit status, and JSONL response envelope are unchanged.
+The failure counters are process-local and are not exported as metrics. Debug
+logs do include a counter-increment event with the current count and an
+`act refactor metrics snapshot` when a request enters the handler.
+
 ### Parameter semantics and valid values
 
 The `act refactor` handler requires `--provider`, `--refactoring`, `--file`, and

@@ -7,25 +7,46 @@ use crate::dispatch::act::refactor::{
     refactor_helpers::errors::invalid_arguments_message,
 };
 
-#[rstest]
-#[case::start("1:1", LineCol { line: 1, column: 1 })]
-#[case::middle("12:34", LineCol { line: 12, column: 34 })]
-fn parse_line_col_accepts_valid_values(#[case] value: &str, #[case] expected: LineCol) {
-    assert_eq!(parse_line_col(value).expect("position parses"), expected);
+/// A valid `LINE:COL` example and the position it parses to.
+#[derive(Debug, Clone, Copy)]
+struct ValidPositionCase {
+    /// Raw `LINE:COL` value.
+    value: &'static str,
+    /// Parsed position expected from `value`.
+    expected: LineCol,
 }
 
 #[rstest]
-#[case::missing_colon("1", "LINE:COL")]
-#[case::non_numeric_line("x:1", "invalid line number")]
-#[case::non_numeric_column("1:x", "invalid column number")]
-#[case::zero_line("0:1", "line number must be >= 1")]
-#[case::zero_column("1:0", "column number must be >= 1")]
-fn parse_line_col_rejects_invalid_values(#[case] value: &str, #[case] expected_message: &str) {
+#[case::start(ValidPositionCase { value: "1:1", expected: LineCol { line: 1, column: 1 } })]
+#[case::middle(ValidPositionCase { value: "12:34", expected: LineCol { line: 12, column: 34 } })]
+fn parse_line_col_accepts_valid_values(#[case] case: ValidPositionCase) {
+    assert_eq!(
+        parse_line_col(case.value).expect("position parses"),
+        case.expected
+    );
+}
+
+/// An invalid `LINE:COL` example and its expected message fragment.
+#[derive(Debug, Clone, Copy)]
+struct InvalidPositionCase {
+    /// Raw `LINE:COL` value.
+    value: &'static str,
+    /// Message fragment expected from parsing `value`.
+    expected_message: &'static str,
+}
+
+#[rstest]
+#[case::missing_colon(InvalidPositionCase { value: "1", expected_message: "LINE:COL" })]
+#[case::non_numeric_line(InvalidPositionCase { value: "x:1", expected_message: "invalid line number" })]
+#[case::non_numeric_column(InvalidPositionCase { value: "1:x", expected_message: "invalid column number" })]
+#[case::zero_line(InvalidPositionCase { value: "0:1", expected_message: "line number must be >= 1" })]
+#[case::zero_column(InvalidPositionCase { value: "1:0", expected_message: "column number must be >= 1" })]
+fn parse_line_col_rejects_invalid_values(#[case] case: InvalidPositionCase) {
     let message =
-        invalid_arguments_message(parse_line_col(value).expect_err("position should fail"))
+        invalid_arguments_message(parse_line_col(case.value).expect_err("position should fail"))
             .expect("position parsing should fail with invalid arguments");
 
-    assert!(message.contains(expected_message), "{message}");
+    assert!(message.contains(case.expected_message), "{message}");
 }
 
 #[rstest]
@@ -71,37 +92,17 @@ fn line_col_to_byte_offset_rejects_out_of_range_positions(
 mod counter_tests {
     //! Counter tests for command-side position metrics.
 
-    use std::cell::Cell;
-
     use crate::dispatch::{
         act::refactor::{
-            metrics::PositionMetrics,
+            metrics::{CountingRefactorMetrics, RefactorMetrics},
             positions::{LineCol, line_col_to_byte_offset, parse_line_col},
         },
         errors::DispatchError,
     };
 
-    #[derive(Default)]
-    struct CountingPositionMetrics {
-        parse_errors: Cell<u64>,
-        conversion_errors: Cell<u64>,
-    }
-
-    impl PositionMetrics for CountingPositionMetrics {
-        fn increment_parse_error(&self) {
-            self.parse_errors
-                .set(self.parse_errors.get().saturating_add(1));
-        }
-
-        fn increment_conversion_error(&self) {
-            self.conversion_errors
-                .set(self.conversion_errors.get().saturating_add(1));
-        }
-    }
-
     fn parse_with_metrics(
         value: &str,
-        metrics: &dyn PositionMetrics,
+        metrics: &dyn RefactorMetrics,
     ) -> Result<LineCol, DispatchError> {
         parse_line_col(value).inspect_err(|_error| {
             metrics.increment_parse_error();
@@ -112,7 +113,7 @@ mod counter_tests {
         content: &str,
         line: u32,
         column: u32,
-        metrics: &dyn PositionMetrics,
+        metrics: &dyn RefactorMetrics,
     ) -> Result<usize, DispatchError> {
         line_col_to_byte_offset(content, line, column, None).inspect_err(|_error| {
             metrics.increment_conversion_error();
@@ -121,38 +122,38 @@ mod counter_tests {
 
     #[test]
     fn parse_success_does_not_increment_parse_counter() {
-        let metrics = CountingPositionMetrics::default();
+        let metrics = CountingRefactorMetrics::default();
 
         let _ = parse_with_metrics("1:1", &metrics).expect("position parses");
 
-        assert_eq!(metrics.parse_errors.get(), 0);
+        assert_eq!(metrics.position_parse_errors(), 0);
     }
 
     #[test]
     fn parse_failure_increments_parse_counter_once() {
-        let metrics = CountingPositionMetrics::default();
+        let metrics = CountingRefactorMetrics::default();
 
         let _ = parse_with_metrics("1", &metrics).expect_err("position should fail");
 
-        assert_eq!(metrics.parse_errors.get(), 1);
+        assert_eq!(metrics.position_parse_errors(), 1);
     }
 
     #[test]
     fn conversion_success_does_not_increment_conversion_counter() {
-        let metrics = CountingPositionMetrics::default();
+        let metrics = CountingRefactorMetrics::default();
 
         let _ = convert_with_metrics("hello\n", 1, 1, &metrics).expect("position converts");
 
-        assert_eq!(metrics.conversion_errors.get(), 0);
+        assert_eq!(metrics.position_conversion_errors(), 0);
     }
 
     #[test]
     fn conversion_failure_increments_conversion_counter_once() {
-        let metrics = CountingPositionMetrics::default();
+        let metrics = CountingRefactorMetrics::default();
 
         let _ = convert_with_metrics("hello\n", 2, 1, &metrics).expect_err("position should fail");
 
-        assert_eq!(metrics.conversion_errors.get(), 1);
+        assert_eq!(metrics.position_conversion_errors(), 1);
     }
 }
 
