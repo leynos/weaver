@@ -181,14 +181,15 @@ mod tracing_tests {
         events
             .iter()
             .find(|event| event.fields.get("event").map(String::as_str) == Some(name))
-            .unwrap_or_else(|| panic!("expected a `{name}` event"))
+            .expect("expected the named event")
     }
 
     fn event_field<'a>(event: &'a CapturedEvent, name: &str) -> &'a str {
         event
             .fields
             .get(name)
-            .map_or_else(|| panic!("expected a `{name}` field"), String::as_str)
+            .map(String::as_str)
+            .expect("expected the named event field")
     }
 
     #[test]
