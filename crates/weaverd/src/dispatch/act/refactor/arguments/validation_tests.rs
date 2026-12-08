@@ -36,29 +36,31 @@ mod metric_tests {
             Self::UnsupportedRefactoring,
         ];
 
-        /// Returns this counter's current value in `metrics`.
-        const fn count(self, metrics: &CountingRefactorMetrics) -> u64 {
+        /// Returns this counter's operator-facing name and current value.
+        const fn snapshot(self, metrics: &CountingRefactorMetrics) -> (&'static str, u64) {
             match self {
-                Self::MissingRequiredFlags => metrics.missing_required_flags(),
-                Self::MissingFlagValue => metrics.missing_flag_values(),
-                Self::PositionParseError => metrics.position_parse_errors(),
-                Self::ConflictingPositionArguments => metrics.conflicting_position_arguments(),
-                Self::MalformedTrailingArguments => metrics.malformed_trailing_arguments(),
-                Self::UnsupportedProvider => metrics.unsupported_providers(),
-                Self::UnsupportedRefactoring => metrics.unsupported_refactorings(),
-            }
-        }
-
-        /// Returns this counter's operator-facing name for assertions.
-        const fn name(self) -> &'static str {
-            match self {
-                Self::MissingRequiredFlags => "missing_required_flags",
-                Self::MissingFlagValue => "missing_flag_value",
-                Self::PositionParseError => "position_parse_error",
-                Self::ConflictingPositionArguments => "conflicting_position_arguments",
-                Self::MalformedTrailingArguments => "malformed_trailing_arguments",
-                Self::UnsupportedProvider => "unsupported_provider",
-                Self::UnsupportedRefactoring => "unsupported_refactoring",
+                Self::MissingRequiredFlags => {
+                    ("missing_required_flags", metrics.missing_required_flags())
+                }
+                Self::MissingFlagValue => ("missing_flag_value", metrics.missing_flag_values()),
+                Self::PositionParseError => {
+                    ("position_parse_error", metrics.position_parse_errors())
+                }
+                Self::ConflictingPositionArguments => (
+                    "conflicting_position_arguments",
+                    metrics.conflicting_position_arguments(),
+                ),
+                Self::MalformedTrailingArguments => (
+                    "malformed_trailing_arguments",
+                    metrics.malformed_trailing_arguments(),
+                ),
+                Self::UnsupportedProvider => {
+                    ("unsupported_provider", metrics.unsupported_providers())
+                }
+                Self::UnsupportedRefactoring => (
+                    "unsupported_refactoring",
+                    metrics.unsupported_refactorings(),
+                ),
             }
         }
     }
@@ -138,15 +140,12 @@ mod metric_tests {
     ) {
         let metrics = parse_failure_counters(&arguments);
 
-        assert_eq!(expected.count(&metrics), 1, "{} count", expected.name());
+        let (expected_name, expected_count) = expected.snapshot(&metrics);
+        assert_eq!(expected_count, 1, "{expected_name} count");
         for other in FailureCounter::ALL {
             if other != expected {
-                assert_eq!(
-                    other.count(&metrics),
-                    0,
-                    "{} should stay at zero",
-                    other.name()
-                );
+                let (other_name, other_count) = other.snapshot(&metrics);
+                assert_eq!(other_count, 0, "{other_name} should stay at zero");
             }
         }
     }
@@ -168,7 +167,8 @@ mod metric_tests {
         let _parsed = parse_refactor_args(&arguments, &metrics).expect("parse succeeds");
 
         for counter in FailureCounter::ALL {
-            assert_eq!(counter.count(&metrics), 0, "{} count", counter.name());
+            let (name, count) = counter.snapshot(&metrics);
+            assert_eq!(count, 0, "{name} count");
         }
         assert_eq!(
             metrics.position_conversion_errors(),
@@ -187,7 +187,7 @@ mod tracing_tests {
     use crate::dispatch::{
         act::refactor::metrics::CountingRefactorMetrics,
         router::DISPATCH_TARGET,
-        trace_capture::{CapturedEvent, capture_trace},
+        trace_capture::{CapturedEvent, CapturedSpan, CapturedTrace, capture_trace},
     };
 
     fn event_named<'a>(events: &'a [CapturedEvent], name: &str) -> &'a CapturedEvent {
@@ -205,10 +205,72 @@ mod tracing_tests {
             .expect("expected the named event field")
     }
 
+    /// The metrics and captured trace from one rejected parse.
+    struct ParseFailureTrace {
+        /// Metrics recorded during the parse.
+        metrics: CountingRefactorMetrics,
+        /// Events and spans captured during the parse.
+        trace: CapturedTrace,
+    }
+
+    fn parse_failure_trace(arguments: &[String]) -> ParseFailureTrace {
+        let metrics = CountingRefactorMetrics::default();
+        let trace = capture_trace(|| {
+            let _error = parse_refactor_args(arguments, &metrics);
+        });
+        ParseFailureTrace { metrics, trace }
+    }
+
+    #[track_caller]
+    fn assert_warning(event: &CapturedEvent) {
+        assert_eq!(event.level, Level::WARN, "warning level");
+        assert_eq!(event.target, DISPATCH_TARGET, "warning target");
+    }
+
+    #[track_caller]
+    fn assert_warning_event<'a>(
+        events: &'a [CapturedEvent],
+        name: &str,
+        expected_fields: &[(&str, &str)],
+    ) -> &'a CapturedEvent {
+        let warning = event_named(events, name);
+        assert_warning(warning);
+        assert_event_fields(warning, expected_fields);
+        warning
+    }
+
+    #[track_caller]
+    fn assert_event_fields(event: &CapturedEvent, expected: &[(&str, &str)]) {
+        for (name, value) in expected {
+            assert_eq!(event_field(event, name), *value, "{name} field");
+        }
+    }
+
+    #[track_caller]
+    fn assert_inside_validation_spans(event: &CapturedEvent, spans: &[CapturedSpan]) {
+        assert!(
+            event
+                .span_path
+                .iter()
+                .any(|span| span == "parse_refactor_args"),
+            "warning should be recorded inside the parse span"
+        );
+        assert!(
+            event
+                .span_path
+                .iter()
+                .any(|span| span == "validate_provider"),
+            "warning should be recorded inside the provider validation span"
+        );
+        assert!(
+            spans.iter().any(|span| span.name == "validate_provider"),
+            "provider validation span should be created"
+        );
+    }
+
     #[test]
     fn unsupported_provider_emits_warning_inside_validation_span() {
-        let metrics = CountingRefactorMetrics::default();
-        let arguments = args(&[
+        let failure = parse_failure_trace(&args(&[
             "--provider",
             "missing-provider",
             "--refactoring",
@@ -217,51 +279,22 @@ mod tracing_tests {
             "src/main.py",
             "--position",
             "1:1",
-        ]);
-        let trace = capture_trace(|| {
-            let _error = parse_refactor_args(&arguments, &metrics);
-        });
+        ]));
 
-        let warning = event_named(&trace.events, "unsupported_provider");
-        assert_eq!(warning.level, Level::WARN, "warning level");
-        assert_eq!(warning.target, DISPATCH_TARGET, "warning target");
-        assert_eq!(
-            event_field(warning, "provider"),
-            "missing-provider",
-            "provider field"
+        let warning = assert_warning_event(
+            &failure.trace.events,
+            "unsupported_provider",
+            &[("kind", "provider"), ("value", "missing-provider")],
         );
-        assert!(
-            warning
-                .span_path
-                .iter()
-                .any(|span| span == "parse_refactor_args"),
-            "warning should be recorded inside the parse span"
-        );
-        assert!(
-            warning
-                .span_path
-                .iter()
-                .any(|span| span == "validate_provider"),
-            "warning should be recorded inside the provider validation span"
-        );
-        assert!(
-            trace
-                .spans
-                .iter()
-                .any(|span| span.name == "validate_provider"),
-            "provider validation span should be created"
-        );
+        assert_inside_validation_spans(warning, &failure.trace.spans);
     }
 
     #[test]
     fn parse_span_records_the_argument_count() {
-        let metrics = CountingRefactorMetrics::default();
-        let arguments = args(&["--provider", "rope"]);
-        let trace = capture_trace(|| {
-            let _error = parse_refactor_args(&arguments, &metrics);
-        });
+        let failure = parse_failure_trace(&args(&["--provider", "rope"]));
 
-        let span = trace
+        let span = failure
+            .trace
             .spans
             .iter()
             .find(|span| span.name == "parse_refactor_args")
@@ -275,18 +308,15 @@ mod tracing_tests {
 
     #[test]
     fn missing_required_flag_emits_warning_with_the_missing_flag() {
-        let metrics = CountingRefactorMetrics::default();
-        let arguments = args(&["--refactoring", "rename"]);
-        let trace = capture_trace(|| {
-            let _error = parse_refactor_args(&arguments, &metrics);
-        });
+        let failure = parse_failure_trace(&args(&["--refactoring", "rename"]));
 
-        let warning = event_named(&trace.events, "missing_required_flags");
-        assert_eq!(warning.level, Level::WARN, "warning level");
-        assert_eq!(warning.target, DISPATCH_TARGET, "warning target");
-        assert_eq!(event_field(warning, "flag"), "--provider", "flag field");
+        assert_warning_event(
+            &failure.trace.events,
+            "missing_required_flags",
+            &[("flag", "--provider")],
+        );
         assert_eq!(
-            metrics.missing_required_flags(),
+            failure.metrics.missing_required_flags(),
             1,
             "missing-required-flag counter"
         );
@@ -294,8 +324,7 @@ mod tracing_tests {
 
     #[test]
     fn invalid_position_emits_warning_with_the_offending_value() {
-        let metrics = CountingRefactorMetrics::default();
-        let arguments = args(&[
+        let failure = parse_failure_trace(&args(&[
             "--provider",
             "rope",
             "--refactoring",
@@ -304,22 +333,23 @@ mod tracing_tests {
             "src/main.py",
             "--position",
             "1",
-        ]);
-        let trace = capture_trace(|| {
-            let _error = parse_refactor_args(&arguments, &metrics);
-        });
+        ]));
 
-        let warning = event_named(&trace.events, "invalid_position");
-        assert_eq!(warning.level, Level::WARN, "warning level");
-        assert_eq!(warning.target, DISPATCH_TARGET, "warning target");
-        assert_eq!(event_field(warning, "position"), "1", "position field");
-        assert_eq!(metrics.position_parse_errors(), 1, "position parse counter");
+        assert_warning_event(
+            &failure.trace.events,
+            "invalid_position",
+            &[("position", "1")],
+        );
+        assert_eq!(
+            failure.metrics.position_parse_errors(),
+            1,
+            "position parse counter"
+        );
     }
 
     #[test]
     fn malformed_trailing_arguments_redact_token_values() {
-        let metrics = CountingRefactorMetrics::default();
-        let arguments = args(&[
+        let failure = parse_failure_trace(&args(&[
             "--provider",
             "rope",
             "--refactoring",
@@ -329,23 +359,12 @@ mod tracing_tests {
             "--position",
             "1:1",
             "secret-token",
-        ]);
-        let trace = capture_trace(|| {
-            let _error = parse_refactor_args(&arguments, &metrics);
-        });
+        ]));
 
-        let warning = event_named(&trace.events, "malformed_trailing_arguments");
-        assert_eq!(warning.level, Level::WARN, "warning level");
-        assert_eq!(warning.target, DISPATCH_TARGET, "warning target");
-        assert_eq!(
-            event_field(warning, "reason"),
-            "invalid_key_value",
-            "reason field"
-        );
-        assert_eq!(
-            event_field(warning, "rejected_count"),
-            "1",
-            "rejected token count"
+        let warning = assert_warning_event(
+            &failure.trace.events,
+            "malformed_trailing_arguments",
+            &[("reason", "invalid_key_value"), ("rejected_count", "1")],
         );
         assert!(
             !warning

@@ -70,6 +70,57 @@ pub(crate) const fn supported_refactoring_names() -> &'static [&'static str] {
     SUPPORTED_REFACTORING_NAMES
 }
 
+/// The supported-value domain being validated.
+#[derive(Debug, Clone, Copy)]
+enum SupportedValueKind {
+    /// Provider name.
+    Provider,
+    /// Refactoring name.
+    Refactoring,
+}
+
+impl SupportedValueKind {
+    /// Returns the operator-facing name of this domain.
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Provider => "provider",
+            Self::Refactoring => "refactoring",
+        }
+    }
+
+    /// Returns the supported values for this domain.
+    const fn supported(self) -> &'static [&'static str] {
+        match self {
+            Self::Provider => supported_provider_names(),
+            Self::Refactoring => supported_refactoring_names(),
+        }
+    }
+
+    /// Returns the warning event name for a rejected value.
+    const fn reject_event(self) -> &'static str {
+        match self {
+            Self::Provider => "unsupported_provider",
+            Self::Refactoring => "unsupported_refactoring",
+        }
+    }
+
+    /// Returns the debug event name for an accepted value.
+    const fn accept_event(self) -> &'static str {
+        match self {
+            Self::Provider => "provider_supported",
+            Self::Refactoring => "refactoring_supported",
+        }
+    }
+
+    /// Records one rejection for this domain.
+    fn increment_rejection(self, metrics: &dyn RefactorMetrics) {
+        match self {
+            Self::Provider => metrics.increment_unsupported_provider(),
+            Self::Refactoring => metrics.increment_unsupported_refactoring(),
+        }
+    }
+}
+
 /// Validates an operator-supplied provider name.
 ///
 /// Returns [`DispatchError::InvalidArguments`] when `provider` is not one of
@@ -80,23 +131,7 @@ pub(crate) fn validate_provider(
     provider: &str,
     metrics: &dyn RefactorMetrics,
 ) -> Result<(), DispatchError> {
-    if !supported_provider_names().contains(&provider) {
-        metrics.increment_unsupported_provider();
-        tracing::warn!(
-            target: DISPATCH_TARGET,
-            event = "unsupported_provider",
-            provider = %provider,
-            "act refactor rejected: unsupported provider"
-        );
-        return Err(invalid_supported_value("provider", provider));
-    }
-    tracing::debug!(
-        target: DISPATCH_TARGET,
-        event = "provider_supported",
-        provider = %provider,
-        "act refactor provider accepted"
-    );
-    Ok(())
+    validate_supported(SupportedValueKind::Provider, provider, metrics)
 }
 
 /// Validates an operator-supplied refactoring name.
@@ -109,21 +144,36 @@ pub(crate) fn validate_refactoring(
     refactoring: &str,
     metrics: &dyn RefactorMetrics,
 ) -> Result<(), DispatchError> {
-    if !supported_refactoring_names().contains(&refactoring) {
-        metrics.increment_unsupported_refactoring();
+    validate_supported(SupportedValueKind::Refactoring, refactoring, metrics)
+}
+
+/// Validates `value` against the supported list for `kind`.
+///
+/// # Errors
+///
+/// Returns [`DispatchError::InvalidArguments`] when `value` is unsupported.
+fn validate_supported(
+    kind: SupportedValueKind,
+    value: &str,
+    metrics: &dyn RefactorMetrics,
+) -> Result<(), DispatchError> {
+    if !kind.supported().contains(&value) {
+        kind.increment_rejection(metrics);
         tracing::warn!(
             target: DISPATCH_TARGET,
-            event = "unsupported_refactoring",
-            refactoring = %refactoring,
-            "act refactor rejected: unsupported refactoring"
+            event = kind.reject_event(),
+            kind = kind.label(),
+            value = %value,
+            "act refactor rejected: unsupported value"
         );
-        return Err(invalid_supported_value("refactoring", refactoring));
+        return Err(invalid_supported_value(kind, value));
     }
     tracing::debug!(
         target: DISPATCH_TARGET,
-        event = "refactoring_supported",
-        refactoring = %refactoring,
-        "act refactor refactoring accepted"
+        event = kind.accept_event(),
+        kind = kind.label(),
+        value = %value,
+        "act refactor accepted value"
     );
     Ok(())
 }
@@ -138,7 +188,7 @@ pub(crate) fn effective_operation(refactoring: &str) -> Result<&'static str, Dis
         .iter()
         .find(|supported| supported.user_facing == refactoring)
         .map(|supported| supported.capability_operation)
-        .ok_or_else(|| invalid_supported_value("refactoring", refactoring))
+        .ok_or_else(|| invalid_supported_value(SupportedValueKind::Refactoring, refactoring))
 }
 
 /// Maps a plugin capability operation to its corresponding [`CapabilityId`].
@@ -184,14 +234,29 @@ fn guidance_lines() -> String {
         "Valid alternatives:\n  - Providers: {}\n  - Refactorings: {}\n\nNext command:\n  {}",
         providers.join(", "),
         refactorings.join(", "),
-        next_command_example(providers, refactorings)
+        next_command_example(&GuidanceValues {
+            providers,
+            refactorings,
+        })
     )
 }
 
+/// Supported value lists used to build operator guidance.
+struct GuidanceValues<'a> {
+    /// Provider names.
+    providers: &'a [&'static str],
+    /// Refactoring names.
+    refactorings: &'a [&'static str],
+}
+
 /// Builds an example `act refactor` command from the first supported values.
-fn next_command_example(providers: &[&str], refactorings: &[&str]) -> String {
-    let provider = providers.first().copied().unwrap_or("<plugin>");
-    let refactoring = refactorings.first().copied().unwrap_or("<operation>");
+fn next_command_example(values: &GuidanceValues<'_>) -> String {
+    let provider = values.providers.first().copied().unwrap_or("<plugin>");
+    let refactoring = values
+        .refactorings
+        .first()
+        .copied()
+        .unwrap_or("<operation>");
     format!(
         concat!(
             "weaver act refactor --provider {} ",
@@ -203,9 +268,10 @@ fn next_command_example(providers: &[&str], refactorings: &[&str]) -> String {
 }
 
 /// Builds the invalid-arguments error for an unsupported `kind` value.
-fn invalid_supported_value(kind: &str, value: &str) -> DispatchError {
+fn invalid_supported_value(kind: SupportedValueKind, value: &str) -> DispatchError {
     DispatchError::invalid_arguments(format!(
-        "act refactor does not support {kind} '{value}'\n\n{}",
+        "act refactor does not support {} '{value}'\n\n{}",
+        kind.label(),
         guidance_lines()
     ))
 }
