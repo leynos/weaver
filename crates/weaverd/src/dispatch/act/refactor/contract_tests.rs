@@ -240,6 +240,9 @@ fn file_uri(path: &Path) -> Result<String, String> {
     position: Some("4"),
     new_name: Some("woven"),
 })]
+// FIXME(`#148`): `#[serial]` required until global AtomicU64 metrics statics are
+// replaced with an encapsulated metrics actor or registry.
+#[serial]
 fn handler_rename_contract_parametrised(
     socket_dir: Result<TempDir, String>,
     #[case] case: RenameContractCase,
@@ -315,6 +318,9 @@ fn handler_rejects_missing_position(socket_dir: Result<TempDir, String>) -> Resu
 }
 
 #[rstest]
+// FIXME(`#148`): `#[serial]` required until global AtomicU64 metrics statics are
+// replaced with an encapsulated metrics actor or registry.
+#[serial]
 fn handler_accepts_deprecated_offset_without_position(
     socket_dir: Result<TempDir, String>,
 ) -> Result<(), String> {

@@ -1,5 +1,6 @@
 //! Validation decisions are visible as structured events inside spans.
 
+use rstest::rstest;
 use tracing::Level;
 
 use super::{parse_refactor_args, tests::args};
@@ -242,54 +243,50 @@ fn missing_flag_value_emits_warning_with_the_flag() {
     );
 }
 
-#[test]
-fn conflicting_position_arguments_emit_warning() {
-    let failure = parse_failure_trace(&args(&[
-        "--provider",
-        "rope",
-        "--refactoring",
-        "rename",
-        "--file",
-        "src/main.py",
-        "--position",
-        "1:1",
-        "offset=4",
-    ]));
-
-    assert_warning_event(
-        &failure.trace.events,
-        "conflicting_position_arguments",
-        &[("flag", "--position"), ("conflicting", "offset=")],
-    );
-    assert_eq!(
-        failure.metrics.conflicting_position_arguments(),
-        1,
-        "conflicting-position counter"
-    );
+/// A warning event and the counter it must move.
+#[derive(Debug)]
+struct CounterWarningCase {
+    /// Arguments that trigger the warning.
+    arguments: Vec<String>,
+    /// Warning event name.
+    event: &'static str,
+    /// Expected event fields.
+    fields: &'static [(&'static str, &'static str)],
+    /// Counter accessor.
+    read: fn(&CountingRefactorMetrics) -> u64,
+    /// Counter name used in assertion messages.
+    counter_name: &'static str,
 }
 
-#[test]
-fn interleaved_trailing_arguments_emit_warning() {
-    let failure = parse_failure_trace(&args(&[
-        "--provider",
-        "rope",
-        "new_name=woven",
-        "--refactoring",
-        "rename",
-        "--file",
-        "src/main.py",
-        "--position",
-        "1:1",
-    ]));
+#[rstest]
+#[case::conflicting_position_arguments(CounterWarningCase {
+    arguments: args(&[
+        "--provider", "rope", "--refactoring", "rename", "--file", "src/main.py",
+        "--position", "1:1", "offset=4",
+    ]),
+    event: "conflicting_position_arguments",
+    fields: &[("flag", "--position"), ("conflicting", "offset=")],
+    read: CountingRefactorMetrics::conflicting_position_arguments,
+    counter_name: "conflicting-position",
+})]
+#[case::interleaved_trailing_arguments(CounterWarningCase {
+    arguments: args(&[
+        "--provider", "rope", "new_name=woven", "--refactoring", "rename",
+        "--file", "src/main.py", "--position", "1:1",
+    ]),
+    event: "malformed_trailing_arguments",
+    fields: &[("flag", "--refactoring"), ("reason", "interleaved")],
+    read: CountingRefactorMetrics::malformed_trailing_arguments,
+    counter_name: "malformed-trailing-arguments",
+})]
+fn warning_events_move_the_expected_counter(#[case] case: CounterWarningCase) {
+    let failure = parse_failure_trace(&case.arguments);
 
-    assert_warning_event(
-        &failure.trace.events,
-        "malformed_trailing_arguments",
-        &[("flag", "--refactoring"), ("reason", "interleaved")],
-    );
+    assert_warning_event(&failure.trace.events, case.event, case.fields);
     assert_eq!(
-        failure.metrics.malformed_trailing_arguments(),
+        (case.read)(&failure.metrics),
         1,
-        "malformed-trailing-arguments counter"
+        "{} counter",
+        case.counter_name
     );
 }

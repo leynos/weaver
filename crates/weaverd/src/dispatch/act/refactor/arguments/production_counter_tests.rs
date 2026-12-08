@@ -101,6 +101,8 @@ const PRODUCTION_COUNTERS: [(&str, CounterReader); 7] = [
     ]),
     "unsupported_refactoring"
 )]
+// FIXME(`#148`): `#[serial]` required until global AtomicU64 metrics statics are
+// replaced with an encapsulated metrics actor or registry.
 #[serial]
 fn production_counters_increment_for_invalid_input(
     #[case] arguments: Vec<String>,
