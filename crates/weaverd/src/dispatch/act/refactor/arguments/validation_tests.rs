@@ -138,7 +138,11 @@ mod metric_tests {
                 );
             }
         }
-        assert_eq!(metrics.position_parse_errors(), 0);
+        assert_eq!(
+            metrics.position_parse_errors(),
+            0,
+            "position parse errors should stay at zero"
+        );
     }
 
     #[test]
@@ -160,8 +164,16 @@ mod metric_tests {
         for counter in FailureCounter::ALL {
             assert_eq!(counter.count(&metrics), 0, "{} count", counter.name());
         }
-        assert_eq!(metrics.position_parse_errors(), 0);
-        assert_eq!(metrics.position_conversion_errors(), 0);
+        assert_eq!(
+            metrics.position_parse_errors(),
+            0,
+            "position parse errors should stay at zero"
+        );
+        assert_eq!(
+            metrics.position_conversion_errors(),
+            0,
+            "position conversion errors should stay at zero"
+        );
     }
 }
 
@@ -210,9 +222,13 @@ mod tracing_tests {
         });
 
         let warning = event_named(&trace.events, "unsupported_provider");
-        assert_eq!(warning.level, Level::WARN);
-        assert_eq!(warning.target, DISPATCH_TARGET);
-        assert_eq!(event_field(warning, "provider"), "missing-provider");
+        assert_eq!(warning.level, Level::WARN, "warning level");
+        assert_eq!(warning.target, DISPATCH_TARGET, "warning target");
+        assert_eq!(
+            event_field(warning, "provider"),
+            "missing-provider",
+            "provider field"
+        );
         assert!(
             warning
                 .span_path
@@ -251,7 +267,8 @@ mod tracing_tests {
             .expect("parse span should be created");
         assert_eq!(
             span.fields.get("argument_count").map(String::as_str),
-            Some("2")
+            Some("2"),
+            "parse span argument count"
         );
     }
 
@@ -264,9 +281,13 @@ mod tracing_tests {
         });
 
         let warning = event_named(&trace.events, "missing_required_flags");
-        assert_eq!(warning.level, Level::WARN);
-        assert_eq!(warning.target, DISPATCH_TARGET);
-        assert_eq!(event_field(warning, "flag"), "--provider");
-        assert_eq!(metrics.missing_required_flags(), 1);
+        assert_eq!(warning.level, Level::WARN, "warning level");
+        assert_eq!(warning.target, DISPATCH_TARGET, "warning target");
+        assert_eq!(event_field(warning, "flag"), "--provider", "flag field");
+        assert_eq!(
+            metrics.missing_required_flags(),
+            1,
+            "missing-required-flag counter"
+        );
     }
 }
