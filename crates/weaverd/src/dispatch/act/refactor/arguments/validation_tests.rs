@@ -17,6 +17,7 @@ mod metric_tests {
     enum FailureCounter {
         MissingRequiredFlags,
         MissingFlagValue,
+        PositionParseError,
         ConflictingPositionArguments,
         MalformedTrailingArguments,
         UnsupportedProvider,
@@ -25,9 +26,10 @@ mod metric_tests {
 
     impl FailureCounter {
         /// Every counter a rejected request may increment.
-        const ALL: [Self; 6] = [
+        const ALL: [Self; 7] = [
             Self::MissingRequiredFlags,
             Self::MissingFlagValue,
+            Self::PositionParseError,
             Self::ConflictingPositionArguments,
             Self::MalformedTrailingArguments,
             Self::UnsupportedProvider,
@@ -39,6 +41,7 @@ mod metric_tests {
             match self {
                 Self::MissingRequiredFlags => metrics.missing_required_flags(),
                 Self::MissingFlagValue => metrics.missing_flag_values(),
+                Self::PositionParseError => metrics.position_parse_errors(),
                 Self::ConflictingPositionArguments => metrics.conflicting_position_arguments(),
                 Self::MalformedTrailingArguments => metrics.malformed_trailing_arguments(),
                 Self::UnsupportedProvider => metrics.unsupported_providers(),
@@ -51,6 +54,7 @@ mod metric_tests {
             match self {
                 Self::MissingRequiredFlags => "missing_required_flags",
                 Self::MissingFlagValue => "missing_flag_value",
+                Self::PositionParseError => "position_parse_error",
                 Self::ConflictingPositionArguments => "conflicting_position_arguments",
                 Self::MalformedTrailingArguments => "malformed_trailing_arguments",
                 Self::UnsupportedProvider => "unsupported_provider",
@@ -85,6 +89,13 @@ mod metric_tests {
     #[case::missing_flag_value(
         args(&["--provider", "rope", "--refactoring", "rename", "--file"]),
         FailureCounter::MissingFlagValue
+    )]
+    #[case::invalid_position(
+        args(&[
+            "--provider", "rope", "--refactoring", "rename",
+            "--file", "src/main.py", "--position", "1",
+        ]),
+        FailureCounter::PositionParseError
     )]
     #[case::conflicting_position_arguments(
         args(&[
@@ -138,11 +149,6 @@ mod metric_tests {
                 );
             }
         }
-        assert_eq!(
-            metrics.position_parse_errors(),
-            0,
-            "position parse errors should stay at zero"
-        );
     }
 
     #[test]
@@ -164,11 +170,6 @@ mod metric_tests {
         for counter in FailureCounter::ALL {
             assert_eq!(counter.count(&metrics), 0, "{} count", counter.name());
         }
-        assert_eq!(
-            metrics.position_parse_errors(),
-            0,
-            "position parse errors should stay at zero"
-        );
         assert_eq!(
             metrics.position_conversion_errors(),
             0,
@@ -289,5 +290,29 @@ mod tracing_tests {
             1,
             "missing-required-flag counter"
         );
+    }
+
+    #[test]
+    fn invalid_position_emits_warning_with_the_offending_value() {
+        let metrics = CountingRefactorMetrics::default();
+        let arguments = args(&[
+            "--provider",
+            "rope",
+            "--refactoring",
+            "rename",
+            "--file",
+            "src/main.py",
+            "--position",
+            "1",
+        ]);
+        let trace = capture_trace(|| {
+            let _error = parse_refactor_args(&arguments, &metrics);
+        });
+
+        let warning = event_named(&trace.events, "invalid_position");
+        assert_eq!(warning.level, Level::WARN, "warning level");
+        assert_eq!(warning.target, DISPATCH_TARGET, "warning target");
+        assert_eq!(event_field(warning, "position"), "1", "position field");
+        assert_eq!(metrics.position_parse_errors(), 1, "position parse counter");
     }
 }
