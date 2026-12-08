@@ -1249,13 +1249,17 @@ warnings appear under the default `info` log filter.
 Accepted decisions emit `debug!` events. Enable them with
 `--log-filter 'info,weaverd::dispatch=debug'`.
 
-The `malformed_trailing_arguments` warning records only a reason and a
-rejected-token count, not the raw tokens. The `DispatchError` text may still
-include the offending tokens.
+The `malformed_trailing_arguments` warning has two shapes. An invalid trailing
+token emits `reason = "invalid_key_value"` with a `rejected_count`; an
+interleaved trailing argument emits `reason = "interleaved"` with the offending
+`flag`, but no count. Neither shape logs the raw token values. The handler also
+logs the unchanged `DispatchError` text, which may still include the offending
+tokens.
 
 The command error text, exit status, and JSONL response envelope are unchanged.
-The failure counters are process-local and are not exported, so operators
-cannot read them until an exporter is added.
+The failure counters are process-local and are not exported as metrics. Debug
+logs do include a counter-increment event with the current count and an
+`act refactor metrics snapshot` when a request enters the handler.
 
 ### Parameter semantics and valid values
 
