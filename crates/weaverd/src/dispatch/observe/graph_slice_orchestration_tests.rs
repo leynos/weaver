@@ -8,6 +8,7 @@
 
 use std::path::PathBuf;
 
+use rstest::rstest;
 use serde_json::Value;
 use weaver_cards::{SymbolCard, TreeSitterCardExtractor};
 
@@ -154,8 +155,13 @@ fn orchestrates_extraction_discovery_and_enrichment_without_infrastructure() {
     );
 }
 
-#[test]
-fn structure_detail_skips_enrichment_entirely() {
+#[rstest]
+#[case::structure_skips_enrichment("structure", 0)]
+#[case::degraded_enrichment_still_attempts("semantic", 2)]
+fn detail_level_and_outcome_control_enrichment(
+    #[case] detail: &str,
+    #[case] expected_attempts: usize,
+) {
     let source = StubSource {
         result: Ok(two_function_source()),
     };
@@ -165,42 +171,9 @@ fn structure_detail_skips_enrichment_entirely() {
             "--position",
             "1:4",
             "--entry-detail",
-            "structure",
+            detail,
             "--node-detail",
-            "structure",
-        ],
-    )
-    .expect("build request");
-    let mut backend = StubBackend::new(EnrichmentOutcome::Enriched);
-
-    let (status, payload) = dispatch_success(&source, &mut backend, &request).expect("dispatch");
-
-    assert_eq!(status, 0, "expected a success status");
-    assert!(
-        backend.enriched_symbols.is_empty(),
-        "detail below semantic must not reach the backend adapter"
-    );
-    let sources = card_sources(&payload, 0).expect("entry card provenance sources");
-    assert!(
-        !sources.iter().any(|source_name| source_name == "lsp_hover"),
-        "un-enriched cards must not claim lsp_hover provenance"
-    );
-}
-
-#[test]
-fn degraded_enrichment_does_not_claim_lsp_provenance() {
-    let source = StubSource {
-        result: Ok(two_function_source()),
-    };
-    let request = request(
-        "file:///virtual/slice.rs",
-        &[
-            "--position",
-            "1:4",
-            "--entry-detail",
-            "semantic",
-            "--node-detail",
-            "semantic",
+            detail,
         ],
     )
     .expect("build request");
@@ -211,13 +184,13 @@ fn degraded_enrichment_does_not_claim_lsp_provenance() {
     assert_eq!(status, 0, "expected a success status");
     assert_eq!(
         backend.enriched_symbols.len(),
-        2,
-        "a degraded attempt is still an attempt"
+        expected_attempts,
+        "enrichment attempts at {detail} detail"
     );
     let sources = card_sources(&payload, 0).expect("entry card provenance sources");
     assert!(
         !sources.iter().any(|source_name| source_name == "lsp_hover"),
-        "degraded enrichment must not claim lsp_hover provenance"
+        "skipped or degraded enrichment must not claim lsp_hover provenance"
     );
 }
 
