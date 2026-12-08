@@ -1,0 +1,295 @@
+//! Validation decisions are visible as structured events inside spans.
+
+use tracing::Level;
+
+use super::{parse_refactor_args, tests::args};
+use crate::dispatch::{
+    act::refactor::metrics::CountingRefactorMetrics,
+    router::DISPATCH_TARGET,
+    trace_capture::{CapturedEvent, CapturedSpan, CapturedTrace, capture_trace},
+};
+
+fn event_named<'a>(events: &'a [CapturedEvent], name: &str) -> &'a CapturedEvent {
+    events
+        .iter()
+        .find(|event| event.fields.get("event").map(String::as_str) == Some(name))
+        .expect("expected the named event")
+}
+
+fn event_field<'a>(event: &'a CapturedEvent, name: &str) -> &'a str {
+    event
+        .fields
+        .get(name)
+        .map(String::as_str)
+        .expect("expected the named event field")
+}
+
+/// The metrics and captured trace from one rejected parse.
+struct ParseFailureTrace {
+    /// Metrics recorded during the parse.
+    metrics: CountingRefactorMetrics,
+    /// Events and spans captured during the parse.
+    trace: CapturedTrace,
+}
+
+fn parse_failure_trace(arguments: &[String]) -> ParseFailureTrace {
+    let metrics = CountingRefactorMetrics::default();
+    let trace = capture_trace(|| {
+        let _error = parse_refactor_args(arguments, &metrics);
+    });
+    ParseFailureTrace { metrics, trace }
+}
+
+#[track_caller]
+fn assert_warning(event: &CapturedEvent) {
+    assert_eq!(event.level, Level::WARN, "warning level");
+    assert_eq!(event.target, DISPATCH_TARGET, "warning target");
+}
+
+#[track_caller]
+fn assert_warning_event<'a>(
+    events: &'a [CapturedEvent],
+    name: &str,
+    expected_fields: &[(&str, &str)],
+) -> &'a CapturedEvent {
+    let warning = event_named(events, name);
+    assert_warning(warning);
+    assert_event_fields(warning, expected_fields);
+    warning
+}
+
+#[track_caller]
+fn assert_event_fields(event: &CapturedEvent, expected: &[(&str, &str)]) {
+    for (name, value) in expected {
+        assert_eq!(event_field(event, name), *value, "{name} field");
+    }
+}
+
+#[track_caller]
+fn assert_inside_spans(event: &CapturedEvent, spans: &[CapturedSpan], names: &[&str]) {
+    for name in names {
+        assert!(
+            event.span_path.iter().any(|span| span == *name),
+            "warning should be recorded inside the {name} span"
+        );
+        assert!(
+            spans.iter().any(|span| span.name == *name),
+            "{name} span should be created"
+        );
+    }
+}
+
+#[test]
+fn unsupported_provider_emits_warning_inside_validation_span() {
+    let failure = parse_failure_trace(&args(&[
+        "--provider",
+        "missing-provider",
+        "--refactoring",
+        "rename",
+        "--file",
+        "src/main.py",
+        "--position",
+        "1:1",
+    ]));
+
+    let warning = assert_warning_event(
+        &failure.trace.events,
+        "unsupported_provider",
+        &[("kind", "provider"), ("value", "missing-provider")],
+    );
+    assert_inside_spans(
+        warning,
+        &failure.trace.spans,
+        &["parse_refactor_args", "validate_provider"],
+    );
+}
+
+#[test]
+fn parse_span_records_the_argument_count() {
+    let failure = parse_failure_trace(&args(&["--provider", "rope"]));
+
+    let span = failure
+        .trace
+        .spans
+        .iter()
+        .find(|span| span.name == "parse_refactor_args")
+        .expect("parse span should be created");
+    assert_eq!(
+        span.fields.get("argument_count").map(String::as_str),
+        Some("2"),
+        "parse span argument count"
+    );
+}
+
+#[test]
+fn missing_required_flag_emits_warning_with_the_missing_flag() {
+    let failure = parse_failure_trace(&args(&["--refactoring", "rename"]));
+
+    assert_warning_event(
+        &failure.trace.events,
+        "missing_required_flags",
+        &[("flag", "--provider")],
+    );
+    assert_eq!(
+        failure.metrics.missing_required_flags(),
+        1,
+        "missing-required-flag counter"
+    );
+}
+
+#[test]
+fn invalid_position_emits_warning_with_the_offending_value() {
+    let failure = parse_failure_trace(&args(&[
+        "--provider",
+        "rope",
+        "--refactoring",
+        "rename",
+        "--file",
+        "src/main.py",
+        "--position",
+        "1",
+    ]));
+
+    assert_warning_event(
+        &failure.trace.events,
+        "invalid_position",
+        &[("position", "1")],
+    );
+    assert_eq!(
+        failure.metrics.position_parse_errors(),
+        1,
+        "position parse counter"
+    );
+}
+
+#[test]
+fn malformed_trailing_arguments_redact_token_values() {
+    let failure = parse_failure_trace(&args(&[
+        "--provider",
+        "rope",
+        "--refactoring",
+        "rename",
+        "--file",
+        "src/main.py",
+        "--position",
+        "1:1",
+        "secret-token",
+    ]));
+
+    let warning = assert_warning_event(
+        &failure.trace.events,
+        "malformed_trailing_arguments",
+        &[("reason", "invalid_key_value"), ("rejected_count", "1")],
+    );
+    assert!(
+        !warning
+            .fields
+            .values()
+            .any(|value| value.contains("secret-token")),
+        "warning must not log trailing argument values"
+    );
+}
+
+#[test]
+fn unsupported_refactoring_emits_warning_inside_validation_span() {
+    let failure = parse_failure_trace(&args(&[
+        "--provider",
+        "rope",
+        "--refactoring",
+        "extract-method",
+        "--file",
+        "src/main.py",
+        "--position",
+        "1:1",
+    ]));
+
+    let warning = assert_warning_event(
+        &failure.trace.events,
+        "unsupported_refactoring",
+        &[("kind", "refactoring"), ("value", "extract-method")],
+    );
+    assert_inside_spans(
+        warning,
+        &failure.trace.spans,
+        &["parse_refactor_args", "validate_refactoring"],
+    );
+    assert_eq!(
+        failure.metrics.unsupported_refactorings(),
+        1,
+        "unsupported-refactoring counter"
+    );
+}
+
+#[test]
+fn missing_flag_value_emits_warning_with_the_flag() {
+    let failure = parse_failure_trace(&args(&[
+        "--provider",
+        "rope",
+        "--refactoring",
+        "rename",
+        "--file",
+    ]));
+
+    assert_warning_event(
+        &failure.trace.events,
+        "missing_flag_value",
+        &[("flag", "--file")],
+    );
+    assert_eq!(
+        failure.metrics.missing_flag_values(),
+        1,
+        "missing-flag-value counter"
+    );
+}
+
+#[test]
+fn conflicting_position_arguments_emit_warning() {
+    let failure = parse_failure_trace(&args(&[
+        "--provider",
+        "rope",
+        "--refactoring",
+        "rename",
+        "--file",
+        "src/main.py",
+        "--position",
+        "1:1",
+        "offset=4",
+    ]));
+
+    assert_warning_event(
+        &failure.trace.events,
+        "conflicting_position_arguments",
+        &[("flag", "--position"), ("conflicting", "offset=")],
+    );
+    assert_eq!(
+        failure.metrics.conflicting_position_arguments(),
+        1,
+        "conflicting-position counter"
+    );
+}
+
+#[test]
+fn interleaved_trailing_arguments_emit_warning() {
+    let failure = parse_failure_trace(&args(&[
+        "--provider",
+        "rope",
+        "new_name=woven",
+        "--refactoring",
+        "rename",
+        "--file",
+        "src/main.py",
+        "--position",
+        "1:1",
+    ]));
+
+    assert_warning_event(
+        &failure.trace.events,
+        "malformed_trailing_arguments",
+        &[("flag", "--refactoring"), ("reason", "interleaved")],
+    );
+    assert_eq!(
+        failure.metrics.malformed_trailing_arguments(),
+        1,
+        "malformed-trailing-arguments counter"
+    );
+}

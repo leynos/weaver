@@ -159,6 +159,13 @@ fn validate_position_contract(
             "refactor rename must not supply both '--position' and deprecated 'offset='",
         ));
     }
+    debug!(
+        target: DISPATCH_TARGET,
+        event = "position_contract_accepted",
+        position_present = position.is_some(),
+        offset_present = has_offset,
+        "act refactor position contract accepted"
+    );
     Ok(())
 }
 /// Rejects trailing arguments that are not `KEY=VALUE` pairs.
@@ -176,6 +183,12 @@ fn validate_trailing_extra_arguments(
         .filter(|argument| !is_valid_extra_argument(argument))
         .collect();
     if invalid_extra_arguments.is_empty() {
+        debug!(
+            target: DISPATCH_TARGET,
+            event = "trailing_arguments_accepted",
+            argument_count = extra.len(),
+            "act refactor trailing arguments accepted"
+        );
         return Ok(());
     }
     let offending_tokens = invalid_extra_arguments
@@ -345,6 +358,10 @@ fn has_deprecated_offset_argument(arguments: &[String]) -> bool {
 }
 
 #[cfg(test)]
+mod production_counter_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tracing_tests;
 #[cfg(test)]
 mod validation_tests;

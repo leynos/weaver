@@ -287,7 +287,7 @@ fn test_counter_values() -> [u64; 8] {
 }
 
 #[cfg(test)]
-fn reset_test_counters() {
+pub(super) fn reset_test_counters() {
     POSITION_PARSE_ERROR_COUNT.store(0, Ordering::Relaxed);
     POSITION_CONVERSION_ERROR_COUNT.store(0, Ordering::Relaxed);
     MISSING_REQUIRED_FLAGS_COUNT.store(0, Ordering::Relaxed);
