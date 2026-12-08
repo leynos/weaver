@@ -310,17 +310,30 @@ fn accepted_path_emits_debug_decisions_and_validation_span() {
             parse_refactor_args(&arguments, &metrics).expect("valid arguments should parse");
     });
 
-    for event_name in [
-        "flag_accepted",
-        "position_accepted",
-        "position_contract_accepted",
-        "trailing_arguments_accepted",
-        "provider_supported",
-        "refactoring_supported",
-    ] {
+    let cases: [(&str, &[(&str, &str)]); 6] = [
+        ("flag_accepted", &[("flag", "--provider")]),
+        ("position_accepted", &[("position", "1:1")]),
+        (
+            "position_contract_accepted",
+            &[("position_present", "true"), ("offset_present", "false")],
+        ),
+        ("trailing_arguments_accepted", &[("argument_count", "1")]),
+        (
+            "provider_supported",
+            &[("kind", "provider"), ("value", "rope")],
+        ),
+        (
+            "refactoring_supported",
+            &[("kind", "refactoring"), ("value", "rename")],
+        ),
+    ];
+
+    for (event_name, expected_fields) in cases {
         let event = event_named(&trace.events, event_name);
         assert_eq!(event.level, Level::DEBUG, "{event_name} level");
         assert_eq!(event.target, DISPATCH_TARGET, "{event_name} target");
+        assert_inside_spans(event, &trace.spans, &["parse_refactor_args"]);
+        assert_event_fields(event, expected_fields);
     }
     assert!(
         trace
