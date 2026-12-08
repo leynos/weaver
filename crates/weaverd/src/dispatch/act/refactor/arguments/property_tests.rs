@@ -98,11 +98,14 @@ proptest! {
             let _error = parse_refactor_args(&arguments, &metrics);
         });
 
-        let warning = trace.events.iter().find(|event| {
-            event.fields.get("event").map(String::as_str)
-                == Some("malformed_trailing_arguments")
-        });
-        let warning = warning.expect("rejected token should emit a warning");
+        let warning = trace
+            .events
+            .iter()
+            .find(|event| {
+                event.fields.get("event").map(String::as_str)
+                    == Some("malformed_trailing_arguments")
+            })
+            .expect("rejected token should emit a warning");
         for value in warning.fields.values() {
             prop_assert!(
                 !value.contains(&token),
