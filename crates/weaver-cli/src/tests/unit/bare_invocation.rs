@@ -10,7 +10,7 @@ use std::{
     process::ExitCode,
 };
 
-use ortho_config::{FluentLocalizer, Localizer, NoOpLocalizer};
+use ortho_config::{Localizer, NoOpLocalizer};
 use rstest::{fixture, rstest};
 use weaver_config::Config;
 
@@ -20,7 +20,7 @@ use crate::{
     ConfigLoader,
     IoStreams,
     handle_preflight,
-    localizer::{WEAVER_EN_US, write_bare_help},
+    localizer::{try_build_localizer, write_bare_help},
     run_with_loader,
     tests::support,
 };
@@ -143,8 +143,7 @@ fn assert_help_text(localizer: &dyn Localizer) -> anyhow::Result<()> {
 #[case::fluent_catalogue(true)]
 fn write_bare_help_produces_english(#[case] use_fluent: bool) {
     if use_fluent {
-        let localizer = FluentLocalizer::with_en_us_defaults([WEAVER_EN_US])
-            .expect("embedded Fluent catalogue must parse");
+        let localizer = try_build_localizer().expect("embedded Fluent catalogue must parse");
         assert_help_text(&localizer).expect("Fluent bare help must contain all expected fragments");
     } else {
         assert_help_text(&NoOpLocalizer)
@@ -188,8 +187,7 @@ fn config_only_invocation_emits_bare_help() {
 /// produce identical output, guarding against desynchronization.
 #[test]
 fn fluent_and_fallback_outputs_are_identical() {
-    let fluent_localizer = FluentLocalizer::with_en_us_defaults([WEAVER_EN_US])
-        .expect("embedded Fluent catalogue must parse");
+    let fluent_localizer = try_build_localizer().expect("embedded Fluent catalogue must parse");
     let fluent_output = render_help(&fluent_localizer).expect("Fluent help must render as UTF-8");
     let fallback_output = render_help(&NoOpLocalizer).expect("fallback help must render as UTF-8");
     assert_eq!(

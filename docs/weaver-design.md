@@ -967,6 +967,20 @@ embedded mandatory `en-US` bundle and optional consumer bundles under
 deterministically when a message is missing. `NoOpLocalizer` remains the final
 safety net so the CLI never crashes because of a malformed translation bundle.
 
+The runtime builder disables Fluent's Unicode bidirectional isolation marks for
+the `en-US` catalogue with `with_use_isolating(false)`. The U+2068 FIRST STRONG
+ISOLATE and U+2069 POP DIRECTIONAL ISOLATE characters that Fluent otherwise
+inserts around interpolated values are invisible in terminals but break
+ASCII-only output, snapshot comparisons, and `grep`. Weaver ships only an
+`en-US` (left-to-right) catalogue today, so mixed-direction values embedded in
+English diagnostics lose that protection; the trade-off is accepted for
+`en-US`. When a right-to-left catalogue is introduced, its localizer must keep
+Fluent isolation enabled so mixed-direction text retains that protection. The
+setting also preserves any isolation controls supplied by the caller, whereas
+the previous post-format workaround removed them from the interpolated value as
+well. This setting replaces the temporary per-call workaround whose removal
+gate was issue #452.
+
 Clap integration should use `Cli::command().localize(&localizer)` for help text
 and `localize_clap_error_with_command` for parse and validation errors. Manual
 surfaces such as bare-invocation help, lifecycle guidance, and daemon-side
@@ -3071,6 +3085,20 @@ incremental progression.
 - C# Project. (n.d.). `csharp/language-server`: Issue #2612.
 
 ### C. Design Decision Log
+
+#### 2026-12-09: Disable Fluent isolation marks in CLI output
+
+Weaver adopts OrthoConfig's `with_use_isolating(false)` for its `en-US` runtime
+`FluentLocalizerBuilder`, replacing the private `strip_bidi_isolates`
+post-processing workaround in `discoverability.rs`. Interpolated values now
+stay plain text for terminals, snapshot comparisons, and `grep`. The only
+shipped catalogue is `en-US`, which is left-to-right. Disabling isolation gives
+up Fluent's mixed-direction protection for values embedded in English
+diagnostics, and that trade-off is accepted for `en-US`. When a right-to-left
+catalogue is introduced, its localizer must keep Fluent isolation enabled.
+Values supplied by callers are preserved verbatim, including any isolation
+controls they contain; the former post-format workaround removed those controls
+from the value as well. Tracked by issue #452.
 
 #### 2026-12-02: Adopt `ortho_config` v0.12.0 without adding capabilities
 

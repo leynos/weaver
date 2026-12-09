@@ -12,7 +12,7 @@ use crate::{
         write_missing_operation_guidance,
         write_unknown_domain_guidance,
     },
-    localizer::WEAVER_EN_US,
+    localizer::try_build_localizer,
 };
 
 #[rstest]
@@ -38,9 +38,7 @@ fn suggestion_for_unknown_domain_cases(#[case] input: &str, #[case] expected: Op
     assert_eq!(suggestion_for_unknown_domain(input), expected);
 }
 
-fn fluent_localizer() -> Result<FluentLocalizer> {
-    Ok(FluentLocalizer::with_en_us_defaults([WEAVER_EN_US])?)
-}
+fn fluent_localizer() -> Result<FluentLocalizer> { Ok(try_build_localizer()?) }
 
 fn assert_single_error_prefix(output: &str) -> Result<()> {
     ensure!(
@@ -121,6 +119,25 @@ fn fluent_unknown_domain_guidance_has_single_error_prefix() {
         "weaver --help",
     )
     .expect("unknown-domain guidance must have three parts");
+}
+
+/// Disabling Fluent isolation must not rewrite the caller's value: isolation
+/// controls supplied in a domain stay in the rendered guidance.
+#[test]
+fn unknown_domain_guidance_preserves_isolation_controls_in_the_supplied_value() -> Result<()> {
+    let localizer = fluent_localizer()?;
+    let domain = "unknown\u{2068}domain\u{2069}";
+    let mut buffer = Vec::new();
+
+    let emitted = write_unknown_domain_guidance(&mut buffer, &localizer, domain)?;
+
+    ensure!(emitted, "unknown domain should emit guidance");
+    let output = String::from_utf8(buffer)?;
+    ensure!(
+        output.contains("error: unknown domain 'unknown\u{2068}domain\u{2069}'"),
+        "the supplied domain must be preserved verbatim: {output:?}"
+    );
+    Ok(())
 }
 
 #[test]

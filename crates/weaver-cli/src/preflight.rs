@@ -116,11 +116,11 @@ mod tests {
 
     use std::{io, io::Write};
 
-    use ortho_config::{FluentLocalizer, Localizer};
+    use ortho_config::Localizer;
     use rstest::{fixture, rstest};
 
     use super::handle_preflight;
-    use crate::{AppError, Cli, OutputFormat, localizer::WEAVER_EN_US};
+    use crate::{AppError, Cli, OutputFormat, localizer::try_build_localizer};
 
     enum ExpectedPreflightResult {
         Continue,
@@ -176,7 +176,7 @@ mod tests {
     /// Returns a `Result` (rather than panicking) so callers decide how to
     /// report a malformed catalogue, per the fallible-fixture convention.
     fn test_localizer() -> anyhow::Result<impl Localizer> {
-        let localizer = FluentLocalizer::with_en_us_defaults([WEAVER_EN_US])?;
+        let localizer = try_build_localizer()?;
         Ok(localizer)
     }
 

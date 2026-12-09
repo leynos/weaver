@@ -207,6 +207,19 @@ failed to load configuration: multiple configuration errors:
 string "yes", expected a boolean
 ```
 
+### Localized output
+
+Weaver's human-facing help and diagnostics are localized where a catalogue
+provides the message. The default `en-US` catalogue ships with the CLI. Weaver
+disables Fluent's bidirectional isolation for its `en-US` runtime localizer, so
+interpolated values in localized diagnostics and guidance contain no invisible
+control characters. This keeps output pipeable through `grep`, comparable in
+snapshots, and clean in logs. The trade-off is that mixed-direction values
+embedded in English diagnostics lose Fluent's protection. When a right-to-left
+catalogue is introduced, it will keep isolation enabled. Values supplied to
+messages are preserved verbatim, including any isolation controls they already
+contain.
+
 ## Defaults
 
 - **Daemon socket:** On Unix-like targets, the daemon listens on
