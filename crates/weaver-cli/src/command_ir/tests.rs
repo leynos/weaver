@@ -3,7 +3,6 @@
 use std::sync::Arc;
 
 use ortho_config::{
-    FluentLocalizer,
     Localizer,
     MapEnv,
     OrthoConfig,
@@ -26,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use super::{MAX_COMMAND_DEPTH, ProjectionError, field_metadata, project};
 use crate::{
     command_tree::{self, CommandArgument, CommandNode, CommandSemantics},
-    localizer::WEAVER_EN_US,
+    localizer::try_build_localizer,
 };
 
 #[test]
@@ -197,8 +196,7 @@ fn boolean_cli_value_rejects_space_separated_false() {
 
 #[test]
 fn every_projected_identifier_resolves_from_the_embedded_catalogue() {
-    let localizer = FluentLocalizer::with_en_us_defaults([WEAVER_EN_US])
-        .expect("embedded Fluent catalogue must parse");
+    let localizer = try_build_localizer().expect("embedded Fluent catalogue must parse");
     let metadata = project(command_tree::root()).expect("built-in command tree should be bounded");
 
     assert_identifiers_resolve(&metadata, &localizer);
@@ -206,8 +204,7 @@ fn every_projected_identifier_resolves_from_the_embedded_catalogue() {
 
 #[test]
 fn unresolved_identifiers_are_not_silently_accepted_by_the_test_helper() {
-    let localizer = FluentLocalizer::with_en_us_defaults([WEAVER_EN_US])
-        .expect("embedded Fluent catalogue must parse");
+    let localizer = try_build_localizer().expect("embedded Fluent catalogue must parse");
 
     assert!(
         localizer

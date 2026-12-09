@@ -153,6 +153,14 @@ fn typo_domain_suggests_closest_known_domain() {
         !stderr.contains("Waiting for daemon start..."),
         "stderr should not contain daemon startup message"
     );
+    assert!(
+        !stderr.contains('\u{2068}'),
+        "stderr must not contain FIRST STRONG ISOLATE"
+    );
+    assert!(
+        !stderr.contains('\u{2069}'),
+        "stderr must not contain POP DIRECTIONAL ISOLATE"
+    );
 }
 
 #[test]

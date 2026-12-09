@@ -70,12 +70,6 @@ pub(crate) fn operations_for_domain(domain: KnownDomain) -> Option<&'static [&'s
     domain.operations()
 }
 
-/// Strips Unicode bidirectional isolate controls from localized text.
-///
-/// Terminals render those controls as visible artefacts around embedded
-/// values, so guidance text removes them before writing.
-fn strip_bidi_isolates(text: &str) -> String { text.replace(['\u{2068}', '\u{2069}'], "") }
-
 /// Maps a catalogue domain name to its [`KnownDomain`] variant.
 ///
 /// Panics when the catalogue contains a domain this mapping does not cover,
@@ -191,17 +185,17 @@ pub(crate) fn write_missing_operation_guidance<W: Write>(
     args.insert("domain", domain_name.into());
     args.insert("hint_operation", (*hint_operation).into());
 
-    let problem = strip_bidi_isolates(&localizer.message(
+    let problem = localizer.message(
         "weaver-domain-guidance-missing-operation-error",
         Some(&args),
         &format!("operation required for domain '{domain_name}'"),
-    ));
+    );
 
-    let available_operations = strip_bidi_isolates(&localizer.message(
+    let available_operations = localizer.message(
         "weaver-domain-guidance-available-operations",
         None,
         "Available operations:",
-    ));
+    );
 
     let mut alternatives = vec![available_operations];
     for operation in operations {
@@ -230,17 +224,17 @@ pub(crate) fn write_unknown_domain_guidance<W: Write>(
     let valid_domains = valid_domains_list();
     args.insert("domains", valid_domains.as_str().into());
 
-    let problem = strip_bidi_isolates(&localizer.message(
+    let problem = localizer.message(
         "weaver-domain-guidance-unknown-domain-error",
         Some(&args),
         &format!("unknown domain '{domain}'"),
-    ));
+    );
 
-    let valid_domains_message = strip_bidi_isolates(&localizer.message(
+    let valid_domains_message = localizer.message(
         "weaver-domain-guidance-valid-domains",
         Some(&args),
         &format!("Valid domains: {valid_domains}"),
-    ));
+    );
 
     let mut alternatives = vec![valid_domains_message];
 
@@ -248,11 +242,11 @@ pub(crate) fn write_unknown_domain_guidance<W: Write>(
     let next_command = if let Some(suggested_domain) = suggestion_for_unknown_domain(domain) {
         let suggested_domain_str = suggested_domain.as_str();
         args.insert("suggested_domain", suggested_domain_str.into());
-        let suggestion = strip_bidi_isolates(&localizer.message(
+        let suggestion = localizer.message(
             "weaver-domain-guidance-did-you-mean-domain",
             Some(&args),
             &format!("Did you mean '{suggested_domain_str}'?"),
-        ));
+        );
         alternatives.push(suggestion);
         let Some(hint_op) = suggested_domain
             .operations()
