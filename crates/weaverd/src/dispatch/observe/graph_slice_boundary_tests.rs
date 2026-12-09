@@ -134,7 +134,7 @@ fn direct_outside_path_returns_invalid_arguments(
 
 /// A symlink planted inside the workspace must not expose a target outside it.
 ///
-/// The boundary check runs after canonicalisation, so the rejection is based on
+/// The boundary check runs after canonicalization, so the rejection is based on
 /// where the link really points. The error must name only the link's final
 /// component; echoing the absolute path would leak the daemon's directory
 /// layout to the client.

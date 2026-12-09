@@ -1772,7 +1772,7 @@ enriched before discovery; included sibling cards are enriched immediately after
 ### 18.5 Source resolution and error mapping
 
 `graph_slice/file_adapter.rs` turns the client-supplied `file://` URI into a
-readable path. `FileSourceAdapter::resolve` canonicalises the target and
+readable path. `FileSourceAdapter::resolve` canonicalizes the target and
 compares it with the retained workspace root using `starts_with`, so symlinks
 and `..` components cannot escape the workspace. This follows the §2.1.12
 principle that a client path is untrusted input and must not become filesystem
@@ -1811,7 +1811,7 @@ is used only for the boundary check and the capability-scoped read.
 
 `map_extraction_error` converts `CardExtractionError` variants into structured
 `GraphSliceResponse::Refusal` payloads. Failures resolving or reading the
-source file — including canonicalisation failures and boundary violations —
+source file — including canonicalization failures and boundary violations —
 arrive as `SourceError` and are converted to `DispatchError::InvalidArguments`
 at the adapter boundary, because the caller is responsible for supplying a
 valid URI pointing to a readable file inside the workspace. Extraction errors

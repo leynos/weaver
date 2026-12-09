@@ -5,7 +5,7 @@
 //! target through the boundary's retained directory capability, and converts
 //! `url` and I/O failures into [`SourceError`] at the boundary.
 //!
-//! Resolution canonicalises the requested path before checking it with
+//! Resolution canonicalizes the requested path before checking it with
 //! `starts_with` against the canonical workspace root, so symlinks and `..`
 //! components cannot reach a file outside. The URI-derived path is retained for
 //! extraction and symbol identity, matching `observe get-card`, while the
@@ -55,7 +55,7 @@ impl<'a> FileSourceAdapter<'a> {
     /// # Errors
     ///
     /// Returns a [`SourceError`] when the URI is not a `file` URI, the target
-    /// cannot be canonicalised, the canonical target escapes the workspace, or
+    /// cannot be canonicalized, the canonical target escapes the workspace, or
     /// the retained workspace binding is stale.
     pub(super) fn resolve(&self, uri: &Url) -> Result<ResolvedPath, SourceError> {
         if uri.scheme() != "file" {

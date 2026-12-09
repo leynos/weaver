@@ -66,7 +66,7 @@ remains an internal fault.
 The ports are private to `graph_slice`. Promoting them to a shared dispatch
 abstraction requires a second consumer.
 
-`FileSourceAdapter` canonicalises the target for the workspace-boundary check
+`FileSourceAdapter` canonicalizes the target for the workspace-boundary check
 and reads it through the retained `WorkspaceBoundary` capability. The
 URI-derived path is kept for extraction and symbol identity, so an alias yields
 the same `symbol_id` as `observe get-card`. Client-facing errors name only the

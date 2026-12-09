@@ -1,6 +1,19 @@
-//! Handler for `observe graph-slice` stable schema responses.
-//! Full graph traversal is deferred to later roadmap items. For the schema milestone,
-//! this handler returns a deterministic same-file slice bounded by `max_cards`.
+//! Handler for the `observe graph-slice` command and its dispatch entry point.
+//!
+//! `handle` is the composition root: it wires the production
+//! `FileSourceAdapter` and `FusionBackendAdapter` into `handle_with_adapters`,
+//! which owns the slice policy. The workspace boundary supplied by the router is
+//! threaded through the source adapter, so a client URI can only read a file
+//! inside the daemon's workspace.
+//!
+//! Submodules:
+//!
+//! - `adapter`: the `SourceAdapter` and `BackendAdapter` ports and `SourceError`.
+//! - `budget`: card-budget partitioning and the spillover frontier.
+//! - `file_adapter`: the filesystem and workspace-boundary source adapter.
+//! - `fusion_adapter`: the backend-registry adapter.
+//! - `status`: exit-status and refusal helpers.
+//! - `trace`: the handler's tracing events.
 
 use std::{collections::BTreeMap, io::Write, path::Path};
 
@@ -308,7 +321,7 @@ fn stable_card_order(left: &SymbolCard, right: &SymbolCard) -> std::cmp::Orderin
 }
 /// Applies LSP semantic enrichment to `card` when `detail` is at least `Semantic`.
 ///
-/// The detail threshold and provenance normalisation are slice policy and stay
+/// The detail threshold and provenance normalization are slice policy and stay
 /// here; the backend adapter only performs the LSP attempt. Enrichment is
 /// **best-effort**: if the LSP backend is unavailable or returns no hover
 /// information, the card is left unchanged and the function returns normally.

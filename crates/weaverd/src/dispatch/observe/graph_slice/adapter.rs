@@ -52,7 +52,7 @@ pub(super) enum SourceError {
     /// The URI cannot be represented as a local filesystem path.
     #[error("URI is not a valid file path")]
     InvalidPath,
-    /// The target could not be canonicalised or read through the workspace.
+    /// The target could not be canonicalized or read through the workspace.
     #[error("unable to read source file '{filename}': {reason}")]
     ReadFailure {
         /// Final path component of the requested file.
