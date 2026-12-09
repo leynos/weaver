@@ -61,7 +61,11 @@ capability-scoped read, returning `ResolvedSource` or `SourceError`.
 access to `FusionBackends<SemanticBackendProvider>`.
 `From<SourceError> for DispatchError` converts client-attributable failures to
 `DispatchError::InvalidArguments` at one boundary; a stale workspace binding
-remains an internal fault.
+remains an internal fault. The ports isolate filesystem operations and
+backend-registry access: the orchestration below `handle_with_adapters` names
+neither `std::io`, `url`, nor `FusionBackends`, while the composition root
+`handle` still accepts the response writer and the fused backend registry
+because that is where the production adapters are constructed.
 
 The ports are private to `graph_slice`. Promoting them to a shared dispatch
 abstraction requires a second consumer.
@@ -76,7 +80,8 @@ final path component.
 
 - The slice policy is covered by stub-adapter tests with no filesystem or
   backend.
-- `std::io`, `url`, and `FusionBackends` are confined to the adapter modules.
+- Filesystem, URL, and backend-registry operations are confined to the adapter
+  modules; the composition root only accepts the writer and registry as inputs.
 - The daemon carries one deliberate handler-local exception rather than a
   half-adopted shared abstraction.
 - A future observe handler that needs the same seam must revisit this decision

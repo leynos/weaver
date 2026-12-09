@@ -1712,7 +1712,9 @@ converts client-attributable failures into `DispatchError::InvalidArguments`
 once, because the caller is responsible for supplying a valid, readable URI
 inside the workspace. A stale workspace binding and a lost workspace prefix
 remain `DispatchError::Internal`, because the client cannot fix them. The
-orchestration therefore names neither `std::io`, `url`, nor `FusionBackends`.
+orchestration therefore names neither `std::io`, `url`, nor `FusionBackends`;
+only the composition root `handle` accepts the response writer and
+`FusionBackends`, because that is where the production adapters are constructed.
 
 The ports are private to `graph_slice`. Sibling handlers (`get-card`,
 `get-definition`) keep their direct backend access until a second consumer
@@ -1814,8 +1816,11 @@ is used only for the boundary check and the capability-scoped read.
 source file — including canonicalization failures and boundary violations —
 arrive as `SourceError` and are converted to `DispatchError::InvalidArguments`
 at the adapter boundary, because the caller is responsible for supplying a
-valid URI pointing to a readable file inside the workspace. Extraction errors
-that are not expressible as a refusal remain `DispatchError::Internal`.
+valid URI pointing to a readable file inside the workspace. A stale workspace
+binding (`StaleWorkspace`) or a lost workspace prefix (`PrefixLoss`) is an
+internal fault and becomes `DispatchError::Internal`, because the client cannot
+fix it. Extraction errors that are not expressible as a refusal remain
+`DispatchError::Internal`.
 
 ### 18.6 Stable card ordering
 

@@ -6,8 +6,10 @@
 //! and reading the requested file inside the workspace boundary, and reaching
 //! the Tree-sitter extractor and LSP host through the daemon's backend registry.
 //! Defining the ports beside the orchestration that consumes them keeps the
-//! dependency direction pointing inward: `graph_slice` names neither
-//! `std::io`, `url`, nor `FusionBackends` outside the adapter modules.
+//! dependency direction pointing inward: the orchestration names neither
+//! `std::io`, `url`, nor `FusionBackends` outside the adapter modules. The
+//! composition root `handle` still accepts the response writer and the fused
+//! backend registry, because that is where the production adapters are wired.
 //!
 //! **Ownership and reuse policy:** [`SourceAdapter`] and [`BackendAdapter`] are
 //! private to `graph_slice`. They exist so the orchestration can be tested with
