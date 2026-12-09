@@ -1,9 +1,10 @@
 //! Backend-backed adapter for `observe graph-slice`.
 //!
-//! `FusionBackendAdapter` is the only place in the handler that knows about
-//! `FusionBackends` and the daemon's `SemanticBackendProvider`. It exposes a
-//! cloned extractor handle and best-effort LSP enrichment; the orchestration
-//! decides when either is needed.
+//! `FusionBackendAdapter` is the only place in the handler that operates on
+//! `FusionBackends` and the daemon's `SemanticBackendProvider`; the composition
+//! root `handle` only accepts the registry and hands it to this adapter. The
+//! adapter exposes a cloned extractor handle and best-effort LSP enrichment;
+//! the orchestration decides when either is needed.
 
 use weaver_cards::{SymbolCard, TreeSitterCardExtractor};
 
