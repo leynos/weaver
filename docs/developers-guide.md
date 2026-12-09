@@ -2172,12 +2172,12 @@ value.
 
 Runtime diagnostics and guidance for the `en-US` catalogue are resolved through
 `crates/weaver-cli/src/localizer.rs`'s `build_localizer`, which disables
-Fluent's bidirectional isolation marks so interpolated values stay plain text
-for terminals, snapshots, and `grep`. A future right-to-left localizer must
-keep isolation enabled to retain mixed-direction protection. Values supplied by
-callers are preserved verbatim, including any isolation controls they contain.
-New localized diagnostics must reuse `try_build_localizer` or `build_localizer`
-rather than construct a `FluentLocalizer` with default isolation.
+Fluent's bidirectional isolation marks so Fluent does not wrap interpolated
+values in them. A future right-to-left localizer must keep isolation enabled to
+retain mixed-direction protection. Values supplied by callers are preserved
+verbatim, including any isolation controls they contain. New localized
+diagnostics must reuse `try_build_localizer` or `build_localizer` rather than
+construct a `FluentLocalizer` with default isolation.
 
 ### 21.5 Daemon command execution glue (`crates/weaver-cli/src/runner_glue.rs`)
 
