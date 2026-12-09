@@ -22,9 +22,9 @@ use super::{
     support::{backends_fixture, make_request, open_workspace},
 };
 #[cfg(unix)]
-use crate::dispatch::{
-    errors::DispatchError,
-    observe::graph_slice::source::{read_slice_source, resolve_file_path},
+use crate::dispatch::observe::graph_slice::{
+    adapter::SourceError,
+    file_adapter::FileSourceAdapter,
 };
 use crate::dispatch::{observe::graph_slice::handle, response::ResponseWriter};
 
@@ -134,7 +134,7 @@ fn direct_outside_path_returns_invalid_arguments(
 
 /// A symlink planted inside the workspace must not expose a target outside it.
 ///
-/// The boundary check runs after canonicalisation, so the rejection is based on
+/// The boundary check runs after canonicalization, so the rejection is based on
 /// where the link really points. The error must name only the link's final
 /// component; echoing the absolute path would leak the daemon's directory
 /// layout to the client.
@@ -180,10 +180,12 @@ fn directory_swap_between_resolution_and_read_is_rejected() -> Result<(), String
         .map_err(|error| format!("write outside source: {error}"))?;
 
     let workspace = open_workspace(&workspace_root)?;
+    let adapter = FileSourceAdapter::new(&workspace);
     let uri = Url::parse(&file_uri(&inside_dir.join("slice.rs"))?)
         .map_err(|error| format!("parse uri: {error}"))?;
-    let resolved =
-        resolve_file_path(&uri, &workspace).map_err(|error| format!("resolve source: {error}"))?;
+    let resolved = adapter
+        .resolve(&uri)
+        .map_err(|error| format!("resolve source: {error}"))?;
 
     // Keep the workspace root unchanged so the binding check still passes;
     // replace only the intermediate directory the read traverses.
@@ -196,8 +198,9 @@ fn directory_swap_between_resolution_and_read_is_rejected() -> Result<(), String
         .symlink_contents(outside.path(), "sub")
         .map_err(|error| format!("link sub: {error}"))?;
 
-    match read_slice_source(&resolved, &workspace) {
-        Err(DispatchError::InvalidArguments { message }) => {
+    match adapter.read(&resolved) {
+        Err(error @ SourceError::ReadFailure { .. }) => {
+            let message = error.to_string();
             if !message.contains("unable to read source file") || !message.contains("slice.rs") {
                 return Err(format!(
                     "error must name the unreadable file, got: {message}"
@@ -213,8 +216,6 @@ fn directory_swap_between_resolution_and_read_is_rejected() -> Result<(), String
         Ok(text) => Err(format!(
             "a directory swapped for an outside symlink must not be read, got {text:?}"
         )),
-        Err(other) => Err(format!(
-            "expected an invalid-arguments read failure, got: {other}"
-        )),
+        Err(other) => Err(format!("expected a read failure, got: {other}")),
     }
 }

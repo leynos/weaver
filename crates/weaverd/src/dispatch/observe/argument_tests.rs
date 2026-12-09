@@ -230,7 +230,10 @@ fn replaced_workspace_root_is_rejected(
 fn root_replaced_between_resolution_and_read_is_rejected(
     backends_fixture: Result<(FusionBackends<SemanticBackendProvider>, TempDir), String>,
 ) -> Result<(), String> {
-    use crate::dispatch::observe::graph_slice::source::{read_slice_source, resolve_file_path};
+    use crate::dispatch::observe::graph_slice::{
+        adapter::SourceError,
+        file_adapter::FileSourceAdapter,
+    };
 
     let (_backends, temp_dir) = backends_fixture?;
     let workspace_root = temp_dir.path().join("ws");
@@ -239,10 +242,12 @@ fn root_replaced_between_resolution_and_read_is_rejected(
     crate::tests::support::fs::write(workspace_root.join("slice.rs"), "fn main() {}\n")
         .map_err(|error| format!("write source: {error}"))?;
     let workspace = open_workspace(&workspace_root)?;
+    let adapter = FileSourceAdapter::new(&workspace);
     let uri = Url::parse(&file_uri(&workspace_root.join("slice.rs"))?)
         .map_err(|error| format!("parse uri: {error}"))?;
-    let resolved =
-        resolve_file_path(&uri, &workspace).map_err(|error| format!("resolve source: {error}"))?;
+    let resolved = adapter
+        .resolve(&uri)
+        .map_err(|error| format!("resolve source: {error}"))?;
 
     let base = cap_std::fs::Dir::open_ambient_dir(temp_dir.path(), cap_std::ambient_authority())
         .map_err(|error| format!("open base: {error}"))?;
@@ -253,9 +258,11 @@ fn root_replaced_between_resolution_and_read_is_rejected(
     crate::tests::support::fs::write(workspace_root.join("slice.rs"), "fn other() {}\n")
         .map_err(|error| format!("write replacement: {error}"))?;
 
-    match read_slice_source(&resolved, &workspace) {
-        Err(DispatchError::Internal { message })
-            if message.contains("no longer names the retained directory") =>
+    match adapter.read(&resolved) {
+        Err(error @ SourceError::StaleWorkspace { .. })
+            if error
+                .to_string()
+                .contains("no longer names the retained directory") =>
         {
             Ok(())
         }

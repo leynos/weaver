@@ -1,10 +1,10 @@
 //! Property tests for the graph-slice workspace-containment invariant.
 //!
-//! The invariant is: for any client-supplied path expression, either
-//! `resolve_file_path` rejects it, or every byte `read_slice_source` returns
-//! comes from a file inside the retained workspace. Fixed examples seed the
-//! generators but cannot cover the open-ended combination of `..`, missing
-//! components, directories, and aliases.
+//! The invariant is: for any client-supplied path expression, either the
+//! adapter's `resolve` rejects it, or every byte its `read` returns comes from
+//! a file inside the retained workspace. Fixed examples seed the generators but
+//! cannot cover the open-ended combination of `..`, missing components,
+//! directories, and aliases.
 
 use std::path::{Path, PathBuf};
 
@@ -14,8 +14,7 @@ use url::Url;
 
 use super::{argument_tests::file_uri, support::open_workspace};
 use crate::dispatch::{
-    errors::DispatchError,
-    observe::graph_slice::source::{read_slice_source, resolve_file_path},
+    observe::graph_slice::{adapter::SourceError, file_adapter::FileSourceAdapter},
     workspace::WorkspaceBoundary,
 };
 
@@ -116,18 +115,19 @@ fn fixture() -> Result<ContainmentFixture, String> {
 /// Checks the containment invariant for one generated path expression.
 fn check_containment(components: &[Component]) -> Result<(), String> {
     let fixture = fixture()?;
+    let adapter = FileSourceAdapter::new(&fixture.workspace);
     let relative = relative_path(components);
     let uri = Url::from_file_path(fixture.workspace_path.join(&relative))
         .map_err(|()| format!("file uri for {relative:?}"))?;
 
-    let resolved = match resolve_file_path(&uri, &fixture.workspace) {
+    let resolved = match adapter.resolve(&uri) {
         Ok(resolved) => resolved,
-        Err(DispatchError::InvalidArguments { .. }) => return Ok(()),
-        Err(error) => {
+        Err(SourceError::StaleWorkspace { .. } | SourceError::PrefixLoss) => {
             return Err(format!(
-                "unexpected resolution error for {relative:?}: {error}"
+                "unexpected internal resolution error for {relative:?}"
             ));
         }
+        Err(_) => return Ok(()),
     };
 
     let canonical_workspace = fixture
@@ -157,10 +157,13 @@ fn check_containment(components: &[Component]) -> Result<(), String> {
             }
         });
 
-    match read_slice_source(&resolved, &fixture.workspace) {
+    match adapter.read(&resolved) {
         Ok(text) if Some(text.as_str()) == expected => Ok(()),
         Ok(text) => Err(format!("unexpected read content {text:?} for {relative:?}")),
-        Err(DispatchError::InvalidArguments { .. }) if expected.is_none() => Ok(()),
+        Err(SourceError::StaleWorkspace { .. } | SourceError::PrefixLoss) => {
+            Err(format!("unexpected internal read error for {relative:?}"))
+        }
+        Err(_) if expected.is_none() => Ok(()),
         Err(error) => Err(format!(
             "expected content for {relative:?} but read failed: {error}"
         )),
@@ -171,12 +174,15 @@ fn check_containment(components: &[Component]) -> Result<(), String> {
 #[test]
 fn named_inside_path_is_readable() -> Result<(), String> {
     let fixture = fixture()?;
+    let adapter = FileSourceAdapter::new(&fixture.workspace);
     let uri = Url::parse(&file_uri(&fixture.workspace_path.join("inside.txt"))?)
         .map_err(|error| format!("parse uri: {error}"))?;
 
-    let resolved = resolve_file_path(&uri, &fixture.workspace)
+    let resolved = adapter
+        .resolve(&uri)
         .map_err(|error| format!("inside path must resolve: {error}"))?;
-    let text = read_slice_source(&resolved, &fixture.workspace)
+    let text = adapter
+        .read(&resolved)
         .map_err(|error| format!("inside path must be readable: {error}"))?;
     if text != "inside\n" {
         return Err(format!("expected the inside content, got {text:?}"));
@@ -188,16 +194,17 @@ fn named_inside_path_is_readable() -> Result<(), String> {
 #[test]
 fn named_parent_escape_is_rejected() -> Result<(), String> {
     let fixture = fixture()?;
+    let adapter = FileSourceAdapter::new(&fixture.workspace);
     let uri = Url::parse(&file_uri(
         &fixture.workspace_path.join("../outside/outside.txt"),
     )?)
     .map_err(|error| format!("parse uri: {error}"))?;
-    match resolve_file_path(&uri, &fixture.workspace) {
-        Err(DispatchError::InvalidArguments { .. }) => Ok(()),
-        Ok(_) => Err(String::from("parent traversal must be rejected")),
-        Err(error) => Err(format!(
-            "expected an invalid-arguments rejection, got: {error}"
+    match adapter.resolve(&uri) {
+        Err(SourceError::StaleWorkspace { .. } | SourceError::PrefixLoss) => Err(String::from(
+            "expected an outside-workspace rejection, got an internal error",
         )),
+        Err(_) => Ok(()),
+        Ok(_) => Err(String::from("parent traversal must be rejected")),
     }
 }
 
