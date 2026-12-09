@@ -154,6 +154,7 @@ mod tests {
     //! Tests for the runtime localizer's isolation settings.
 
     use ortho_config::{FluentLocalizer, LocalizationArgs, Localizer, langid};
+    use proptest::prelude::*;
 
     use super::{WEAVER_EN_US, try_build_localizer};
 
@@ -234,5 +235,33 @@ mod tests {
             rendered.contains('\u{2068}') && rendered.contains('\u{2069}'),
             "isolation must wrap interpolated values without the setting: {rendered:?}"
         );
+    }
+
+    proptest! {
+        #[test]
+        fn consumer_message_renders_any_domain_value_verbatim(value in any::<String>()) {
+            let localizer = try_build_localizer().expect("embedded Fluent catalogue must parse");
+            let mut args = LocalizationArgs::new();
+            args.insert("domain", value.as_str().into());
+
+            let rendered = localizer
+                .lookup("weaver-domain-guidance-unknown-domain-error", Some(&args))
+                .expect("embedded catalogue must resolve the interpolated message");
+
+            prop_assert_eq!(rendered, format!("unknown domain '{value}'"));
+        }
+
+        #[test]
+        fn embedded_default_message_renders_any_binary_value_verbatim(value in any::<String>()) {
+            let localizer = try_build_localizer().expect("embedded Fluent catalogue must parse");
+            let mut args = LocalizationArgs::new();
+            args.insert("binary", value.as_str().into());
+
+            let rendered = localizer
+                .lookup("cli-usage", Some(&args))
+                .expect("embedded default catalogue must resolve cli-usage");
+
+            prop_assert_eq!(rendered, format!("Usage: {value} [OPTIONS] <COMMAND>"));
+        }
     }
 }
