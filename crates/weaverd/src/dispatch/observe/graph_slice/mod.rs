@@ -2,18 +2,12 @@
 //!
 //! `handle` is the composition root: it wires the production
 //! `FileSourceAdapter` and `FusionBackendAdapter` into `handle_with_adapters`,
-//! which owns the slice policy. The workspace boundary supplied by the router is
-//! threaded through the source adapter, so a client URI can only read a file
-//! inside the daemon's workspace.
+//! which owns the slice policy. The router's workspace boundary reaches the
+//! source adapter, so a client URI can only read a workspace file.
 //!
-//! Submodules:
-//!
-//! - `adapter`: the `SourceAdapter` and `BackendAdapter` ports and `SourceError`.
-//! - `budget`: card-budget partitioning and the spillover frontier.
-//! - `file_adapter`: the filesystem and workspace-boundary source adapter.
-//! - `fusion_adapter`: the backend-registry adapter.
-//! - `status`: exit-status and refusal helpers.
-//! - `trace`: the handler's tracing events.
+//! Submodules: `adapter` (ports and `SourceError`), `budget` (budgets and
+//! spillover), `file_adapter` (filesystem source), `fusion_adapter` (backend
+//! registry), `status` (exit status and refusals), `trace` (tracing events).
 
 use std::{collections::BTreeMap, io::Write, path::Path};
 
