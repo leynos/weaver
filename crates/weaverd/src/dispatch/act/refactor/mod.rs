@@ -341,6 +341,8 @@ mod contract_tests;
 #[cfg(test)]
 mod positions_tests;
 #[cfg(test)]
+mod provider_migration_tests;
+#[cfg(test)]
 mod resolution_tests;
 #[cfg(test)]
 mod rollback_tests;

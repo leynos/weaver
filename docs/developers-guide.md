@@ -1113,6 +1113,20 @@ covers generated date and state/evidence invariants, and
 `tests/compile_time.rs` uses `trybuild` to prove downstream callers can compile
 against the exported API and error trait surface.
 
+The crate also owns the shared loader for tested documentation examples.
+`load_tested_examples` parses the `<!-- tested-example: <identifier> -->`
+markers required by the documentation style guide. It fails closed on an
+unmarked fence, an unterminated fence, a fence without a language identifier,
+an empty or malformed marker, a marker that is not followed immediately by a
+fence, or a duplicate identifier. User-facing documents should load their
+examples through this function from a test rather than copying the commands
+into fixtures. The `weaverd` `act refactor` suite is the reference integration,
+and the
+[provider migration guide](weaver-act-refactor-provider-migration-guide.md) is
+the reference document. Keep guide-specific paths and command parsing in the
+consuming crate (`refactor_helpers/provider_migration.rs`), not in the loader,
+so the loader stays project-neutral.
+
 When adding or renaming a public command:
 
 1. Update the OrthoConfig-backed command metadata or the Weaver semantic

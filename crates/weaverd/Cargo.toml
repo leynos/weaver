@@ -60,6 +60,7 @@ rstest-bdd.workspace = true
 rstest-bdd-macros.workspace = true
 serial_test = { workspace = true }
 trybuild.workspace = true
+weaver-docs-gate = { path = "../weaver-docs-gate" }
 weaver-test-macros = { path = "../weaver-test-macros" }
 
 [build-dependencies]

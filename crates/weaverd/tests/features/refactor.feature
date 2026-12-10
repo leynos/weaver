@@ -58,3 +58,31 @@ Feature: Act refactor
     Then the refactor command fails with status 1
     And the target file is unchanged
     And the stderr stream contains "\"refusal_reason\":\"explicit_provider_mismatch\""
+
+  Scenario: Historical Python migration example fails without a provider
+    Given the migration guide example provider-migration-python-before targets a Python workspace file
+    When the act refactor command executes
+    Then the refactor command fails with status 1
+    And the dispatch error contains "requires --provider <plugin>"
+
+  Scenario: Historical Rust migration example fails without a provider
+    Given the migration guide example provider-migration-rust-before targets a Rust workspace file
+    When the act refactor command executes
+    Then the refactor command fails with status 1
+    And the dispatch error contains "requires --provider <plugin>"
+
+  Scenario: Updated Python migration example selects rope and warns about offset
+    Given the migration guide example provider-migration-python-after targets a Python workspace file
+    When the act refactor command executes
+    Then the refactor command succeeds
+    And the target file is updated
+    And the stderr stream contains "\"selected_provider\":\"rope\""
+    And the stderr stream contains "Warning: 'offset=' is deprecated"
+
+  Scenario: Updated Rust migration example selects rust-analyzer and warns about offset
+    Given the migration guide example provider-migration-rust-after targets a Rust workspace file
+    When the act refactor command executes
+    Then the refactor command succeeds
+    And the target file is updated
+    And the stderr stream contains "\"selected_provider\":\"rust-analyzer\""
+    And the stderr stream contains "Warning: 'offset=' is deprecated"
