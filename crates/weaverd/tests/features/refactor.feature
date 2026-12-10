@@ -63,13 +63,23 @@ Feature: Act refactor
     Given the migration guide example provider-migration-python-before targets a Python workspace file
     When the act refactor command executes
     Then the refactor command fails with status 1
+    And the target file is unchanged
     And the dispatch error contains "requires --provider <plugin>"
 
   Scenario: Historical Rust migration example fails without a provider
     Given the migration guide example provider-migration-rust-before targets a Rust workspace file
     When the act refactor command executes
     Then the refactor command fails with status 1
+    And the target file is unchanged
     And the dispatch error contains "requires --provider <plugin>"
+
+  Scenario: Registry routing refuses a mismatched explicit provider
+    Given a workspace file for refactoring
+    And a Python act refactor request naming rust-analyzer with registry routing
+    When the act refactor command executes
+    Then the refactor command fails with status 1
+    And the target file is unchanged
+    And the stderr stream contains "\"refusal_reason\":\"explicit_provider_mismatch\""
 
   Scenario: Updated Python migration example selects rope and warns about offset
     Given the migration guide example provider-migration-python-after targets a Python workspace file
@@ -78,6 +88,7 @@ Feature: Act refactor
     And the routed patch target is updated
     And the stderr stream contains "\"selected_provider\":\"rope\""
     And the stderr stream contains "\"requested_provider\":\"rope\""
+    And the stderr stream contains "\"selection_mode\":\"explicit_provider\""
     And the stderr stream contains "Warning: 'offset=' is deprecated"
 
   Scenario: Updated Rust migration example selects rust-analyzer and warns about offset
@@ -87,4 +98,5 @@ Feature: Act refactor
     And the routed patch target is updated
     And the stderr stream contains "\"selected_provider\":\"rust-analyzer\""
     And the stderr stream contains "\"requested_provider\":\"rust-analyzer\""
+    And the stderr stream contains "\"selection_mode\":\"explicit_provider\""
     And the stderr stream contains "Warning: 'offset=' is deprecated"

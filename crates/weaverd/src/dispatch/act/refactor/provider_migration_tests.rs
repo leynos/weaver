@@ -157,6 +157,13 @@ fn historical_examples_fail_before_provider_resolution(
     ensure_true(
         run.stream.is_empty(),
         "no resolution output before validation",
+    )?;
+
+    let expected = original_content_for(Utf8Path::new(&run.target_file).as_std_path());
+    ensure_same_ref(
+        run.patched_content.as_str(),
+        expected,
+        "unchanged routed patch target",
     )
 }
 

@@ -1,5 +1,6 @@
 //! Unit tests for the tested-example loader.
 
+use proptest::prelude::*;
 use rstest::rstest;
 
 use super::{TestedExampleError, load_tested_examples};
@@ -138,6 +139,103 @@ fn loads_edge_case_fences(#[case] document: &str, #[case] language: &str, #[case
 
     assert_eq!(example.language(), language);
     assert_eq!(example.body(), body);
+}
+
+proptest! {
+    #[test]
+    fn a_closer_closes_a_fence_only_when_it_is_long_enough(
+        character in prop::sample::select(vec!['`', '~']),
+        opener_len in 3usize..=12,
+        closer_len in 0usize..=15,
+    ) {
+        let opener: String = std::iter::repeat_n(character, opener_len).collect();
+        let closer: String = std::iter::repeat_n(character, closer_len).collect();
+        let document =
+            format!("<!-- tested-example: sample -->\n{opener}text\nbody\n{closer}\n");
+
+        let result = load_tested_examples(&document);
+
+        if closer_len >= opener_len {
+            let examples = result.expect("document should parse");
+            prop_assert_eq!(examples.len(), 1);
+            prop_assert_eq!(examples.first().expect("example").body(), "body");
+        } else {
+            prop_assert_eq!(
+                result,
+                Err(TestedExampleError::UnterminatedFence { line: 2 })
+            );
+        }
+    }
+
+    #[test]
+    fn a_closer_with_a_different_character_does_not_close(
+        opener_char in prop::sample::select(vec!['`', '~']),
+        closer_char in prop::sample::select(vec!['`', '~']),
+        length in 3usize..=12,
+    ) {
+        prop_assume!(opener_char != closer_char);
+        let opener: String = std::iter::repeat_n(opener_char, length).collect();
+        let closer: String = std::iter::repeat_n(closer_char, length).collect();
+        let document =
+            format!("<!-- tested-example: sample -->\n{opener}text\nbody\n{closer}\n");
+
+        prop_assert_eq!(
+            load_tested_examples(&document),
+            Err(TestedExampleError::UnterminatedFence { line: 2 })
+        );
+    }
+
+    #[test]
+    fn a_closer_indented_by_more_than_three_spaces_does_not_close(
+        indentation in 0usize..=6,
+    ) {
+        let closer = format!("{}```", " ".repeat(indentation));
+        let document =
+            format!("<!-- tested-example: sample -->\n```text\nbody\n{closer}\n");
+
+        let result = load_tested_examples(&document);
+
+        if indentation <= 3 {
+            let examples = result.expect("document should parse");
+            prop_assert_eq!(examples.first().expect("example").body(), "body");
+        } else {
+            prop_assert_eq!(
+                result,
+                Err(TestedExampleError::UnterminatedFence { line: 2 })
+            );
+        }
+    }
+
+    #[test]
+    fn duplicate_identifiers_are_rejected(
+        identifier in "[a-z][a-z0-9-]{0,10}",
+    ) {
+        let document = format!(
+            "<!-- tested-example: {identifier} -->\n```text\nfirst\n```\n\n\
+             <!-- tested-example: {identifier} -->\n```text\nsecond\n```\n"
+        );
+
+        prop_assert_eq!(
+            load_tested_examples(&document),
+            Err(TestedExampleError::DuplicateIdentifier {
+                identifier,
+                line: 6,
+            })
+        );
+    }
+
+    #[test]
+    fn a_marker_followed_by_prose_is_rejected(
+        identifier in "[a-z][a-z0-9-]{0,10}",
+        prose in "[a-z ]{1,20}",
+    ) {
+        let document = format!("<!-- tested-example: {identifier} -->\n{prose}\n");
+
+        prop_assert_eq!(
+            load_tested_examples(&document),
+            Err(TestedExampleError::DanglingMarker { line: 1 })
+        );
+    }
 }
 
 #[test]

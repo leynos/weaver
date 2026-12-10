@@ -224,6 +224,13 @@ fn given_explicit_provider_mismatch_request(
     )
 }
 
+#[given("a Python act refactor request naming rust-analyzer with registry routing")]
+fn given_registry_provider_mismatch_request(
+    world: &mut RefactorWorldFixture,
+) -> Result<(), String> {
+    arrange_rename(world, "notes.py", "rust-analyzer", RoutingMode::Python)
+}
+
 /// Selects the stub plugin response the next execution should produce.
 fn arrange_runtime_mode(
     world: &mut RefactorWorldFixture,

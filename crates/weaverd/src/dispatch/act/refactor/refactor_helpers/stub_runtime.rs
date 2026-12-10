@@ -216,3 +216,97 @@ impl RefactorPluginRuntime for StubRuntime {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! Unit tests for the stub routing policy.
+    //!
+    //! These cases reach the registry-backed branches that the handler's
+    //! required-flag validation makes unreachable from a documented command
+    //! without a provider.
+
+    use std::path::Path;
+
+    use rstest::rstest;
+    use weaver_plugins::CapabilityId;
+
+    use super::{RefactorPluginRuntime, RoutingMode, RuntimeMode, StubRuntime};
+    use crate::dispatch::act::refactor::resolution::{
+        CapabilityResolutionEnvelope,
+        RefusalReason,
+        ResolutionOutcome,
+        ResolutionRequest,
+        SelectionMode,
+    };
+
+    /// Resolves `file` against the stub in `mode` for `provider`.
+    fn resolve(
+        mode: RoutingMode,
+        file: &str,
+        provider: Option<&str>,
+    ) -> CapabilityResolutionEnvelope {
+        let runtime = StubRuntime {
+            routing: mode,
+            execution: RuntimeMode::DiffSuccess,
+        };
+        let request = ResolutionRequest::new(CapabilityId::RenameSymbol, Path::new(file), provider);
+        runtime
+            .resolve(request)
+            .expect("stub resolution should not fail")
+    }
+
+    #[rstest]
+    #[case::python_without_provider(RoutingMode::Python, "notes.py", None)]
+    #[case::rust_without_provider(RoutingMode::Rust, "notes.rs", None)]
+    fn an_omitted_provider_is_refused(
+        #[case] mode: RoutingMode,
+        #[case] file: &str,
+        #[case] provider: Option<&str>,
+    ) {
+        let resolution = resolve(mode, file, provider);
+        let details = resolution.details();
+
+        assert_eq!(details.outcome, ResolutionOutcome::Refused);
+        assert_eq!(
+            details.refusal_reason,
+            Some(RefusalReason::NoMatchingProvider)
+        );
+        assert!(details.selected_provider.is_none());
+    }
+
+    #[rstest]
+    #[case::python_with_rust_analyzer(RoutingMode::Python, "notes.py", Some("rust-analyzer"))]
+    #[case::rust_with_rope(RoutingMode::Rust, "notes.rs", Some("rope"))]
+    fn a_mismatched_provider_is_refused(
+        #[case] mode: RoutingMode,
+        #[case] file: &str,
+        #[case] provider: Option<&str>,
+    ) {
+        let resolution = resolve(mode, file, provider);
+        let details = resolution.details();
+
+        assert_eq!(details.outcome, ResolutionOutcome::Refused);
+        assert_eq!(
+            details.refusal_reason,
+            Some(RefusalReason::ExplicitProviderMismatch)
+        );
+        assert!(details.selected_provider.is_none());
+    }
+
+    #[rstest]
+    #[case::python_with_rope(RoutingMode::Python, "notes.py", "rope")]
+    #[case::rust_with_rust_analyzer(RoutingMode::Rust, "notes.rs", "rust-analyzer")]
+    fn a_matching_provider_is_selected(
+        #[case] mode: RoutingMode,
+        #[case] file: &str,
+        #[case] provider: &str,
+    ) {
+        let resolution = resolve(mode, file, Some(provider));
+        let details = resolution.details();
+
+        assert_eq!(details.outcome, ResolutionOutcome::Selected);
+        assert_eq!(details.selected_provider.as_deref(), Some(provider));
+        assert_eq!(details.requested_provider.as_deref(), Some(provider));
+        assert_eq!(details.selection_mode, SelectionMode::ExplicitProvider);
+    }
+}
