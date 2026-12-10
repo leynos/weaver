@@ -234,30 +234,36 @@ pub fn load_tested_examples(document: &str) -> Result<Vec<TestedExample>, Tested
             continue;
         }
 
-        if let Some(language) = fence_language(trimmed) {
-            let marker = pending
-                .take()
-                .ok_or(TestedExampleError::UnmarkedFence { line: line_number })?;
-            let language =
-                language.ok_or(TestedExampleError::MissingLanguage { line: line_number })?;
-            let is_new = identifiers.insert(marker.identifier.clone());
-            if !is_new {
-                return Err(TestedExampleError::DuplicateIdentifier {
+        match fence_language(trimmed) {
+            FenceLanguage::NotAFence => {
+                if let Some(marker) = pending.take() {
+                    return Err(TestedExampleError::DanglingMarker { line: marker.line });
+                }
+            }
+            FenceLanguage::Missing => {
+                if pending.take().is_none() {
+                    return Err(TestedExampleError::UnmarkedFence { line: line_number });
+                }
+                return Err(TestedExampleError::MissingLanguage { line: line_number });
+            }
+            FenceLanguage::WithLanguage(language) => {
+                let marker = pending
+                    .take()
+                    .ok_or(TestedExampleError::UnmarkedFence { line: line_number })?;
+                let is_new = identifiers.insert(marker.identifier.clone());
+                if !is_new {
+                    return Err(TestedExampleError::DuplicateIdentifier {
+                        identifier: marker.identifier,
+                        line: marker.line,
+                    });
+                }
+                let body = read_fence_body(&mut lines, line_number)?;
+                examples.push(TestedExample {
                     identifier: marker.identifier,
-                    line: marker.line,
+                    language: language.to_owned(),
+                    body,
                 });
             }
-            let body = read_fence_body(&mut lines, line_number)?;
-            examples.push(TestedExample {
-                identifier: marker.identifier,
-                language: language.to_owned(),
-                body,
-            });
-            continue;
-        }
-
-        if let Some(marker) = pending.take() {
-            return Err(TestedExampleError::DanglingMarker { line: marker.line });
         }
     }
 
@@ -288,16 +294,30 @@ fn parse_marker(
     }))
 }
 
-/// Returns the language written after a fence, if `line` opens one.
-///
-/// The outer `Option` reports whether the line is a fence; the inner value is
-/// the language, which is `None` when the fence has no language identifier.
-fn fence_language(line: &str) -> Option<Option<&str>> {
-    let remainder = line.strip_prefix(FENCE)?;
+/// Classification of a line that may open a Markdown fence.
+enum FenceLanguage<'a> {
+    /// The line is not a fence opener.
+    NotAFence,
+    /// The line opens a fence without a language identifier.
+    Missing,
+    /// The line opens a fence with the given language identifier.
+    WithLanguage(&'a str),
+}
+
+/// Classifies a line that may open a Markdown fence.
+fn fence_language(line: &str) -> FenceLanguage<'_> {
+    let Some(remainder) = line.strip_prefix(FENCE) else {
+        return FenceLanguage::NotAFence;
+    };
     if remainder.starts_with('`') {
-        return Some(None);
+        return FenceLanguage::Missing;
     }
-    Some(Some(remainder.trim()).filter(|language| !language.is_empty()))
+    let language = remainder.trim();
+    if language.is_empty() {
+        FenceLanguage::Missing
+    } else {
+        FenceLanguage::WithLanguage(language)
+    }
 }
 
 /// Collects body lines until the closing fence.
