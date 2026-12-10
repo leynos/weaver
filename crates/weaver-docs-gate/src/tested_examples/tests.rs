@@ -88,37 +88,56 @@ fn rejects_malformed_documents(#[case] document: &str, #[case] expected: TestedE
     assert_eq!(error, expected);
 }
 
-#[test]
-fn loads_tilde_fences() {
-    let document = concat!(
+#[rstest]
+#[case::tilde_fence(
+    concat!(
         "<!-- tested-example: tilde -->\n",
         "~~~sh\n",
         "weaver --version\n",
         "~~~\n",
-    );
-
-    let examples = load_tested_examples(document).expect("document should parse");
-    let example = examples.first().expect("tilde example");
-
-    assert_eq!(example.language(), "sh");
-    assert_eq!(example.body(), "weaver --version");
-}
-
-#[test]
-fn a_shorter_fence_run_does_not_close_a_longer_opener() {
-    let document = concat!(
+    ),
+    "sh",
+    "weaver --version"
+)]
+#[case::short_run_does_not_close(
+    concat!(
         "<!-- tested-example: long -->\n",
         "````text\n",
         "```\n",
         "still body\n",
         "````\n",
-    );
-
+    ),
+    "text",
+    "```\nstill body"
+)]
+#[case::indented_closer_does_not_close(
+    concat!(
+        "<!-- tested-example: indented -->\n",
+        "```text\n",
+        "body\n",
+        "    ```\n",
+        "```\n",
+    ),
+    "text",
+    "body\n    ```"
+)]
+#[case::final_blank_line(
+    concat!(
+        "<!-- tested-example: blank -->\n",
+        "```text\n",
+        "output\n",
+        "\n",
+        "```\n",
+    ),
+    "text",
+    "output\n"
+)]
+fn loads_edge_case_fences(#[case] document: &str, #[case] language: &str, #[case] body: &str) {
     let examples = load_tested_examples(document).expect("document should parse");
-    let example = examples.first().expect("long example");
+    let example = examples.first().expect("edge-case example");
 
-    assert_eq!(example.language(), "text");
-    assert_eq!(example.body(), "```\nstill body");
+    assert_eq!(example.language(), language);
+    assert_eq!(example.body(), body);
 }
 
 #[test]

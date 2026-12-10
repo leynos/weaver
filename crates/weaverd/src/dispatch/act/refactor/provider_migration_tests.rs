@@ -94,9 +94,9 @@ fn arrange_routed_fixture(workspace: &std::path::Path, target: &Utf8Path) -> Res
     write_fixture(workspace, target, content)?;
     let patch_path = routed_patch_path(target.as_std_path());
     if patch_path != target.as_std_path() {
-        let patch_path = Utf8Path::from_path(patch_path)
+        let patch_utf8 = Utf8Path::from_path(patch_path)
             .ok_or_else(|| format!("patch path is not UTF-8: {}", patch_path.display()))?;
-        write_fixture(workspace, patch_path, content)?;
+        write_fixture(workspace, patch_utf8, content)?;
     }
     Ok(())
 }

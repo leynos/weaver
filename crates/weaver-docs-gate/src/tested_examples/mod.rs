@@ -84,8 +84,10 @@ impl TestedExample {
 
     /// Returns the example body with lines joined by newlines.
     ///
-    /// The returned text has no trailing newline, so callers can compare it
-    /// with a parsed command or with a single-line diagnostic.
+    /// The loader never appends a newline after the final line, so callers can
+    /// compare a single-line example with a parsed command or diagnostic. A
+    /// deliberately blank final line inside the fence is content and therefore
+    /// appears as a trailing newline.
     ///
     /// # Examples
     ///
@@ -214,7 +216,7 @@ pub fn load_tested_examples(document: &str) -> Result<Vec<TestedExample>, Tested
             scanner.record_marker(marker)?;
             continue;
         }
-        scanner.scan_line(line_number, trimmed, &mut lines)?;
+        scanner.scan_line(line_number, line, &mut lines)?;
     }
 
     scanner.finish()

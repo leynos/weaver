@@ -13,6 +13,8 @@ use super::{TestedExample, TestedExampleError};
 const MARKER_PREFIX: &str = "<!-- tested-example:";
 /// Suffix that closes a tested-example marker comment.
 const MARKER_SUFFIX: &str = "-->";
+/// Maximum leading spaces CommonMark allows before a fence.
+const MAX_FENCE_INDENT: usize = 3;
 
 /// Marker waiting for its opening fence.
 #[derive(Debug)]
@@ -52,10 +54,10 @@ impl Scanner {
     pub(super) fn scan_line<'a>(
         &mut self,
         line_number: usize,
-        trimmed: &str,
+        line: &str,
         lines: &mut impl Iterator<Item = (usize, &'a str)>,
     ) -> Result<(), TestedExampleError> {
-        match fence_language(trimmed) {
+        match fence_language(line) {
             FenceLanguage::NotAFence => self.reject_dangling_marker(),
             FenceLanguage::Missing => self.reject_missing_language(line_number),
             FenceLanguage::WithLanguage { marker, language } => self.start_example(
@@ -183,15 +185,18 @@ enum FenceLanguage<'a> {
 /// CommonMark opens a fence with at least three backticks or tildes. The
 /// opening run's character and length decide which later line may close it.
 fn fence_language(line: &str) -> FenceLanguage<'_> {
-    let Some(character) = line
+    let Some(unindented) = strip_fence_indent(line) else {
+        return FenceLanguage::NotAFence;
+    };
+    let Some(character) = unindented
         .chars()
         .next()
         .filter(|candidate| *candidate == '`' || *candidate == '~')
     else {
         return FenceLanguage::NotAFence;
     };
-    let remainder = line.trim_start_matches(character);
-    let marker_length = line.len().saturating_sub(remainder.len());
+    let remainder = unindented.trim_start_matches(character);
+    let marker_length = unindented.len().saturating_sub(remainder.len());
     if marker_length < 3 {
         return FenceLanguage::NotAFence;
     }
@@ -226,12 +231,26 @@ fn read_fence_body<'a>(
 /// Reports whether `line` closes a fence opened with `marker`.
 ///
 /// A closer repeats the opening character and is at least as long as the
-/// opener; trailing whitespace is allowed, but no other character may appear.
+/// opener. CommonMark allows at most three leading spaces and trailing
+/// whitespace; no other character may appear.
 fn is_closing_fence(line: &str, marker: FenceMarker) -> bool {
-    let trimmed = line.trim();
+    let Some(unindented) = strip_fence_indent(line) else {
+        return false;
+    };
+    let trimmed = unindented.trim_end();
     let remainder = trimmed.trim_start_matches(marker.character);
     let run_length = trimmed.len().saturating_sub(remainder.len());
     run_length >= marker.length && remainder.trim().is_empty()
+}
+
+/// Strips up to the CommonMark fence indentation from `line`.
+///
+/// Returns `None` when the line is indented by more than three spaces, which
+/// makes it an indented code block rather than a fence.
+fn strip_fence_indent(line: &str) -> Option<&str> {
+    let unindented = line.trim_start_matches(' ');
+    let indentation = line.len().saturating_sub(unindented.len());
+    (indentation <= MAX_FENCE_INDENT).then_some(unindented)
 }
 
 #[cfg(test)]

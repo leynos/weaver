@@ -3,11 +3,11 @@
 ## Who should read this
 
 Operators, scripts, and editor integrations that invoke `weaver act refactor`
-must read this guide when upgrading across the boundary introduced by
-[PR #102](https://github.com/leynos/weaver/pull/102). That change made
-`--provider` a required argument. An invocation that omits the flag and relies
-on automatic provider routing now fails during argument validation, before the
-daemon reads the target file, starts a backend, or launches a plugin.
+must read this guide when upgrading across the boundary introduced by PR
+\#102[^1]. That change made `--provider` a required argument. An invocation
+that omits the flag and relies on automatic provider routing now fails during
+argument validation, before the daemon reads the target file, starts a backend,
+or launches a plugin.
 
 This guide describes the pull-request boundary rather than a released version,
 because no tag in this checkout identifies the first release that carried the
@@ -188,3 +188,5 @@ that produced the current behaviour. The user-facing contract appears under
 [worked-examples]: users-guide.md#expected-behaviour-of-the-worked-examples
 [validation-logging]: users-guide.md#validation-logging
 [ep]: execplans/2-3-4-return-argument-requirements-for-act-refactor.md
+
+[^1]: <https://github.com/leynos/weaver/pull/102>
