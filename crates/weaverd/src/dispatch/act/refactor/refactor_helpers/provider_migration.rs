@@ -48,8 +48,12 @@ pub(crate) fn example_arguments(example: &TestedExample) -> Result<Vec<String>, 
             Some(token) if token == expected => {}
             Some(other) => {
                 return Err(format!(
-                    "documented example must start with 'weaver act refactor', got '{other}' \
-                     where '{expected}' was expected"
+                    concat!(
+                        "documented example must start with 'weaver act refactor', got ",
+                        "'{other}' where '{expected}' was expected"
+                    ),
+                    other = other,
+                    expected = expected
                 ));
             }
             None => {

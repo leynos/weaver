@@ -88,9 +88,8 @@ provider is rejected with a deterministic error that lists the supported names.
 A registered provider that does not support the target language is refused
 during capability resolution with `explicit_provider_mismatch`; a provider that
 lacks the requested capability is refused with `provider_lacks_capability`. See
-[parameter semantics and valid values](users-guide.md#parameter-semantics-and-valid-values)
-and [refusal reason codes](users-guide.md#refusal-reason-codes) for the full
-validation contract.
+[parameter semantics and valid values][parameter-semantics] and
+[refusal reason codes][refusal-codes] for the full validation contract.
 
 ## 3. Plan the move from `offset=` to `--position`
 
@@ -104,8 +103,8 @@ Warning: 'offset=' is deprecated; use '--position LINE:COL' instead.
 ```
 
 Do not pass both forms together; that combination is rejected. The
-[rename position migration guide](weaver-act-refactor-rename-position-migration-guide.md)
-records the replacement syntax and the one-indexed `LINE:COL` contract.
+[rename position migration guide][position-migration] records the replacement
+syntax and the one-indexed `LINE:COL` contract.
 
 ## Why `--provider` became mandatory
 
@@ -124,13 +123,12 @@ three reasons:
   partially modify the workspace.
 
 The authoritative decision record is the ExecPlan
-[2.3.4 Return complete argument requirements for `act refactor`](execplans/2-3-4-return-argument-requirements-for-act-refactor.md).
-It records the contract, the alternatives considered, and the acceptance
-criteria that produced the current behaviour. The user-facing contract appears
-under
-[act refactor](users-guide.md#act-refactor), [parameter semantics and valid values](users-guide.md#parameter-semantics-and-valid-values),
-and
-[expected behaviour of the worked examples](users-guide.md#expected-behaviour-of-the-worked-examples).
+[2.3.4 Return complete argument requirements for `act refactor`][ep]. It
+records the contract, the alternatives considered, and the acceptance criteria
+that produced the current behaviour. The user-facing contract appears under
+[act refactor][act-refactor],
+[parameter semantics and valid values][parameter-semantics], and
+[expected behaviour of the worked examples][worked-examples].
 
 ## What does not need to change
 
@@ -176,9 +174,17 @@ and
 
 ## Related documentation
 
-- [User's guide: act refactor](users-guide.md#act-refactor)
-- [User's guide: parameter semantics and valid values](users-guide.md#parameter-semantics-and-valid-values)
-- [User's guide: expected behaviour of the worked examples](users-guide.md#expected-behaviour-of-the-worked-examples)
-- [User's guide: validation logging](users-guide.md#validation-logging)
-- [Rename position migration guide](weaver-act-refactor-rename-position-migration-guide.md)
-- [ExecPlan 2.3.4](execplans/2-3-4-return-argument-requirements-for-act-refactor.md)
+- [User's guide: act refactor][act-refactor]
+- [User's guide: parameter semantics and valid values][parameter-semantics]
+- [User's guide: expected behaviour of the worked examples][worked-examples]
+- [User's guide: validation logging][validation-logging]
+- [Rename position migration guide][position-migration]
+- [ExecPlan 2.3.4][ep]
+
+[act-refactor]: users-guide.md#act-refactor
+[parameter-semantics]: users-guide.md#parameter-semantics-and-valid-values
+[refusal-codes]: users-guide.md#refusal-reason-codes
+[position-migration]: weaver-act-refactor-rename-position-migration-guide.md
+[worked-examples]: users-guide.md#expected-behaviour-of-the-worked-examples
+[validation-logging]: users-guide.md#validation-logging
+[ep]: execplans/2-3-4-return-argument-requirements-for-act-refactor.md

@@ -13,8 +13,6 @@ use super::{TestedExample, TestedExampleError};
 const MARKER_PREFIX: &str = "<!-- tested-example:";
 /// Suffix that closes a tested-example marker comment.
 const MARKER_SUFFIX: &str = "-->";
-/// Delimiter for a Markdown fenced code block.
-const FENCE: &str = "```";
 
 /// Marker waiting for its opening fence.
 #[derive(Debug)]
@@ -60,9 +58,14 @@ impl Scanner {
         match fence_language(trimmed) {
             FenceLanguage::NotAFence => self.reject_dangling_marker(),
             FenceLanguage::Missing => self.reject_missing_language(line_number),
-            FenceLanguage::WithLanguage(language) => {
-                self.start_example(language, line_number, lines)
-            }
+            FenceLanguage::WithLanguage { marker, language } => self.start_example(
+                FenceOpening {
+                    marker,
+                    language,
+                    line_number,
+                },
+                lines,
+            ),
         }
     }
 
@@ -77,14 +80,15 @@ impl Scanner {
     /// Starts an example, validating its marker and identifier uniqueness.
     fn start_example<'a>(
         &mut self,
-        language: &str,
-        line_number: usize,
+        opening: FenceOpening<'_>,
         lines: &mut impl Iterator<Item = (usize, &'a str)>,
     ) -> Result<(), TestedExampleError> {
         let marker = self
             .pending
             .take()
-            .ok_or(TestedExampleError::UnmarkedFence { line: line_number })?;
+            .ok_or(TestedExampleError::UnmarkedFence {
+                line: opening.line_number,
+            })?;
         let is_new = self.identifiers.insert(marker.identifier.clone());
         if !is_new {
             return Err(TestedExampleError::DuplicateIdentifier {
@@ -92,10 +96,10 @@ impl Scanner {
                 line: marker.line,
             });
         }
-        let body = read_fence_body(lines, line_number)?;
+        let body = read_fence_body(lines, opening.line_number, opening.marker)?;
         self.examples.push(TestedExample {
             identifier: marker.identifier,
-            language: language.to_owned(),
+            language: opening.language.to_owned(),
             body,
         });
         Ok(())
@@ -139,6 +143,26 @@ pub(super) fn parse_marker(
     }))
 }
 
+/// Opening fence details needed to start an example.
+#[derive(Clone, Copy)]
+struct FenceOpening<'a> {
+    /// Fence delimiter.
+    marker: FenceMarker,
+    /// Language identifier written after the delimiter.
+    language: &'a str,
+    /// One-based line number of the opening fence.
+    line_number: usize,
+}
+
+/// Opening fence delimiter: its character and run length.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct FenceMarker {
+    /// Character repeated by the fence, either a backtick or a tilde.
+    character: char,
+    /// Number of characters in the opening run.
+    length: usize,
+}
+
 /// Classification of a line that may open a Markdown fence.
 enum FenceLanguage<'a> {
     /// The line is not a fence opener.
@@ -146,38 +170,68 @@ enum FenceLanguage<'a> {
     /// The line opens a fence without a language identifier.
     Missing,
     /// The line opens a fence with the given language identifier.
-    WithLanguage(&'a str),
+    WithLanguage {
+        /// Opening fence delimiter.
+        marker: FenceMarker,
+        /// Language identifier written after the delimiter.
+        language: &'a str,
+    },
 }
 
 /// Classifies a line that may open a Markdown fence.
+///
+/// CommonMark opens a fence with at least three backticks or tildes. The
+/// opening run's character and length decide which later line may close it.
 fn fence_language(line: &str) -> FenceLanguage<'_> {
-    let Some(remainder) = line.strip_prefix(FENCE) else {
+    let Some(character) = line
+        .chars()
+        .next()
+        .filter(|candidate| *candidate == '`' || *candidate == '~')
+    else {
         return FenceLanguage::NotAFence;
     };
-    if remainder.starts_with('`') {
-        return FenceLanguage::Missing;
+    let remainder = line.trim_start_matches(character);
+    let marker_length = line.len().saturating_sub(remainder.len());
+    if marker_length < 3 {
+        return FenceLanguage::NotAFence;
     }
+    let marker = FenceMarker {
+        character,
+        length: marker_length,
+    };
     let language = remainder.trim();
     if language.is_empty() {
         FenceLanguage::Missing
     } else {
-        FenceLanguage::WithLanguage(language)
+        FenceLanguage::WithLanguage { marker, language }
     }
 }
 
-/// Collects body lines until the closing fence.
+/// Collects body lines until a fence of at least the opening length closes it.
 fn read_fence_body<'a>(
     lines: &mut impl Iterator<Item = (usize, &'a str)>,
     opening_line: usize,
+    marker: FenceMarker,
 ) -> Result<String, TestedExampleError> {
     let mut body_lines = Vec::new();
     for (_index, line) in lines {
-        if line.trim() == FENCE {
+        if is_closing_fence(line, marker) {
             return Ok(body_lines.join("\n"));
         }
         body_lines.push(line);
     }
     Err(TestedExampleError::UnterminatedFence { line: opening_line })
+}
+
+/// Reports whether `line` closes a fence opened with `marker`.
+///
+/// A closer repeats the opening character and is at least as long as the
+/// opener; trailing whitespace is allowed, but no other character may appear.
+fn is_closing_fence(line: &str, marker: FenceMarker) -> bool {
+    let trimmed = line.trim();
+    let remainder = trimmed.trim_start_matches(marker.character);
+    let run_length = trimmed.len().saturating_sub(remainder.len());
+    run_length >= marker.length && remainder.trim().is_empty()
 }
 
 #[cfg(test)]
@@ -189,7 +243,9 @@ mod tests {
 
     #[test]
     fn ordinary_lines_are_not_markers() {
-        assert!(parse_marker("ordinary prose", 1).is_ok());
+        let parsed = parse_marker("ordinary prose", 1).expect("ordinary prose should parse");
+
+        assert!(parsed.is_none(), "ordinary prose should not open a marker");
     }
 
     #[test]

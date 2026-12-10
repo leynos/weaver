@@ -41,6 +41,10 @@ fn loads_marked_examples_in_document_order() {
     "```sh\nweaver --version\n```\n",
     TestedExampleError::UnmarkedFence { line: 1 }
 )]
+#[case::unmarked_tilde_fence(
+    "~~~sh\nweaver --version\n~~~\n",
+    TestedExampleError::UnmarkedFence { line: 1 }
+)]
 #[case::unterminated_fence(
     concat!("<!-- tested-example: broken -->\n", "```sh\n", "weaver --version\n"),
     TestedExampleError::UnterminatedFence { line: 2 }
@@ -82,6 +86,39 @@ fn rejects_malformed_documents(#[case] document: &str, #[case] expected: TestedE
     let error = load_tested_examples(document).expect_err("malformed document should fail");
 
     assert_eq!(error, expected);
+}
+
+#[test]
+fn loads_tilde_fences() {
+    let document = concat!(
+        "<!-- tested-example: tilde -->\n",
+        "~~~sh\n",
+        "weaver --version\n",
+        "~~~\n",
+    );
+
+    let examples = load_tested_examples(document).expect("document should parse");
+    let example = examples.first().expect("tilde example");
+
+    assert_eq!(example.language(), "sh");
+    assert_eq!(example.body(), "weaver --version");
+}
+
+#[test]
+fn a_shorter_fence_run_does_not_close_a_longer_opener() {
+    let document = concat!(
+        "<!-- tested-example: long -->\n",
+        "````text\n",
+        "```\n",
+        "still body\n",
+        "````\n",
+    );
+
+    let examples = load_tested_examples(document).expect("document should parse");
+    let example = examples.first().expect("long example");
+
+    assert_eq!(example.language(), "text");
+    assert_eq!(example.body(), "```\nstill body");
 }
 
 #[test]

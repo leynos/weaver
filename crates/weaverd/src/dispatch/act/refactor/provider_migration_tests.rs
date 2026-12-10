@@ -7,8 +7,7 @@
 //! resolution. The updated examples must resolve the documented provider and
 //! emit the deprecation warning the guide quotes.
 
-use std::path::Path;
-
+use camino::Utf8Path;
 use rstest::rstest;
 use serial_test::serial;
 use tempfile::TempDir;
@@ -48,7 +47,7 @@ fn run_documented_example(identifier: &str, routing: RoutingMode) -> Result<Docu
 
     let workspace = TempDir::new().map_err(|error| format!("workspace: {error}"))?;
     let socket_dir = TempDir::new().map_err(|error| format!("socket dir: {error}"))?;
-    arrange_routed_fixture(workspace.path(), Path::new(file))?;
+    arrange_routed_fixture(workspace.path(), Utf8Path::new(file))?;
 
     let request = command_request(arguments);
     let runtime = StubRuntime {
@@ -90,25 +89,35 @@ fn run_documented_example(identifier: &str, routing: RoutingMode) -> Result<Docu
 /// The stub runtime builds the diff from the target file's language, so both
 /// paths must start from the target's original content; the patch header names
 /// the routed path, which is where the diff is applied.
-fn arrange_routed_fixture(workspace: &Path, target: &Path) -> Result<(), String> {
-    let content = original_content_for(target);
+fn arrange_routed_fixture(workspace: &std::path::Path, target: &Utf8Path) -> Result<(), String> {
+    let content = original_content_for(target.as_std_path());
     write_fixture(workspace, target, content)?;
-    let patch_path = routed_patch_path(target);
-    if patch_path != target {
+    let patch_path = routed_patch_path(target.as_std_path());
+    if patch_path != target.as_std_path() {
+        let patch_path = Utf8Path::from_path(patch_path)
+            .ok_or_else(|| format!("patch path is not UTF-8: {}", patch_path.display()))?;
         write_fixture(workspace, patch_path, content)?;
     }
     Ok(())
 }
 
 /// Writes one fixture file, creating missing parent directories.
-fn write_fixture(workspace: &Path, relative: &Path, content: &str) -> Result<(), String> {
-    let path = workspace.join(relative);
+fn write_fixture(
+    workspace: &std::path::Path,
+    relative: &Utf8Path,
+    content: &str,
+) -> Result<(), String> {
+    let path = workspace.join(relative.as_std_path());
     if let Some(parent) = path.parent() {
         test_fs::create_dir_all(parent)
             .map_err(|error| format!("create fixture directory: {error}"))?;
     }
-    test_fs::write(&path, content)
-        .map_err(|error| format!("write fixture {}: {error}", relative.display()))
+    test_fs::write(&path, content).map_err(|error| {
+        format!(
+            "write fixture {}: {error}",
+            relative.as_std_path().display()
+        )
+    })
 }
 
 #[rstest]
