@@ -50,7 +50,7 @@ impl RefactorWorld {
                 String::from("notes.txt"),
             ]),
             runtime_mode: RuntimeMode::DiffSuccess,
-            routing_mode: RoutingMode::AutomaticPython,
+            routing_mode: RoutingMode::Python,
             dispatch_result: None,
             response_stream: String::new(),
         })
@@ -160,17 +160,12 @@ fn given_workspace_file(world: &mut RefactorWorldFixture) -> Result<(), String> 
 
 #[given("a valid act refactor request for rope")]
 fn given_valid_rope_request(world: &mut RefactorWorldFixture) -> Result<(), String> {
-    arrange_rename(world, "notes.py", "rope", RoutingMode::AutomaticPython)
+    arrange_rename(world, "notes.py", "rope", RoutingMode::Python)
 }
 
 #[given("a valid act refactor request for rust-analyzer")]
 fn given_valid_rust_request(world: &mut RefactorWorldFixture) -> Result<(), String> {
-    arrange_rename(
-        world,
-        "notes.rs",
-        "rust-analyzer",
-        RoutingMode::AutomaticRust,
-    )
+    arrange_rename(world, "notes.rs", "rust-analyzer", RoutingMode::Rust)
 }
 
 /// Arranges a request from the published provider migration guide.
@@ -195,7 +190,7 @@ fn given_python_guide_example(
     world: &mut RefactorWorldFixture,
     identifier: String,
 ) -> Result<(), String> {
-    arrange_guide_example(world, &identifier, RoutingMode::AutomaticPython)
+    arrange_guide_example(world, &identifier, RoutingMode::Python)
 }
 
 #[given("the migration guide example {identifier} targets a Rust workspace file")]
@@ -203,7 +198,7 @@ fn given_rust_guide_example(
     world: &mut RefactorWorldFixture,
     identifier: String,
 ) -> Result<(), String> {
-    arrange_guide_example(world, &identifier, RoutingMode::AutomaticRust)
+    arrange_guide_example(world, &identifier, RoutingMode::Rust)
 }
 
 #[given("an unsupported-language act refactor request")]
@@ -297,6 +292,11 @@ fn ensure_target_content(
 #[then("the target file is updated")]
 fn then_target_file_updated(world: &mut RefactorWorldFixture) -> Result<(), String> {
     ensure_target_content(world, updated_content_for, "updated target file")
+}
+
+#[then("the routed patch target is updated")]
+fn then_routed_patch_target_updated(world: &mut RefactorWorldFixture) -> Result<(), String> {
+    ensure_target_content(world, updated_content_for, "updated routed patch target")
 }
 
 #[then("the target file is unchanged")]

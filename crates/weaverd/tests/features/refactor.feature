@@ -75,14 +75,16 @@ Feature: Act refactor
     Given the migration guide example provider-migration-python-after targets a Python workspace file
     When the act refactor command executes
     Then the refactor command succeeds
-    And the target file is updated
+    And the routed patch target is updated
     And the stderr stream contains "\"selected_provider\":\"rope\""
+    And the stderr stream contains "\"requested_provider\":\"rope\""
     And the stderr stream contains "Warning: 'offset=' is deprecated"
 
   Scenario: Updated Rust migration example selects rust-analyzer and warns about offset
     Given the migration guide example provider-migration-rust-after targets a Rust workspace file
     When the act refactor command executes
     Then the refactor command succeeds
-    And the target file is updated
+    And the routed patch target is updated
     And the stderr stream contains "\"selected_provider\":\"rust-analyzer\""
+    And the stderr stream contains "\"requested_provider\":\"rust-analyzer\""
     And the stderr stream contains "Warning: 'offset=' is deprecated"

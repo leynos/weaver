@@ -18,13 +18,13 @@ use super::{
     handle,
     refactor_helpers::{
         builders::{build_backends, command_request},
-        content::{original_content_for, routed_patch_path},
+        content::{original_content_for, routed_patch_path, updated_content_for},
         provider_migration::{argument_value, example_arguments, guide_example},
         stub_runtime::{RoutingMode, RuntimeMode, StubRuntime},
     },
 };
 use crate::{
-    test_helpers::{ensure_same, ensure_true},
+    test_helpers::{ensure_same, ensure_same_ref, ensure_true},
     tests::support::fs as test_fs,
 };
 
@@ -36,6 +36,10 @@ struct DocumentedRun {
     error: Option<String>,
     /// Bytes written to the response writer.
     stream: String,
+    /// Workspace-relative file named by the documented `--file` flag.
+    target_file: String,
+    /// Contents of the routed patch target after the handler returns.
+    patched_content: String,
 }
 
 /// Runs a documented example against the handler with the stub runtime.
@@ -44,6 +48,7 @@ fn run_documented_example(identifier: &str, routing: RoutingMode) -> Result<Docu
     let arguments = example_arguments(&example)?;
     let file = argument_value(&arguments, "--file")
         .ok_or_else(|| format!("example '{identifier}' has no --file"))?;
+    let target_file = file.to_owned();
 
     let workspace = TempDir::new().map_err(|error| format!("workspace: {error}"))?;
     let socket_dir = TempDir::new().map_err(|error| format!("socket dir: {error}"))?;
@@ -76,11 +81,22 @@ fn run_documented_example(identifier: &str, routing: RoutingMode) -> Result<Docu
         ),
     };
 
+    let patch_file = routed_patch_path(Utf8Path::new(&target_file).as_std_path());
+    let patched_content =
+        test_fs::read_to_string(workspace.path().join(patch_file)).map_err(|read_error| {
+            format!(
+                "read routed patch target '{}': {read_error}",
+                patch_file.display()
+            )
+        })?;
+
     Ok(DocumentedRun {
         status,
         error,
         stream: String::from_utf8(output)
             .map_err(|utf8_error| format!("response utf8: {utf8_error}"))?,
+        target_file,
+        patched_content,
     })
 }
 
@@ -121,8 +137,8 @@ fn write_fixture(
 }
 
 #[rstest]
-#[case::python_before("provider-migration-python-before", RoutingMode::AutomaticPython)]
-#[case::rust_before("provider-migration-rust-before", RoutingMode::AutomaticRust)]
+#[case::python_before("provider-migration-python-before", RoutingMode::Python)]
+#[case::rust_before("provider-migration-rust-before", RoutingMode::Rust)]
 // FIXME(`#148`): `#[serial]` required until global AtomicU64 metrics statics are
 // replaced with an encapsulated metrics actor or registry.
 #[serial]
@@ -145,16 +161,8 @@ fn historical_examples_fail_before_provider_resolution(
 }
 
 #[rstest]
-#[case::python(
-    "provider-migration-python-after",
-    RoutingMode::AutomaticPython,
-    "rope"
-)]
-#[case::rust(
-    "provider-migration-rust-after",
-    RoutingMode::AutomaticRust,
-    "rust-analyzer"
-)]
+#[case::python("provider-migration-python-after", RoutingMode::Python, "rope")]
+#[case::rust("provider-migration-rust-after", RoutingMode::Rust, "rust-analyzer")]
 // FIXME(`#148`): `#[serial]` required until global AtomicU64 metrics statics are
 // replaced with an encapsulated metrics actor or registry.
 #[serial]
@@ -165,13 +173,28 @@ fn updated_examples_resolve_the_documented_provider(
 ) -> Result<(), String> {
     let run = run_documented_example(identifier, routing)?;
 
-    ensure_same(run.status, 0, "updated command status")?;
-    ensure_true(run.error.is_none(), "updated command to succeed")?;
+    if run.status != 0 {
+        return Err(format!(
+            "expected updated command status 0, got {}; error={:?}; stream={}",
+            run.status, run.error, run.stream
+        ));
+    }
 
     // The resolution envelope is nested in the JSONL `data` string, so its
     // quotes reach the transcript escaped.
     let selected = format!("\\\"selected_provider\\\":\\\"{provider}\\\"");
     ensure_true(run.stream.contains(selected.as_str()), selected.as_str())?;
+    let requested = format!("\\\"requested_provider\\\":\\\"{provider}\\\"");
+    ensure_true(run.stream.contains(requested.as_str()), requested.as_str())?;
+    let explicit = "\\\"selection_mode\\\":\\\"explicit_provider\\\"";
+    ensure_true(run.stream.contains(explicit), explicit)?;
+
+    let expected = updated_content_for(Utf8Path::new(&run.target_file).as_std_path());
+    ensure_same_ref(
+        run.patched_content.as_str(),
+        expected,
+        "updated routed patch target",
+    )?;
 
     let warning = guide_example("provider-migration-offset-warning")?;
     ensure_true(
