@@ -161,6 +161,9 @@ readers can find the source of truth without scanning the whole tree.
   - End-user guide for Weaver configuration, daemon lifecycle, and commands.
 - [Weaver design document](weaver-design.md)
   - System architecture, safety model, and phased delivery rationale.
+- [Weaver `act refactor` provider migration guide](weaver-act-refactor-provider-migration-guide.md)
+  - Migration notes for making `--provider` mandatory in `act refactor`
+    invocations and for moving legacy tooling to explicit provider selection.
 - [Weaver `act refactor` rename position migration guide](weaver-act-refactor-rename-position-migration-guide.md)
   - Migration notes for moving `act refactor` rename from `offset=` to
     `--position LINE:COL`.

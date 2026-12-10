@@ -1224,6 +1224,11 @@ Table: act refactor command-line flags
 | `--position`    | 1-indexed `LINE:COL` position of the symbol used as the rename anchor.                                                                          |
 | `KEY=VALUE`     | Extra key-value arguments forwarded to the plugin.                                                                                              |
 
+Tooling that previously omitted `--provider` and relied on automatic routing
+must add the flag. The
+[act refactor provider migration guide](weaver-act-refactor-provider-migration-guide.md)
+records the before and after invocations and the rationale for the change.
+
 The plugin receives the file content in-band as part of the JSONL request and
 does not need filesystem access. The daemon validates the resulting diff
 through both the syntactic (Tree-sitter) and semantic (LSP) locks before
