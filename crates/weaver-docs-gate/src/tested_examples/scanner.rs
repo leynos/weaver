@@ -60,6 +60,9 @@ impl Scanner {
         match fence_language(line) {
             FenceLanguage::NotAFence => self.reject_dangling_marker(),
             FenceLanguage::Missing => self.reject_missing_language(line_number),
+            FenceLanguage::Container => {
+                Err(TestedExampleError::ContainerFence { line: line_number })
+            }
             FenceLanguage::WithLanguage { marker, language } => self.start_example(
                 FenceOpening {
                     marker,
@@ -178,6 +181,8 @@ enum FenceLanguage<'a> {
         /// Language identifier written after the delimiter.
         language: &'a str,
     },
+    /// The line opens a fence inside a block quote.
+    Container,
 }
 
 /// Classifies a line that may open a Markdown fence.
@@ -188,15 +193,31 @@ fn fence_language(line: &str) -> FenceLanguage<'_> {
     let Some(unindented) = strip_fence_indent(line) else {
         return FenceLanguage::NotAFence;
     };
-    let Some(character) = unindented
+    if unindented.starts_with('>') {
+        let inner = strip_block_quote(unindented);
+        return if matches!(
+            plain_fence_language(inner),
+            FenceLanguage::Missing | FenceLanguage::WithLanguage { .. }
+        ) {
+            FenceLanguage::Container
+        } else {
+            FenceLanguage::NotAFence
+        };
+    }
+    plain_fence_language(unindented)
+}
+
+/// Classifies a fence opener that is not inside a container.
+fn plain_fence_language(line: &str) -> FenceLanguage<'_> {
+    let Some(character) = line
         .chars()
         .next()
         .filter(|candidate| *candidate == '`' || *candidate == '~')
     else {
         return FenceLanguage::NotAFence;
     };
-    let remainder = unindented.trim_start_matches(character);
-    let marker_length = unindented.len().saturating_sub(remainder.len());
+    let remainder = line.trim_start_matches(character);
+    let marker_length = line.len().saturating_sub(remainder.len());
     if marker_length < 3 {
         return FenceLanguage::NotAFence;
     }
@@ -251,6 +272,19 @@ fn strip_fence_indent(line: &str) -> Option<&str> {
     let unindented = line.trim_start_matches(' ');
     let indentation = line.len().saturating_sub(unindented.len());
     (indentation <= MAX_FENCE_INDENT).then_some(unindented)
+}
+
+/// Strips block-quote markers and their optional following space.
+fn strip_block_quote(line: &str) -> &str {
+    let mut remainder = line;
+    while let Some(after_marker) = remainder.strip_prefix('>') {
+        remainder = after_marker.strip_prefix(' ').unwrap_or(after_marker);
+        let trimmed = remainder.trim_start_matches(' ');
+        if trimmed.len() < remainder.len() && trimmed.starts_with('>') {
+            remainder = trimmed;
+        }
+    }
+    remainder
 }
 
 #[cfg(test)]

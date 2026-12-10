@@ -5,8 +5,9 @@
 //! opening fence. Tests load those examples through this module so the shipped
 //! prose, rather than a copied fixture, is the input to the test. The loader
 //! fails closed on an unmarked fence, an unterminated fence, a fence without a
-//! language identifier, an empty or malformed marker, a marker that is not
-//! followed immediately by a fence, and a duplicate identifier.
+//! language identifier, a fenced example inside a block quote, an empty or
+//! malformed marker, a marker that is not followed immediately by a fence, and
+//! a duplicate identifier.
 
 use thiserror::Error;
 
@@ -128,6 +129,13 @@ pub enum TestedExampleError {
         line: usize,
     },
 
+    /// A fenced example appears inside a block quote.
+    #[error("fenced example at line {line} is inside a block quote, which is not supported")]
+    ContainerFence {
+        /// One-based line number of the block-quoted fence.
+        line: usize,
+    },
+
     /// A fenced example has no language identifier.
     #[error("fenced example at line {line} has no language identifier")]
     MissingLanguage {
@@ -176,8 +184,9 @@ pub enum TestedExampleError {
 /// # Errors
 ///
 /// Returns [`TestedExampleError`] when a fence is unmarked, unterminated, or
-/// lacks a language, when a marker is empty or malformed, when a marker is not
-/// followed immediately by a fence, or when an identifier is duplicated.
+/// lacks a language, when a fenced example is inside a block quote, when a
+/// marker is empty or malformed, when a marker is not followed immediately by a
+/// fence, or when an identifier is duplicated.
 ///
 /// # Examples
 ///

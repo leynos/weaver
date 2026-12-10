@@ -66,6 +66,19 @@ fn loads_marked_examples_in_document_order() {
     concat!("<!-- tested-example: broken -->\n", "ordinary prose\n"),
     TestedExampleError::DanglingMarker { line: 1 }
 )]
+#[case::container_fence(
+    concat!(
+        "<!-- tested-example: quoted -->\n",
+        "> ```sh\n",
+        "> weaver --version\n",
+        "> ```\n",
+    ),
+    TestedExampleError::ContainerFence { line: 2 }
+)]
+#[case::unmarked_container_fence(
+    "> ```sh\n> weaver --version\n> ```\n",
+    TestedExampleError::ContainerFence { line: 1 }
+)]
 #[case::duplicate_identifier(
     concat!(
         "<!-- tested-example: repeated -->\n",
