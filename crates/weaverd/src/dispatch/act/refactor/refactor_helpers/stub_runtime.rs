@@ -39,11 +39,16 @@ pub(crate) enum RuntimeMode {
 }
 
 /// Capability resolution outcome the stub should produce.
+///
+/// `Python` and `Rust` stand in for registry-backed routing: the stub selects
+/// the plugin registered for that language only when the request names it
+/// explicitly, and refuses an omitted or different provider. A test therefore
+/// cannot pass with a preset selection that ignores the requested provider.
 #[derive(Clone, Copy, Default)]
 pub(crate) enum RoutingMode {
     #[default]
-    AutomaticPython,
-    AutomaticRust,
+    Python,
+    Rust,
     UnsupportedLanguage,
     ExplicitProviderMismatch,
 }
@@ -82,12 +87,12 @@ struct RoutingPlan {
 
 fn routing_plan(mode: RoutingMode) -> RoutingPlan {
     match mode {
-        RoutingMode::AutomaticPython => RoutingPlan {
+        RoutingMode::Python => RoutingPlan {
             provider: Some("rope"),
             refusal_reason: RefusalReason::UnsupportedLanguage,
             candidate_reason: CandidateReason::UnsupportedLanguage,
         },
-        RoutingMode::AutomaticRust => RoutingPlan {
+        RoutingMode::Rust => RoutingPlan {
             provider: Some("rust-analyzer"),
             refusal_reason: RefusalReason::UnsupportedLanguage,
             candidate_reason: CandidateReason::UnsupportedLanguage,
@@ -102,6 +107,44 @@ fn routing_plan(mode: RoutingMode) -> RoutingPlan {
             refusal_reason: RefusalReason::ExplicitProviderMismatch,
             candidate_reason: CandidateReason::NotRequested,
         },
+    }
+}
+
+/// Returns the language-bound provider for an automatic-routing mode.
+fn language_provider(mode: RoutingMode) -> Option<&'static str> {
+    match mode {
+        RoutingMode::Python => Some("rope"),
+        RoutingMode::Rust => Some("rust-analyzer"),
+        RoutingMode::UnsupportedLanguage | RoutingMode::ExplicitProviderMismatch => None,
+    }
+}
+
+/// Resolves the routing plan for a request that names `requested_provider`.
+///
+/// The registry-backed modes select their provider only when the request names
+/// it explicitly. An omitted provider is refused with `NoMatchingProvider`
+/// rather than silently selected, and a different explicit provider is refused
+/// as a mismatch, mirroring the real daemon's registry lookup.
+fn explicit_routing_plan(mode: RoutingMode, requested_provider: Option<&str>) -> RoutingPlan {
+    match language_provider(mode) {
+        Some(provider) if requested_provider.is_some() && requested_provider != Some(provider) => {
+            RoutingPlan {
+                provider: None,
+                refusal_reason: RefusalReason::ExplicitProviderMismatch,
+                candidate_reason: CandidateReason::ExplicitProviderMismatch,
+            }
+        }
+        Some(_) if requested_provider.is_none() => RoutingPlan {
+            provider: None,
+            refusal_reason: RefusalReason::NoMatchingProvider,
+            candidate_reason: CandidateReason::NotRequested,
+        },
+        Some(provider) => RoutingPlan {
+            provider: Some(provider),
+            refusal_reason: RefusalReason::UnsupportedLanguage,
+            candidate_reason: CandidateReason::UnsupportedLanguage,
+        },
+        None => routing_plan(mode),
     }
 }
 
@@ -124,7 +167,7 @@ impl RefactorPluginRuntime for StubRuntime {
             selection_mode,
         };
 
-        let plan = routing_plan(self.routing);
+        let plan = explicit_routing_plan(self.routing, requested_provider);
         Ok(plan.provider.map_or_else(
             || {
                 refused_resolution(RefusedResolution {
@@ -171,5 +214,99 @@ impl RefactorPluginRuntime for StubRuntime {
             })),
             RuntimeMode::EmptySuccess => Ok(PluginResponse::success(PluginOutput::Empty)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Unit tests for the stub routing policy.
+    //!
+    //! These cases reach the registry-backed branches that the handler's
+    //! required-flag validation makes unreachable from a documented command
+    //! without a provider.
+
+    use std::path::Path;
+
+    use rstest::rstest;
+    use weaver_plugins::CapabilityId;
+
+    use super::{RefactorPluginRuntime, RoutingMode, RuntimeMode, StubRuntime};
+    use crate::dispatch::act::refactor::resolution::{
+        CapabilityResolutionEnvelope,
+        RefusalReason,
+        ResolutionOutcome,
+        ResolutionRequest,
+        SelectionMode,
+    };
+
+    /// Resolves `file` against the stub in `mode` for `provider`.
+    fn resolve(
+        mode: RoutingMode,
+        file: &str,
+        provider: Option<&str>,
+    ) -> CapabilityResolutionEnvelope {
+        let runtime = StubRuntime {
+            routing: mode,
+            execution: RuntimeMode::DiffSuccess,
+        };
+        let request = ResolutionRequest::new(CapabilityId::RenameSymbol, Path::new(file), provider);
+        runtime
+            .resolve(request)
+            .expect("stub resolution should not fail")
+    }
+
+    #[rstest]
+    #[case::python_without_provider(RoutingMode::Python, "notes.py", None)]
+    #[case::rust_without_provider(RoutingMode::Rust, "notes.rs", None)]
+    fn an_omitted_provider_is_refused(
+        #[case] mode: RoutingMode,
+        #[case] file: &str,
+        #[case] provider: Option<&str>,
+    ) {
+        let resolution = resolve(mode, file, provider);
+        let details = resolution.details();
+
+        assert_eq!(details.outcome, ResolutionOutcome::Refused);
+        assert_eq!(
+            details.refusal_reason,
+            Some(RefusalReason::NoMatchingProvider)
+        );
+        assert!(details.selected_provider.is_none());
+    }
+
+    #[rstest]
+    #[case::python_with_rust_analyzer(RoutingMode::Python, "notes.py", Some("rust-analyzer"))]
+    #[case::rust_with_rope(RoutingMode::Rust, "notes.rs", Some("rope"))]
+    fn a_mismatched_provider_is_refused(
+        #[case] mode: RoutingMode,
+        #[case] file: &str,
+        #[case] provider: Option<&str>,
+    ) {
+        let resolution = resolve(mode, file, provider);
+        let details = resolution.details();
+
+        assert_eq!(details.outcome, ResolutionOutcome::Refused);
+        assert_eq!(
+            details.refusal_reason,
+            Some(RefusalReason::ExplicitProviderMismatch)
+        );
+        assert!(details.selected_provider.is_none());
+    }
+
+    #[rstest]
+    #[case::python_with_rope(RoutingMode::Python, "notes.py", "rope")]
+    #[case::rust_with_rust_analyzer(RoutingMode::Rust, "notes.rs", "rust-analyzer")]
+    fn a_matching_provider_is_selected(
+        #[case] mode: RoutingMode,
+        #[case] file: &str,
+        #[case] provider: &str,
+    ) {
+        let resolution = resolve(mode, file, Some(provider));
+        let details = resolution.details();
+
+        assert_eq!(details.outcome, ResolutionOutcome::Selected);
+        assert_eq!(details.selected_provider.as_deref(), Some(provider));
+        assert_eq!(details.requested_provider.as_deref(), Some(provider));
+        assert_eq!(details.selection_mode, SelectionMode::ExplicitProvider);
     }
 }

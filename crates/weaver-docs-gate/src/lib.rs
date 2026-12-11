@@ -1,4 +1,5 @@
-//! Tooling for the `OrthoConfig` consumer boundary matrix.
+//! Documentation tooling for the `OrthoConfig` consumer boundary and tested
+//! examples.
 //!
 //! This crate keeps the boundary manifest pipeline in two small pieces: public
 //! domain types and TOML deserialization live in this root module, while
@@ -6,6 +7,11 @@
 //! Markdown matrix. Filesystem access is intentionally limited to
 //! [`load_manifest_file`]; callers that already have manifest bytes should use
 //! [`load_manifest`] so parsing stays independent of path handling.
+//!
+//! The crate also owns [`load_tested_examples`], the shared loader for fenced
+//! documentation examples marked with
+//! `<!-- tested-example: <identifier> -->`. Workspace tests use it so the
+//! shipped prose, rather than a copied fixture, is the input to the test.
 
 use std::io::{self, ErrorKind, Read};
 
@@ -16,7 +22,9 @@ use serde::{Deserialize, Deserializer};
 use tracing::{debug, warn};
 
 mod renderer;
+mod tested_examples;
 pub use renderer::render_matrix;
+pub use tested_examples::{TestedExample, TestedExampleError, load_tested_examples};
 
 /// Remediation text shown in load-failure diagnostics, so a failing check
 /// points a contributor straight at the fix instead of just the symptom.

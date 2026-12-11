@@ -1224,6 +1224,11 @@ Table: act refactor command-line flags
 | `--position`    | 1-indexed `LINE:COL` position of the symbol used as the rename anchor.                                                                          |
 | `KEY=VALUE`     | Extra key-value arguments forwarded to the plugin.                                                                                              |
 
+Tooling that previously omitted `--provider` and relied on automatic routing
+must add the flag. The
+[act refactor provider migration guide][provider-migration] records the before
+and after invocations and the rationale for the change.
+
 The plugin receives the file content in-band as part of the JSONL request and
 does not need filesystem access. The daemon validates the resulting diff
 through both the syntactic (Tree-sitter) and semantic (LSP) locks before
@@ -1807,3 +1812,5 @@ the YAML parser now emits real `E_SEMPAI_*` codes for malformed or invalid rule
 files. Diagnostics include a code, message, `primary_span` (or `null` when
 unavailable), and supplementary notes. Both parser-path and validator-path
 diagnostics use the same JSON schema, and snapshot tests lock this contract.
+
+[provider-migration]: weaver-act-refactor-provider-migration-guide.md

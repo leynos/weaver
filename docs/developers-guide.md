@@ -1113,6 +1113,22 @@ covers generated date and state/evidence invariants, and
 `tests/compile_time.rs` uses `trybuild` to prove downstream callers can compile
 against the exported API and error trait surface.
 
+The crate also owns the shared loader for tested documentation examples.
+`load_tested_examples` parses the `<!-- tested-example: <identifier> -->`
+markers required by the documentation style guide. It fails closed on an
+unmarked fence, an unterminated fence, a fence without a language identifier,
+an empty or malformed marker, a marker that is not followed immediately by a
+fence, or a duplicate identifier. User-facing documents should load their
+examples through this function from a test rather than copying the commands
+into fixtures. The `weaverd` `act refactor` suite is the reference integration,
+and the
+[provider migration guide](weaver-act-refactor-provider-migration-guide.md) is
+the reference document. Keep guide-specific paths and command parsing in the
+consuming crate (`refactor_helpers/provider_migration.rs`), not in the loader,
+so the loader stays project-neutral. `weaverd` takes `weaver-docs-gate` as a
+path dev-dependency so its tests can load the published guide; the crate
+remains a developer tool, not a runtime dependency.
+
 When adding or renaming a public command:
 
 1. Update the OrthoConfig-backed command metadata or the Weaver semantic
@@ -2376,6 +2392,19 @@ The inline modules are:
 - `content` — deterministic file-content and diff fixtures, including
   `original_content_for(...)`, `updated_content_for(...)`, and routed patch
   helpers such as `routed_diff_for(...)`.
+- `provider_migration` — test-only adapter that loads the published
+  `docs/weaver-act-refactor-provider-migration-guide.md` through
+  `weaver-docs-gate`'s tested-example loader. `guide_example(...)` returns one
+  marked example, `example_arguments(...)` strips the `weaver act refactor`
+  prefix and returns daemon request arguments, and `argument_value(...)` reads
+  a flag value for fixture setup.
+- `stub_runtime` — routing and plugin-execution test double. `RoutingMode`'s
+  `Python` and `Rust` variants replace the former `AutomaticPython` and
+  `AutomaticRust` variants. With registry-backed routing, an omitted provider
+  is refused as `NoMatchingProvider`, a different explicit provider as
+  `ExplicitProviderMismatch`, and only a matching explicit provider is selected.
+  `RuntimeMode` selects the plugin result: a routed diff, a direct diff, a
+  runtime error, a malformed diff, or an empty success.
 
 `RollbackRuntime` and `ExecuteResult` model the two daemon interactions that
 rollback tests need to control:

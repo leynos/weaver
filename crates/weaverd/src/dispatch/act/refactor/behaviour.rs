@@ -16,6 +16,7 @@ use super::{
             standard_rename_args_for_provider,
         },
         content::{original_content_for, routed_patch_path, updated_content_for},
+        provider_migration::{argument_value, example_arguments, guide_example},
         stub_runtime::{RoutingMode, RuntimeMode, StubRuntime},
     },
     *,
@@ -49,7 +50,7 @@ impl RefactorWorld {
                 String::from("notes.txt"),
             ]),
             runtime_mode: RuntimeMode::DiffSuccess,
-            routing_mode: RoutingMode::AutomaticPython,
+            routing_mode: RoutingMode::Python,
             dispatch_result: None,
             response_stream: String::new(),
         })
@@ -74,13 +75,23 @@ impl RefactorWorld {
 
     fn prepare_routed_fixture(&self, target_file: &str) -> Result<(), String> {
         let target_path = Path::new(target_file);
-        self.write_file(target_file, original_content_for(target_path))?;
+        let content = original_content_for(target_path);
+        self.prepare_file(target_path, content)?;
         let patch_path = routed_patch_path(target_path);
         if patch_path != target_path {
-            let path_str = patch_path.to_str().ok_or("invalid UTF-8 path")?;
-            self.write_file(path_str, original_content_for(target_path))?;
+            self.prepare_file(patch_path, content)?;
         }
         Ok(())
+    }
+
+    fn prepare_file(&self, path: &Path, content: &str) -> Result<(), String> {
+        let relative = path.to_str().ok_or("invalid UTF-8 path")?;
+        let full_path = self.path(relative);
+        if let Some(parent) = full_path.parent() {
+            test_fs::create_dir_all(parent)
+                .map_err(|error| format!("create fixture directory: {error}"))?;
+        }
+        self.write_file(relative, content)
     }
 
     fn read_file(&self, relative: &str) -> Result<String, String> {
@@ -149,17 +160,45 @@ fn given_workspace_file(world: &mut RefactorWorldFixture) -> Result<(), String> 
 
 #[given("a valid act refactor request for rope")]
 fn given_valid_rope_request(world: &mut RefactorWorldFixture) -> Result<(), String> {
-    arrange_rename(world, "notes.py", "rope", RoutingMode::AutomaticPython)
+    arrange_rename(world, "notes.py", "rope", RoutingMode::Python)
 }
 
 #[given("a valid act refactor request for rust-analyzer")]
 fn given_valid_rust_request(world: &mut RefactorWorldFixture) -> Result<(), String> {
-    arrange_rename(
-        world,
-        "notes.rs",
-        "rust-analyzer",
-        RoutingMode::AutomaticRust,
-    )
+    arrange_rename(world, "notes.rs", "rust-analyzer", RoutingMode::Rust)
+}
+
+/// Arranges a request from the published provider migration guide.
+fn arrange_guide_example(
+    world: &mut RefactorWorldFixture,
+    identifier: &str,
+    routing_mode: RoutingMode,
+) -> Result<(), String> {
+    let state = refactor_world(world)?;
+    let example = guide_example(identifier)?;
+    let arguments = example_arguments(&example)?;
+    let file = argument_value(&arguments, "--file")
+        .ok_or_else(|| format!("guide example '{identifier}' has no --file"))?
+        .to_owned();
+    configure_request(&mut state.request, arguments);
+    state.routing_mode = routing_mode;
+    state.prepare_routed_fixture(&file)
+}
+
+#[given("the migration guide example {identifier} targets a Python workspace file")]
+fn given_python_guide_example(
+    world: &mut RefactorWorldFixture,
+    identifier: String,
+) -> Result<(), String> {
+    arrange_guide_example(world, &identifier, RoutingMode::Python)
+}
+
+#[given("the migration guide example {identifier} targets a Rust workspace file")]
+fn given_rust_guide_example(
+    world: &mut RefactorWorldFixture,
+    identifier: String,
+) -> Result<(), String> {
+    arrange_guide_example(world, &identifier, RoutingMode::Rust)
 }
 
 #[given("an unsupported-language act refactor request")]
@@ -183,6 +222,13 @@ fn given_explicit_provider_mismatch_request(
         "rust-analyzer",
         RoutingMode::ExplicitProviderMismatch,
     )
+}
+
+#[given("a Python act refactor request naming rust-analyzer with registry routing")]
+fn given_registry_provider_mismatch_request(
+    world: &mut RefactorWorldFixture,
+) -> Result<(), String> {
+    arrange_rename(world, "notes.py", "rust-analyzer", RoutingMode::Python)
 }
 
 /// Selects the stub plugin response the next execution should produce.
@@ -253,6 +299,11 @@ fn ensure_target_content(
 #[then("the target file is updated")]
 fn then_target_file_updated(world: &mut RefactorWorldFixture) -> Result<(), String> {
     ensure_target_content(world, updated_content_for, "updated target file")
+}
+
+#[then("the routed patch target is updated")]
+fn then_routed_patch_target_updated(world: &mut RefactorWorldFixture) -> Result<(), String> {
+    ensure_target_content(world, updated_content_for, "updated routed patch target")
 }
 
 #[then("the target file is unchanged")]

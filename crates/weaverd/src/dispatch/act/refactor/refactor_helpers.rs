@@ -9,6 +9,8 @@ pub(crate) mod builders;
 pub(crate) mod content;
 #[path = "refactor_helpers/errors.rs"]
 pub(crate) mod errors;
+#[path = "refactor_helpers/provider_migration.rs"]
+pub(crate) mod provider_migration;
 #[path = "refactor_helpers/resolutions.rs"]
 pub(crate) mod resolutions;
 #[path = "refactor_helpers/rollback.rs"]
