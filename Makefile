@@ -93,6 +93,8 @@ test: ## Run tests with warnings treated as errors
 	RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(RUST_FLAGS) $(STANDARD_RUSTFLAGS)" $(CARGO) $(TEST_CMD) $(TEST_FLAGS) $(BUILD_JOBS)
 	RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(RUST_FLAGS) $(STANDARD_RUSTFLAGS)" $(CARGO) test --doc --workspace --all-features
 
+# Serial: 64 contract tests in 12 s in CI (jobs API, run 48696444770), so
+# xdist's worker start-up would cost more than it saves.
 test-workflow-contracts: ## Validate workflow caller and runner-placement contracts
 	$(CV005_CONTRACTS) check --repository .
 	$(UV_GATE) tool --python 3.13 --from 'pytest==9.2.0' --with 'pyyaml==6.0.3' --with 'hypothesis==6.155.2' -- pytest tests/workflow_contracts -q
