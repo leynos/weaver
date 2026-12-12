@@ -1,0 +1,12 @@
+---
+source: crates/weaverd/src/dispatch/act/refactor/arguments/tests.rs
+expression: content
+---
+act refactor requires --provider <plugin>, --refactoring <operation>, --file <path>, and --position <line:col>
+
+Valid alternatives:
+  - Providers: rope, rust-analyzer
+  - Refactorings: rename
+
+Next command:
+  weaver act refactor --provider rope --refactoring rename --file path/to/file.py --position 1:1 new_name=renamed_symbol

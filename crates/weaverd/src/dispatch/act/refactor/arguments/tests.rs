@@ -218,6 +218,33 @@ fn missing_required_flags_report_full_contract(#[case] args: Vec<String>) {
     assert!(message.contains("Next command:"));
 }
 #[rstest]
+#[case::missing_required_flags("missing_required_flags", Vec::new())]
+#[case::unsupported_provider(
+    "unsupported_provider",
+    args(&[
+        "--provider",
+        "missing-provider",
+        "--refactoring",
+        "rename",
+        "--file",
+        "f.py",
+        "--position",
+        "1:1",
+    ])
+)]
+#[case::unsupported_refactoring(
+    "unsupported_refactoring",
+    args(&[
+        "--provider",
+        "rope",
+        "--refactoring",
+        "extract-method",
+        "--file",
+        "f.py",
+        "--position",
+        "1:1",
+    ])
+)]
 #[case::malformed_trailing_arguments(
     "malformed_trailing_arguments",
     args(&[
