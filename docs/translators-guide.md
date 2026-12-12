@@ -337,12 +337,13 @@ records the policy they must satisfy and the gaps the runtime still has.
 Three mechanisms are distinct:
 
 - **Runtime interpolation isolation.** Fluent can wrap interpolated values in
-  Unicode isolate controls. Fluent's `use_isolating` default is enabled in
-  `ortho_l10n`; Weaver does not override it. Domain guidance then removes
-  U+2068 FIRST STRONG ISOLATE and U+2069 POP DIRECTIONAL ISOLATE before
-  writing, through `strip_bidi_isolates` in
-  `crates/weaver-cli/src/discoverability.rs`. Bare help and command help do not
-  strip them.
+  Unicode isolate controls. `build_localizer` and `try_build_localizer` in
+  `crates/weaver-cli/src/localizer.rs` build the `en-US` localizer with
+  `with_use_isolating(false)`, so Fluent adds neither U+2068 FIRST STRONG
+  ISOLATE nor U+2069 POP DIRECTIONAL ISOLATE. Values supplied by callers are
+  preserved verbatim, including any isolation controls they already contain. A
+  future right-to-left localizer must keep isolation enabled to retain
+  mixed-direction protection.
 - **Paragraph direction.** A message whose first strong character is Latin
   renders left-to-right even in an otherwise right-to-left locale. Prefix such
   a value with U+200F RIGHT-TO-LEFT MARK. This applies to the three bare-help
@@ -360,7 +361,9 @@ Rules for prepared right-to-left catalogues:
   `R` or `AL`) or U+200F.
 - Put U+200F immediately before the first Latin token; do not insert invisible
   controls anywhere else.
-- Do not double-wrap a value that Fluent already isolates.
+- Do not double-wrap a value that Fluent already isolates. When a future
+  right-to-left localizer enables isolation, let Fluent isolate interpolated
+  values rather than adding U+2068 or U+2069 by hand.
 - Do not carry an exception list from another project. Weaver's exceptions
   must be derived from Weaver's renderer and tests.
 
