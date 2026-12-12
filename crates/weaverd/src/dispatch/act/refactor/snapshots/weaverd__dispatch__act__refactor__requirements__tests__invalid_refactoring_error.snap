@@ -1,0 +1,13 @@
+---
+source: crates/weaverd/src/dispatch/act/refactor/requirements.rs
+assertion_line: 278
+expression: message
+---
+act refactor does not support refactoring 'extract-method'
+
+Valid alternatives:
+  - Providers: rope, rust-analyzer
+  - Refactorings: rename
+
+Next command:
+  weaver act refactor --provider rope --refactoring rename --file path/to/file.py --position 1:1 new_name=renamed_symbol

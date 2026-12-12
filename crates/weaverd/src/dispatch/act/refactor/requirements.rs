@@ -350,6 +350,36 @@ mod tests {
     }
 
     #[test]
+    fn missing_requirements_error_snapshot() {
+        let message = invalid_arguments_message(missing_requirements_error())
+            .expect("missing requirements should be an invalid-arguments error");
+
+        insta::assert_snapshot!("missing_requirements_error", message);
+    }
+
+    #[test]
+    fn invalid_provider_error_snapshot() {
+        let message = invalid_arguments_message(
+            validate_provider("nonexistent-provider", &NullRefactorMetrics)
+                .expect_err("provider should be invalid"),
+        )
+        .expect("provider validation should be an invalid-arguments error");
+
+        insta::assert_snapshot!("invalid_provider_error", message);
+    }
+
+    #[test]
+    fn invalid_refactoring_error_snapshot() {
+        let message = invalid_arguments_message(
+            validate_refactoring("extract-method", &NullRefactorMetrics)
+                .expect_err("refactoring should be invalid"),
+        )
+        .expect("refactoring validation should be an invalid-arguments error");
+
+        insta::assert_snapshot!("invalid_refactoring_error", message);
+    }
+
+    #[test]
     fn supported_lists_stay_canonical() {
         assert_eq!(supported_provider_names(), ["rope", "rust-analyzer"]);
         assert_eq!(supported_refactoring_names(), ["rename"]);
