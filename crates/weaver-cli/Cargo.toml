@@ -42,6 +42,7 @@ weaver-config = { path = "../weaver-config", features = ["cli"] }
 mockable = { workspace = true, features = ["mock"] }
 anyhow = { workspace = true }
 fluent-syntax = "0.12"
+unicode-bidi = "0.3"
 rstest = { workspace = true }
 rstest-bdd = { workspace = true }
 rstest-bdd-macros = { workspace = true }

@@ -1,9 +1,9 @@
 //! Catalogue integrity tests for every prepared Weaver locale.
 //!
 //! Each catalogue must parse, cover exactly the source message IDs and
-//! placeables, differ from the English source, and satisfy the
-//! right-to-left first-strong-character rule described in the translator's
-//! guide.
+//! placeable occurrence counts, differ from the English source, and satisfy
+//! the right-to-left first-strong-character rule described in the
+//! translator's guide.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,6 +12,7 @@ use fluent_syntax::{
     parser,
 };
 use ortho_config::{FluentLocalizer, FluentValue, LanguageIdentifier, LocalizationArgs, Localizer};
+use unicode_bidi::{BidiClass, bidi_class};
 
 /// The `en-US` source catalogue.
 const SOURCE: &str = include_str!("../locales/en-US/messages.ftl");
@@ -63,8 +64,8 @@ const RTL_LOCALES: &[&str] = &["ar", "fa", "he"];
 /// Prefix substituted for every variable when rendering a message.
 const SENTINEL_PREFIX: &str = "sentinel-";
 
-/// Returns each message ID mapped to the variable names its value uses.
-fn message_variables(source: &str) -> BTreeMap<String, BTreeSet<String>> {
+/// Returns each message ID mapped to the occurrence count of each variable.
+fn message_variables(source: &str) -> BTreeMap<String, BTreeMap<String, usize>> {
     let resource = match parser::parse(source) {
         Ok(resource) => resource,
         Err(errors) => panic!("catalogue does not parse: {errors:?}"),
@@ -74,7 +75,7 @@ fn message_variables(source: &str) -> BTreeMap<String, BTreeSet<String>> {
         .iter()
         .filter_map(|entry| match entry {
             Entry::Message(message) => {
-                let mut variables = BTreeSet::new();
+                let mut variables = BTreeMap::new();
                 if let Some(pattern) = &message.value {
                     collect_pattern(pattern, &mut variables);
                 }
@@ -88,8 +89,8 @@ fn message_variables(source: &str) -> BTreeMap<String, BTreeSet<String>> {
         .collect()
 }
 
-/// Collects variable names from a pattern.
-fn collect_pattern(pattern: &Pattern<&str>, variables: &mut BTreeSet<String>) {
+/// Records each variable occurrence in a pattern.
+fn collect_pattern(pattern: &Pattern<&str>, variables: &mut BTreeMap<String, usize>) {
     for element in &pattern.elements {
         if let PatternElement::Placeable { expression } = element {
             collect_expression(expression, variables);
@@ -97,8 +98,8 @@ fn collect_pattern(pattern: &Pattern<&str>, variables: &mut BTreeSet<String>) {
     }
 }
 
-/// Collects variable names from an expression, including select variants.
-fn collect_expression(expression: &Expression<&str>, variables: &mut BTreeSet<String>) {
+/// Records each variable occurrence in an expression, including select variants.
+fn collect_expression(expression: &Expression<&str>, variables: &mut BTreeMap<String, usize>) {
     match expression {
         Expression::Select { selector, variants } => {
             collect_inline(selector, variables);
@@ -110,11 +111,11 @@ fn collect_expression(expression: &Expression<&str>, variables: &mut BTreeSet<St
     }
 }
 
-/// Collects variable names from an inline expression and its call arguments.
-fn collect_inline(expression: &InlineExpression<&str>, variables: &mut BTreeSet<String>) {
+/// Records each variable occurrence in an inline expression and its arguments.
+fn collect_inline(expression: &InlineExpression<&str>, variables: &mut BTreeMap<String, usize>) {
     match expression {
         InlineExpression::VariableReference { id } => {
-            variables.insert(id.name.to_owned());
+            *variables.entry(id.name.to_owned()).or_insert(0) += 1;
         }
         InlineExpression::FunctionReference { arguments, .. } => {
             for positional in &arguments.positional {
@@ -171,35 +172,17 @@ fn collect_leading(pattern: &Pattern<&str>, chars: &mut Vec<Option<char>>) {
     }
 }
 
-/// Inclusive Unicode ranges whose scripts read right to left.
-const RTL_RANGES: &[(u32, u32)] = &[
-    (0x0590, 0x05ff),
-    (0x0600, 0x06ff),
-    (0x0700, 0x074f),
-    (0x0750, 0x077f),
-    (0x0780, 0x07bf),
-    (0x07c0, 0x07ff),
-    (0x0800, 0x085f),
-    (0x0860, 0x086f),
-    (0x0870, 0x089f),
-    (0x08a0, 0x08ff),
-    (0xfb1d, 0xfb4f),
-    (0xfb50, 0xfdff),
-    (0xfe70, 0xfeff),
-    (0x10800, 0x10fff),
-    (0x1e800, 0x1efff),
-];
-
-/// Reports whether `character` belongs to a right-to-left script or is U+200F.
+/// Reports whether `character` is strongly right-to-left or is U+200F.
+///
+/// The bidirectional class separates strong right-to-left letters from neutral
+/// punctuation, such as the Arabic comma, that shares their code block but
+/// does not establish right-to-left direction.
 fn is_rtl(character: char) -> bool {
-    let code = u32::from(character);
-    character == '\u{200f}'
-        || RTL_RANGES
-            .iter()
-            .any(|&(start, end)| (start..=end).contains(&code))
+    character == '\u{200f}' || matches!(bidi_class(character), BidiClass::R | BidiClass::AL)
 }
 
-/// Finds the first value that does not begin with a right-to-left character.
+/// Finds the first value that does not begin with a strongly right-to-left
+/// character.
 ///
 /// Returns the value's index and leading character. A placeable-led value
 /// contributes `None` as its leading character and therefore fails the check.
@@ -228,9 +211,13 @@ fn localizer_for(tag: &str, resource: &'static str) -> FluentLocalizer {
 }
 
 /// Renders `id` with a sentinel value for every expected variable.
-fn render(localizer: &FluentLocalizer, id: &str, variables: &BTreeSet<String>) -> Option<String> {
+fn render(
+    localizer: &FluentLocalizer,
+    id: &str,
+    variables: &BTreeMap<String, usize>,
+) -> Option<String> {
     let mut args = LocalizationArgs::new();
-    for variable in variables {
+    for variable in variables.keys() {
         args.insert(
             variable.as_str(),
             FluentValue::from(format!("{SENTINEL_PREFIX}{variable}")),
@@ -268,7 +255,10 @@ fn catalogues_parse_and_cover_the_source_contract() {
             let Some(translated) = catalogue.get(id) else {
                 panic!("{tag}: missing message {id}");
             };
-            assert_eq!(translated, variables, "{tag}: placeables differ for {id}");
+            assert_eq!(
+                translated, variables,
+                "{tag}: placeable occurrences differ for {id}"
+            );
             assert!(
                 render(&localizer, id, variables).is_some(),
                 "{tag}: {id} failed to render"

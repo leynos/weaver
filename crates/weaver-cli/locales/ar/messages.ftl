@@ -10,7 +10,7 @@ weaver-bare-help-header = النطاقات:
 weaver-bare-help-domain-observe = ‏observe   استعلام بنية الشيفرة وعلاقاتها
 weaver-bare-help-domain-act = ‏act       تنفيذ تعديلات على الشيفرة
 weaver-bare-help-domain-verify = ‏verify    التحقق من صحة الشيفرة
-weaver-bare-help-pointer = شغّل 'weaver --help' لمزيد من المعلومات.
+weaver-bare-help-pointer = يُرجى تشغيل 'weaver --help' لمزيد من المعلومات.
 
 # إرشادات النطاق في مرحلة الفحص المسبق للنطاقات غير المعروفة أو العمليات المفقودة.
 weaver-domain-guidance-missing-operation-error = العملية مطلوبة للنطاق '{$domain}'
@@ -18,15 +18,15 @@ weaver-domain-guidance-unknown-domain-error = نطاق غير معروف '{$doma
 weaver-domain-guidance-available-operations = العمليات المتاحة:
 weaver-domain-guidance-valid-domains = النطاقات الصالحة: {$domains}
 weaver-domain-guidance-did-you-mean-domain = هل تقصد '{$suggested_domain}'؟
-weaver-domain-guidance-help-hint = شغّل 'weaver {$domain} {$hint_operation} --help' لتفاصيل العملية.
-weaver-domain-guidance-help-hint-unknown-domain = شغّل 'weaver {$hint_domain} {$hint_operation} --help' لتفاصيل العملية.
+weaver-domain-guidance-help-hint = يُرجى تشغيل 'weaver {$domain} {$hint_operation} --help' لتفاصيل العملية.
+weaver-domain-guidance-help-hint-unknown-domain = يُرجى تشغيل 'weaver {$hint_domain} {$hint_operation} --help' لتفاصيل العملية.
 
 # بيانات وصفية متكررة للأوامر تستهلكها المساعدة وعرض صفحات الدليل.
 weaver-command-root = أداة ذكاء دلالي للشيفرة للاستعلام والتعديل والتحقق من الشيفرة
 weaver-command-definitions = استعلام تعريفات الرموز
 weaver-command-definitions-get = يعيد موقع التعريف لموضع في الشيفرة المصدرية
 weaver-command-definitions-get-uri = معرّف URI للمستند الذي يتضمن موضع المرجع
-weaver-command-definitions-get-position = الموضع line:column (فهرس يبدأ من 1) المراد تحليله
+weaver-command-definitions-get-position = الموضع line:column (فهرس يبدأ من 1) المراد حلّه
 weaver-command-daemon = يشغّل أوامر دورة حياة الخدمة الخلفية
 weaver-command-daemon-start = يبدأ الخدمة الخلفية وينتظر جاهزيتها
 weaver-command-daemon-stop = يوقف الخدمة الخلفية بسلاسة

@@ -23,7 +23,7 @@ weaver-domain-guidance-help-hint-unknown-domain = İşlem ayrıntıları için '
 
 # Yardım ve kılavuz sayfası oluşturma tarafından kullanılan yinelemeli komut meta verileri.
 weaver-command-root = Kodu sorgulamak, değiştirmek ve doğrulamak için anlamsal kod zekâsı aracı
-weaver-command-definitions = Sembol tanımlarını sorgula
+weaver-command-definitions = Sembol tanımlarını sorgulayın
 weaver-command-definitions-get = Bir kaynak konumu için tanım konumunu döndürür
 weaver-command-definitions-get-uri = Başvuru konumunu içeren belgenin URI'si
 weaver-command-definitions-get-position = Çözülecek line:column konumu (1 tabanlı)
@@ -32,9 +32,9 @@ weaver-command-daemon-start = Servisi başlatır ve hazır olmasını bekler
 weaver-command-daemon-stop = Servisi düzgün biçimde durdurur
 weaver-command-daemon-status = Servisin durum bilgilerini yazdırır
 weaver-command-domain-operation = Eski bir alanı ve işlemi servise iletir
-weaver-command-domain-observe = Kod yapısını ve ilişkilerini sorgula
-weaver-command-domain-act = Kod değişiklikleri yap
-weaver-command-domain-verify = Kodun doğruluğunu doğrula
+weaver-command-domain-observe = Kod yapısını ve ilişkilerini sorgulayın
+weaver-command-domain-act = Kod değişiklikleri yapın
+weaver-command-domain-verify = Kodun doğruluğunu doğrulayın
 weaver-doc-heading-name = AD
 weaver-doc-heading-synopsis = ÖZET
 weaver-doc-heading-description = AÇIKLAMA

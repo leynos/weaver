@@ -234,7 +234,8 @@ Rules:
   them.
 
 The catalogue test in §11 renders each message with sentinel values for every
-variable in the source and fails if a translation drops or renames one.
+variable in the source and fails if a translation drops, renames, or repeats
+one.
 
 ## 6. Plural forms
 
@@ -262,21 +263,22 @@ If a future message needs grammatical number:
 4. Exercise representative reachable values, including zero and large values
    where the API permits them, before claiming the variant works.
 
-Table 3 records the CLDR cardinal categories associated with the prepared
+Table 3 records the CLDR 49 cardinal categories associated with the prepared
 locale tags, for reference while authoring. It is not evidence that Weaver
 selects them today.
 
-Table 3: CLDR cardinal categories for the prepared locales
+Table 3: CLDR 49 cardinal categories for the prepared locales
 
-| Categories                                   | Locales                                                                                                                             |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `other`                                      | `id`, `ja`, `ko`, `th`, `vi`, `zh-Hans`, `zh-Hant`                                                                                  |
-| `one`, `other`                               | `da`, `de`, `el`, `en-GB`, `en-US`, `es-419`, `es-ES`, `fa`, `fi`, `fr`, `hi`, `hu`, `it`, `nb`, `nl`, `pt-BR`, `pt-PT`, `sv`, `tr` |
-| `one`, `few`, `other`                        | `ro`                                                                                                                                |
-| `one`, `few`, `many`, `other`                | `cs`, `pl`, `ru`, `uk`                                                                                                              |
-| `one`, `two`, `few`, `other`                 | `gd`                                                                                                                                |
-| `one`, `two`, `many`, `other`                | `he`                                                                                                                                |
-| `zero`, `one`, `two`, `few`, `many`, `other` | `ar`, `cy`                                                                                                                          |
+| Categories                                   | Locales                                                                                  |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `other`                                      | `id`, `ja`, `ko`, `th`, `zh-Hans`, `zh-Hant`                                             |
+| `one`, `other`                               | `da`, `de`, `el`, `en-GB`, `en-US`, `fa`, `fi`, `hi`, `hu`, `nb`, `nl`, `sv`, `tr`, `vi` |
+| `one`, `many`, `other`                       | `es-419`, `es-ES`, `fr`, `it`, `pt-BR`, `pt-PT`                                          |
+| `one`, `few`, `other`                        | `ro`                                                                                     |
+| `one`, `few`, `many`, `other`                | `cs`, `pl`, `ru`, `uk`                                                                   |
+| `one`, `two`, `few`, `other`                 | `gd`                                                                                     |
+| `one`, `two`, `other`                        | `he`                                                                                     |
+| `zero`, `one`, `two`, `few`, `many`, `other` | `ar`, `cy`                                                                               |
 
 `one` does not always mean "exactly one": in French and Hindi it also covers
 zero. Hungarian and Turkish keep the noun singular after any numeral, so the
@@ -297,7 +299,11 @@ the target language.
    the section comments so the next translator has the same context.
 4. Check the result against the [glossary](localization-glossary.md) and the
    [style guide](localization-styleguide.md).
-5. Run the catalogue test in §11 and the documentation gates.
+5. Add the tag and an `include_str!` entry for the new file to `CATALOGUES` in
+   `crates/weaver-cli/tests/localization_catalogues.rs`. The test checks only
+   the catalogues in that list. Add the tag to `RTL_LOCALES` in the same file
+   when the locale is right to left.
+6. Run the catalogue test in §11 and the documentation gates.
 
 A prepared catalogue is not selectable at runtime until the registry work in §2
 lands. Do not claim a locale is supported merely because its directory exists.
@@ -350,7 +356,8 @@ Three mechanisms are distinct:
 Rules for prepared right-to-left catalogues:
 
 - Every message value, and every select variant if one is added, must begin
-  with either a right-to-left character or U+200F.
+  with either a strongly right-to-left character (Unicode bidirectional class
+  `R` or `AL`) or U+200F.
 - Put U+200F immediately before the first Latin token; do not insert invisible
   controls anywhere else.
 - Do not double-wrap a value that Fluent already isolates.
@@ -367,7 +374,7 @@ Before submitting a translation:
 
 - [ ] Every message ID from `en-US/messages.ftl` is present.
 - [ ] No extra or orphaned IDs exist.
-- [ ] Every placeable keeps its name, braces, and arity.
+- [ ] Every placeable keeps its name, braces, and occurrence count.
 - [ ] Terminology matches the glossary and the locale's own section.
 - [ ] One address form is used consistently.
 - [ ] Message families remain parallel.
@@ -391,14 +398,19 @@ What exists today:
   catalogue makes construction fail and `build_localizer` falls back to
   `NoOpLocalizer`. The help path instead reports a help-construction error,
   because it cannot project localised metadata without the catalogue.
+- Manual-page generation also parses the source catalogue at build time.
+  `build.rs` calls `help::try_command()?`, which constructs the Fluent
+  localizer through `help_metadata::apply`. A malformed `en-US/messages.ftl`
+  therefore fails the build; the runtime `NoOpLocalizer` fallback does not
+  recover that build-time failure.
 - `bare_invocation::fluent_and_fallback_outputs_are_identical` checks that the
   Fluent-resolved bare-help text equals the hardcoded English fallbacks.
 - `command_ir::tests::every_projected_identifier_resolves_from_the_embedded_catalogue`
   checks that every projected metadata ID resolves from `EN_US_MESSAGES`.
 - `crates/weaver-cli/tests/localization_catalogues.rs` parses every prepared
-  catalogue, checks ID and placeable parity against the source, checks that a
-  catalogue is not a verbatim copy of the source, and checks the right-to-left
-  first-strong rule.
+  catalogue, checks ID and placeable-occurrence parity against the source,
+  checks that a catalogue is not a verbatim copy of the source, and checks the
+  right-to-left first-strong rule.
 
 What does not exist:
 
@@ -422,7 +434,7 @@ It reports, per locale:
 
 - Fluent parse failure.
 - Missing or extra message IDs relative to `en-US`.
-- Missing or extra placeables relative to `en-US`.
+- Placeable occurrence counts that differ from `en-US`.
 - A catalogue that is still an exact copy of the source.
 - A right-to-left value whose first strong character is not right-to-left.
 

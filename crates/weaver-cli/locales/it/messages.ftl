@@ -17,7 +17,7 @@ weaver-domain-guidance-missing-operation-error = è richiesta un'operazione per 
 weaver-domain-guidance-unknown-domain-error = dominio sconosciuto '{$domain}'
 weaver-domain-guidance-available-operations = Operazioni disponibili:
 weaver-domain-guidance-valid-domains = Domini validi: {$domains}
-weaver-domain-guidance-did-you-mean-domain = Intendevi '{$suggested_domain}'?
+weaver-domain-guidance-did-you-mean-domain = Si intendeva '{$suggested_domain}'?
 weaver-domain-guidance-help-hint = Eseguire 'weaver {$domain} {$hint_operation} --help' per i dettagli dell'operazione.
 weaver-domain-guidance-help-hint-unknown-domain = Eseguire 'weaver {$hint_domain} {$hint_operation} --help' per i dettagli dell'operazione.
 
