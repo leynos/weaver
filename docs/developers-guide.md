@@ -2503,6 +2503,15 @@ The `GuidanceValues` struct carries the provider and refactoring lists into
 guidance construction so the next-command example and the shared error block
 stay sourced from one place.
 
+The full rendered message for each failure path is guarded by committed `insta`
+snapshots under `crates/weaverd/src/dispatch/act/refactor/snapshots/`. The
+snapshot tests sit beside the existing substring assertions: they fail on any
+change to the message structure, covering the required-flag list, the valid
+provider and refactoring lists, the trailing-argument rules, and the
+next-command guidance. After an intentional message change, run
+`cargo insta review`, inspect the proposed snapshots, and commit the accepted
+files so CI fails on an unintentional reformat.
+
 ## 23 `weaver-lsp-host` BDD world rebuild guarantee
 
 `crates/weaver-lsp-host/src/tests/support/world.rs` defines `TestWorld`, the

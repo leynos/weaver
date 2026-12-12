@@ -17,6 +17,12 @@ fn rejection_message(args: &[String]) -> Result<String, String> {
         .ok_or_else(|| String::from("parse should fail"))?;
     invalid_arguments_message(error)
 }
+/// Asserts an insta snapshot stored under `act/refactor/snapshots`.
+fn assert_named_snapshot(name: &str, content: &str) {
+    insta::with_settings!({ snapshot_path => "../snapshots" }, {
+        insta::assert_snapshot!(name, content);
+    });
+}
 #[track_caller]
 fn assert_message_contains(message: &str, expected_substrings: &[&str]) {
     for expected in expected_substrings {
@@ -210,4 +216,81 @@ fn missing_required_flags_report_full_contract(#[case] args: Vec<String>) {
     assert!(message.contains("Providers: rope, rust-analyzer"));
     assert!(message.contains("Refactorings: rename"));
     assert!(message.contains("Next command:"));
+}
+#[rstest]
+#[case::missing_required_flags("missing_required_flags", Vec::new())]
+#[case::unsupported_provider(
+    "unsupported_provider",
+    args(&[
+        "--provider",
+        "missing-provider",
+        "--refactoring",
+        "rename",
+        "--file",
+        "f.py",
+        "--position",
+        "1:1",
+    ])
+)]
+#[case::unsupported_refactoring(
+    "unsupported_refactoring",
+    args(&[
+        "--provider",
+        "rope",
+        "--refactoring",
+        "extract-method",
+        "--file",
+        "f.py",
+        "--position",
+        "1:1",
+    ])
+)]
+#[case::malformed_trailing_arguments(
+    "malformed_trailing_arguments",
+    args(&[
+        "--provider",
+        "rope",
+        "--refactoring",
+        "rename",
+        "--file",
+        "f.py",
+        "--position",
+        "1:1",
+        "offset",
+        "=woven",
+        "new_name",
+    ])
+)]
+#[case::unexpected_trailing_flag(
+    "unexpected_trailing_flag",
+    args(&[
+        "--provider",
+        "rope",
+        "--refactoring",
+        "rename",
+        "--file",
+        "f.py",
+        "--position",
+        "1:1",
+        "--bogus",
+    ])
+)]
+#[case::interleaved_key_value(
+    "interleaved_key_value",
+    args(&[
+        "--provider",
+        "rope",
+        "new_name=foo",
+        "--refactoring",
+        "rename",
+        "--file",
+        "f.py",
+        "--position",
+        "1:1",
+    ])
+)]
+fn invalid_arguments_message_snapshot(#[case] snapshot_name: &str, #[case] args: Vec<String>) {
+    let message = rejection_message(&args).expect("parse should reject these arguments");
+
+    assert_named_snapshot(snapshot_name, &message);
 }

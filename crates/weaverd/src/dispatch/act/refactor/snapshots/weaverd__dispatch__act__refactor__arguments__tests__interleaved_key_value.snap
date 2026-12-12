@@ -1,0 +1,6 @@
+---
+source: crates/weaverd/src/dispatch/act/refactor/arguments/tests.rs
+assertion_line: 21
+expression: content
+---
+act refactor only accepts trailing KEY=VALUE arguments after all flags; interleaved KEY=VALUE arguments cannot appear before flag '--refactoring'
