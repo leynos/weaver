@@ -1,24 +1,25 @@
 //! Property tests for the `observe graph-slice` invariants this change relies on.
 //!
-//! Three behaviours are documented as holding for *any* input rather than for a
-//! handful of fixtures:
+//! Four behaviours hold for *any* input rather than a handful of fixtures:
 //!
 //! - the non-blank line count the discovery-cap event reports must agree with the positions
 //!   `candidate_positions` actually considers,
 //! - the budget partition must split candidates into included and frontier cards without losing or
-//!   duplicating any, and
-//! - `truncated` must report both causes: an excluded candidate or a capped discovery.
+//!   duplicating any,
+//! - `truncated` must report both causes: an excluded candidate or a capped discovery, and
+//! - `stable_card_order` must sort any permutation of the same cards to one order.
 //!
 //! Fixed-example tests cannot establish any of these, so they use `proptest`.
 
-use proptest::prelude::*;
-use weaver_cards::{SourcePosition, SymbolCard, graph_slice::SliceSpillover};
+use proptest::{collection::vec, prelude::*};
+use weaver_cards::{CardSymbolKind, SourcePosition, SymbolCard, graph_slice::SliceSpillover};
 
 use super::{
     super::{
         MAX_SAME_FILE_DISCOVERY_POSITIONS,
         budget::apply_card_budget,
         candidate_positions,
+        stable_card_order,
         trace::line_counts,
     },
     support::render_padded_functions,
@@ -70,6 +71,64 @@ fn frontier_ids(spillover: &SliceSpillover) -> Vec<String> {
         .iter()
         .map(|candidate| candidate.symbol_id.clone())
         .collect()
+}
+
+/// Returns the symbol IDs of `cards`, in order.
+fn ordered_symbol_ids(cards: &[SymbolCard]) -> Vec<String> {
+    cards
+        .iter()
+        .map(|card| card.symbol.symbol_id.clone())
+        .collect()
+}
+
+/// Generates cards from a deliberately small key space, so they frequently tie
+/// on every key [`stable_card_order`] compares before the symbol ID.
+fn ordering_card_strategy() -> impl Strategy<Value = SymbolCard> {
+    (
+        prop::option::of("[ab]"),
+        prop_oneof![Just(CardSymbolKind::Function), Just(CardSymbolKind::Method),],
+        0_u32..=2,
+        0_u32..=2,
+    )
+        .prop_map(|(container, kind, start_line, end_line)| {
+            let mut card = test_symbol_card_with_pos(
+                SourcePosition {
+                    line: start_line,
+                    column: 0,
+                },
+                SourcePosition {
+                    line: end_line,
+                    column: 1,
+                },
+            );
+            card.symbol.symbol_ref.container = container;
+            card.symbol.symbol_ref.kind = kind;
+            card
+        })
+}
+
+/// A card vector and a random permutation.
+///
+/// Symbol IDs are distinct, so the comparator is a total order and a tie on
+/// the location keys is always broken by the ID rather than input order.
+fn permuted_card_pair_strategy(
+    min: usize,
+    max: usize,
+) -> impl Strategy<Value = (Vec<SymbolCard>, Vec<SymbolCard>)> {
+    vec(ordering_card_strategy(), min..=max).prop_flat_map(|cards| {
+        let identified_cards = cards
+            .into_iter()
+            .enumerate()
+            .map(|(index, mut card)| {
+                card.symbol.symbol_id = format!("id_{index}");
+                card
+            })
+            .collect::<Vec<_>>();
+        let original = identified_cards.clone();
+        Just(identified_cards)
+            .prop_shuffle()
+            .prop_map(move |permuted| (original.clone(), permuted))
+    })
 }
 
 /// A blank/non-blank layout that reaches below, at, and above the discovery cap.
@@ -197,4 +256,36 @@ proptest! {
         prop_assert_eq!(spillover.frontier.first().map(|candidate| candidate.depth), Some(0));
         prop_assert!(spillover.frontier.iter().skip(1).all(|candidate| candidate.depth == 1));
     }
+
+    /// `stable_card_order` sorts every permutation of the same cards alike.
+    #[test]
+    fn stable_card_order_is_permutation_invariant(
+        (cards, permuted) in permuted_card_pair_strategy(0, 80),
+    ) {
+        let mut first = cards;
+        let mut second = permuted;
+
+        first.sort_by(stable_card_order);
+        second.sort_by(stable_card_order);
+
+        prop_assert_eq!(ordered_symbol_ids(&first), ordered_symbol_ids(&second));
+    }
+}
+
+/// Cards with identical location keys still sort by symbol ID.
+#[test]
+fn stable_card_order_breaks_ties_by_symbol_id() {
+    let mut first = test_symbol_card_with_pos(
+        SourcePosition { line: 1, column: 0 },
+        SourcePosition { line: 1, column: 1 },
+    );
+    let mut second = first.clone();
+    first.symbol.symbol_id = String::from("id_a");
+    second.symbol.symbol_id = String::from("id_b");
+
+    assert_eq!(stable_card_order(&first, &second), std::cmp::Ordering::Less);
+    assert_eq!(
+        stable_card_order(&second, &first),
+        std::cmp::Ordering::Greater
+    );
 }
