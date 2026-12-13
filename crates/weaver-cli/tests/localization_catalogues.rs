@@ -125,6 +125,9 @@ fn collect_inline(expression: &InlineExpression<&str>, variables: &mut BTreeMap<
                 collect_inline(&named.value, variables);
             }
         }
+        InlineExpression::Placeable { expression } => {
+            collect_expression(expression, variables);
+        }
         _ => {}
     }
 }
@@ -299,4 +302,24 @@ fn right_to_left_catalogues_begin_with_a_right_to_left_character() {
             );
         }
     }
+}
+
+/// Verifies occurrence counts accept reordering and reject dropped, repeated,
+/// and nested placeables.
+#[test]
+fn message_variables_count_repeated_and_nested_placeables() {
+    let reordered = message_variables("key = {$domain} {$hint_operation}\n");
+    assert_eq!(
+        message_variables("key = {$hint_operation} {$domain}\n"),
+        reordered,
+        "reordered placeables must keep the same counts"
+    );
+    assert_ne!(message_variables("key = {$domain}\n"), reordered);
+    assert_ne!(
+        message_variables("key = {$domain} {$domain} {$hint_operation}\n"),
+        reordered
+    );
+
+    let nested = message_variables("key = { {$domain} }\n");
+    assert_eq!(nested["key"]["domain"], 1);
 }
