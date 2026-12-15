@@ -142,9 +142,9 @@ Hard invariants. Violating one requires escalation, not a workaround.
 - C7. The pager command never comes from a configuration file. Weaver reads
   `weaver.toml` from the working directory, so a file-supplied command would
   let an untrusted repository execute code.
-- C8. Use `ortho_config` 0.11.0 with a caret requirement. Do not build a Weaver
-  copy of machinery OrthoConfig plans. Locale selection waits for OrthoConfig
-  11.3 (D12).
+- C8. Keep the workspace caret requirement `ortho_config = "0.12.0"` from
+  `main`. Leave locale selection to OrthoConfig 11.3 (D12). Do not duplicate
+  planned OrthoConfig features in Weaver.
 - C9. No Rust file may exceed 400 lines. Neighbours near the limit:
   `src/tests/unit/mod.rs` 396, `command_ir/tests.rs` 391,
   `src/tests/behaviour.rs` 383, `runner_glue.rs` 383, `lib.rs` 378,
@@ -161,8 +161,8 @@ Hard invariants. Violating one requires escalation, not a workaround.
   casts in production code. Functions take at most four parameters.
 - C13. No compatibility aliases, dual renderers, or shims. Weaver is
   pre-0.1.0; every caller changes in the same commit.
-- C14. `docs/ortho-config-users-guide.md` and the 0.11.0 migration guide are
-  byte-identical copies of upstream documents.
+- C14. `docs/ortho-config-users-guide.md` and the 0.11.0 and 0.12.0 migration
+  guides are byte-identical copies of upstream documents.
 - C15. Completed ExecPlans are historical and stay unchanged.
 - C16. Every item lands with its first production consumer. The lint gate
   denies dead code, and a flag is never accepted before it works.
@@ -181,8 +181,9 @@ ExecPlan files are excluded from every count, including file counts.
   `typos.local.toml`, `docs/orthoconfig-consumer-boundary.toml`, and
   `crates/**/*.ftl`.
 - Authored documentation: `docs/**/*.md` except the other categories.
-- Upstream copies: `docs/ortho-config-users-guide.md` and
-  `docs/ortho-config-v0-11-0-migration-guide.md`.
+- Upstream copies: `docs/ortho-config-users-guide.md`,
+  `docs/ortho-config-v0-11-0-migration-guide.md`, and
+  `docs/ortho-config-v0-12-0-migration-guide.md`.
 - Generated, uncounted: `Cargo.lock`, `typos.toml`, `**/*.snap`, and
   `docs/orthoconfig-consumer-boundary.md`.
 
@@ -211,8 +212,7 @@ Stop and escalate when any of these is reached:
 - A change to `weaverd`, the wire protocol, or the variants or `auto` behaviour
   of `OutputFormat` is needed. Making `OutputFormat::resolve` crate-private is
   expected.
-- Moving to `ortho_config` 0.11.0 needs more than the `renderer` field and
-  mechanical corrections.
+- Renderer work requires changing the OrthoConfig version or upstream copies.
 - A gate still fails after three fix attempts.
 - A milestone takes more than eight hours of active work, excluding compile
   queueing.
@@ -234,8 +234,8 @@ the main omissions in earlier estimates.
   error chokepoint, and whole-output byte tests including hostile `weaver.toml`
   and hostile daemon errors.
 - R4. Fluent's isolation marks break ASCII output and width measurement.
-  Severity: medium. Likelihood: certain. Mitigation: one shared temporary
-  adapter, whose removal gate is leynos/weaver#452.
+  Severity: medium. Likelihood: low. Keep the existing localizer tests and
+  check interpolated renderer output in plain mode.
 - R5. Interrupting the pager leaves the shell's terminal unusable. Severity:
   high. Likelihood: high without care; reproduced in review. Mitigation: D6 and
   a PTY interrupt test.
@@ -251,9 +251,8 @@ the main omissions in earlier estimates.
 - R10. The host's compile queue slows gates; more than 400 requests were queued
   during planning. Severity: low. Likelihood: high. Mitigation: start each gate
   once and wait.
-- R11. The upstream copies could fail formatting or spelling gates. Severity:
-  low. Likelihood: low; `mdtablefix --check` and `markdownlint-cli2` passed on
-  both during planning. Recovery: stop and ask rather than edit them.
+- R11. The recursive wire test rejects any renderer declaration. Keep the
+  omission checks for every undeclared slot when changing it in `EP-M8`.
 
 ## Progress
 
@@ -264,9 +263,12 @@ the main omissions in earlier estimates.
 - [x] (2026-11-24) leynos/weaver#451 and leynos/weaver#452 raised at the user's
   request.
 - [x] (2026-11-24) Approver's questions answered (D23, D24).
+- [x] (2026-12-16) Checked the 0.12.0 lock, metadata and fixtures on
+  `origin/main` at `e2389266` by inspection. Execution remains in `EP-M0` and
+  `EP-M1`.
 - [ ] Plan approved by the user.
 - [ ] `EP-M0` baseline gates and settings probe recorded.
-- [ ] `EP-M1` OrthoConfig 0.11.0 and recorded decisions.
+- [ ] `EP-M1` OrthoConfig 0.12.0 compatibility and recorded decisions.
 - [ ] `EP-M2` safe text at every human sink.
 - [ ] `EP-M3` localized labelled output and `--plain`.
 - [ ] `EP-M4` width-aware tables, blocks, and `--width`.
@@ -281,9 +283,9 @@ the main omissions in earlier estimates.
   `build_localizer()` pins `en-US` and runs before configuration loads;
   `Config::locale()` has no caller outside `weaver-config` tests. Impact:
   raised as leynos/weaver#451, blocked on OrthoConfig 11.3.1 and 11.3.2.
-- Observation: Fluent wraps inserted values in U+2068 and U+2069. Evidence:
-  `fluent-bundle-0.16.0/src/bundle.rs:641`. Impact: raised as
-  leynos/weaver#452, blocked by leynos/ortho-config#718.
+- Observation: `main` resolved leynos/weaver#452 in `ccb307dd`. The CLI
+  localizer disables Fluent isolation with `.with_use_isolating(false)`. Keep
+  its consumer, embedded fallback, and negative control tests.
 - Observation: OrthoConfig 7.2.2 shipped in 0.11.0 as descriptive metadata.
   Evidence: upstream ADR-0016 lists terminal output, a rendering engine, and
   environment probing as non-goals. Impact: Weaver owns the runtime controls,
@@ -392,14 +394,15 @@ effective on user approval.
   not part of this work. Rationale: OrthoConfig plans the lifecycle as 11.3.1
   and 11.3.2, C8 forbids a Weaver copy, and the user asked for this to be
   tracked as blocked work. It is leynos/weaver#451. Tests inject a
-  pseudo-locale to prove that translation works. The isolation marks are
-  removed by one shared helper, moved from `discoverability.rs` to
-  `localizer.rs`, until leynos/weaver#452 retires it.
+  pseudo-locale to prove that translation works. Use the existing localizer
+  setting for isolation in both the application and test fixtures.
 - D13. No Verus or Kani milestone; see `Formal verification decision`.
-- D14. The OrthoConfig upgrade is its own milestone and commit.
+- D14. Use the migration already merged in `22a56872` (PR #482). Verify its
+  contracts in `EP-M1` without a dependency upgrade or guide import.
 - D15. The boundary row becomes `consumes`, `shipped_in = "v0.11.0"`, for
-  renderer metadata. A `consumes` row must leave the gate and anchor fields
-  empty, so ADR 0007 itself records that runtime controls are Weaver-owned.
+  renderer metadata. This records the upstream feature release. Weaver uses
+  0.12.0. A `consumes` row must leave the gate and anchor fields empty, so ADR
+  0007 itself records that runtime controls are Weaver-owned.
 - D16. New dependencies: `terminal_size` and `signal-hook` at run time, and
   `rustix` for tests. Reasons are in Table 7.
 - D17. In human mode this operation collects all standard-output text until the
@@ -441,8 +444,8 @@ To be completed during implementation.
 
 ## Context and orientation
 
-Inspected base revision: `fe56d226`. Relocate symbols with
-`grep -rn "<symbol>" crates/`.
+Original inspection: `fe56d226`. OrthoConfig baseline: `e2389266` on `main`.
+Relocate symbols with `grep -rn "<symbol>" crates/`.
 
 ### How the command works today
 
@@ -479,13 +482,18 @@ and verification failures. `map_result_to_exit_code` (`lib.rs`),
 `command_surface/tree.rs` is the hand-written command tree. `command_ir/mod.rs`
 projects it into `ortho_config::docs::DocMetadata`, which drives help and the
 manual page. `command_ir/tests/canonical_projection.rs` is the independent
-expectation. Both build `DocMetadata` by literal and so need 0.11.0's
-`renderer` field. Nothing detects a flag that exists only in clap.
+expectation. Both literals on `main` set `renderer` and `output` to `None`.
+`assert_canonical_options` compares both. The field literals in the projection,
+canonical fixture and `src/help_tests.rs` use `profile_field: None`. The
+downstream fixture `crates/weaver-config/tests/ui/public_api.rs` checks the
+derived `Config` metadata separately. Its absent slots remain correct when the
+CLI declares a renderer. Scope its explanatory comment to `Config` in `EP-M8`.
+Nothing detects a flag that exists only in clap.
 
 ### Abstraction sweep
 
-Searches for existing equivalents found: `strip_bidi_isolates` (to be moved and
-shared), `caret_display_offset` and `num_digits` in `render.rs` (replaced),
+Searches for existing equivalents found the localizer setting (D12),
+`caret_display_offset` and `num_digits` in `render.rs` (replaced),
 `OutputSettings` and `ConfigLoader` (extended), and two fake daemons: one
 inside the `weaver-cli` unit tests and one in
 `crates/weaver-e2e/tests/test_support/daemon_harness.rs` (the latter extended
@@ -519,8 +527,7 @@ Whitaker limits cognitive complexity to nine. Examples in `weaver-config` do
 not run as doctests, so examples there are also exercised by unit tests. Kani
 0.67 and `cargo-mutants` are on the host but not configured; Verus is absent.
 CodeGraph was unavailable while the plan was drafted. It was later used to
-confirm the callers of `render_human_output`, `wait_for_ready`, and
-`strip_bidi_isolates`.
+confirm the callers of `render_human_output` and `wait_for_ready`.
 
 ### Budget evidence
 
@@ -564,8 +571,9 @@ Skills: `sdlc-implementation`, `execplans`, `rust-router`, then
 There is no Terms of Reference. Upstream artefacts at `fe56d226`:
 `docs/roadmap.md` 13.2.1; `docs/weaver-design.md` §§2.1.3, 2.1.10, 2.1.11; ADR
 0007 (Proposed), "Human renderer contract"; ADR 0005; and
-`docs/orthoconfig-consumer-boundary.toml` row 13.2.1. External: OrthoConfig
-v0.11.0 ADR-0016, and OrthoConfig roadmap 11.3 at `cbba0d03`.
+`docs/orthoconfig-consumer-boundary.toml` row 13.2.1. See also
+`docs/ortho-config-v0-12-0-migration-guide.md`. External: OrthoConfig ADR-0016,
+and OrthoConfig roadmap 11.3 at `cbba0d03`.
 
 - `REQ-FLAGS`: `definitions get` accepts the four flags.
 - `REQ-LAYERED`: their settings layer through OrthoConfig.
@@ -579,11 +587,12 @@ v0.11.0 ADR-0016, and OrthoConfig roadmap 11.3 at `cbba0d03`.
   standard error.
 - `REQ-BLOCKS`: code locations show source context grouped by file.
 - `REQ-META`: the renderer is declared through OrthoConfig 7.2.2 metadata.
-- `GAP-DEP`, `GAP-ESCAPE`, `GAP-WIDTH`, `GAP-PTY`: the base uses 0.10.0, emits
+- `BASE-ORTHO`: preserve the 0.12.0 metadata and configuration contracts.
+- `GAP-ESCAPE`, `GAP-WIDTH`, `GAP-PTY`: the original renderer emits
   foreign controls, ignores width, and has no PTY harness.
 
 ```plaintext
-GAP-DEP                                 -> EP-M1 -> canonical projection on 0.11.0
+BASE-ORTHO                              -> EP-M1 -> projection and fixtures on 0.12.0
 GAP-ESCAPE                              -> EP-M2 -> output::text, hostile_text e2e
 REQ-L10N, REQ-LAYERED                   -> EP-M3 -> messages, presentation_layers
 REQ-TABLE, REQ-NARROW, REQ-ASCII,
@@ -947,32 +956,31 @@ committing. Documentation for a user-visible change lands in its milestone.
 
 ### `EP-M0` baseline and probe (no product code)
 
-Run the gates on the branch and record results. If one fails, record the log
-and ask. Confirm with a throwaway crate outside the repository that a
+Begin implementation on a base containing PRs #482 and #501. This draft branch
+still declares 0.10.0. Check the workspace requirement and all three locked
+versions against `Artefacts and notes` before running the baseline. Run the
+gates on that base and record results. If one fails, record the log and ask.
+Confirm with a throwaway crate outside the repository that a
 `PresentationConfig` shaped as below shares files and prefix with `Config`,
 that appending `MergeLayer::cli` inside `into_merge_result` wins, that unknown
-keys are ignored, and that `skip_cli` removes its flags. Review supported these
-by reading the v0.11.0 source only; see `Artefacts and notes`. If any claim
-fails, revise D3 before continuing.
+keys are ignored, and that `skip_cli` removes its flags. Use 0.12.0 for the
+probe and record its resolved version. If any claim fails, revise D3 before
+continuing.
 
-### `EP-M1` OrthoConfig 0.11.0 and recorded decisions
+### `EP-M1` OrthoConfig 0.12.0 compatibility and recorded decisions
 
-Discharges `GAP-DEP`. Raise the workspace requirement and update only the
-OrthoConfig crates in the lock file. Name `renderer: None` in both literals and
-add `renderer` to `assert_canonical_options`. In a separate commit correct the
-`build.rs` watch path. Copy the two upstream guides from tag `v0.11.0`, verify
-the digests in `Artefacts and notes`, and update the version statements in
-`docs/developers-guide.md` §§15.1 and 15.2, `docs/weaver-design.md` §2.3.1,
-`docs/rust-extricate-actuator-plugin-technical-design.md`, and
-`docs/contents.md`. Write
-`docs/adrs/adr-0014-human-renderer-presentation-policy.md` (status Proposed)
+Verify `BASE-ORTHO` before adding flags. Run the independent command projection
+and recursive wire tests, help tests, and the downstream `compile_time`
+fixture. Check configuration precedence and source properties and the CLI
+selector tests. Keep the 0.12.0 defaults described in `Command metadata`.
+Record the results and confirm unchanged help snapshots.
+
+In a separate commit correct the `build.rs` watch path. Choose the next free
+ADR number on the implementation base (0014 is already taken) and write
+`docs/adrs/adr-NNNN-human-renderer-presentation-policy.md` (status Proposed)
 for D3 to D11 and D17 to D22, with the abstraction sweep, reuse policy, and
 proof-driven interface decisions, and amend ADR 0007 for D4, D5, D8, and D15,
 and design §§2.1.3 and 2.1.10 for D4, D5, and D8.
-
-Red: the version change alone fails with a missing `renderer` field. Green: add
-it. Accept: `cargo nextest run -p weaver-cli command_ir` and the configuration
-suites pass; help snapshots are unchanged.
 
 ### `EP-M2` safe text at every human sink
 
@@ -1008,7 +1016,11 @@ them; show optional flags in brackets in `command_signature`; and compare clap
 arguments with the tree in both directions, including arity and values. Add
 `HumanRenderArgs` with `--plain[=BOOL]` to `cli.rs`.
 
-Move `strip_bidi_isolates` to `localizer.rs` as the shared temporary adapter.
+Reuse the localizer from D12. For successful explicit selectors, create the
+file first, even for empty settings. Mirror `configuration_selector.rs` with a
+valid automatic candidate and a broken explicit path. Require a failure naming
+that path without fallback. Exercise both `--config-path` spellings.
+
 Add `output/messages.rs`, one enumeration of messages with identifiers and
 English fallbacks; arguments are `SafeText`, and counts select plurals. Add
 `output/definitions/` with the labelled layout and `SourceProvider`. Split
@@ -1127,13 +1139,19 @@ reports machine support as false.
 Complete `docs/users-guide.md`, `docs/developers-guide.md` (§§15, 21.4, and
 21.6, module map, the safe-text rule, adding a message, the PTY harness),
 `docs/ui-gap-analysis.md`, design §2.1.11 (pointing to leynos/weaver#451),
-`docs/contents.md`, and `docs/repository-layout.md`. Set ADR 0014 to Accepted.
-Update and regenerate the boundary matrix, and re-review rows 12.1.2 and
-12.1.4. Add locale bootstrap and localized parse errors to roadmap 13.3.3, and
-mark 13.2.1 done. Shell completions stay with 13.3.3.
+`docs/contents.md`, and `docs/repository-layout.md`. Accept the renderer ADR
+from `EP-M1`. Update and regenerate the boundary matrix, and re-review rows
+12.1.2 and 12.1.4. Add locale bootstrap and localized parse errors to roadmap
+13.3.3, and mark 13.2.1 done. Shell completions stay with 13.3.3.
 
-Red: the canonical projection expects the declaration. Green: add it. Accept:
-all gates and the boundary gate.
+Red: change the independent canonical fixture and serialized tree test before
+production. Require the expected human record at exactly
+`weaver definitions get` with `machine: None`. Require the `renderer` key to be
+absent on every other node, including the root and `definitions`. Keep `output`
+absent everywhere and `profile_field` absent on every field. Check for omitted
+keys explicitly so a JSON `null` cannot pass for absence. Green: project the
+declaration only at that leaf. Re-run the `EP-M1` fixtures, all gates and the
+boundary gate.
 
 ## Milestones and plateaus
 
@@ -1142,16 +1160,16 @@ external consumer or deployed format depends on these surfaces, and no data is
 persisted. Recovery for every milestone: revert its commits; later milestones
 are not affected because each adds its own setting and consumer.
 
-| Milestone | Discharges                  | End state                                   | Remaining        |
-| --------- | --------------------------- | ------------------------------------------- | ---------------- |
-| `EP-M1`   | `GAP-DEP`                   | 0.11.0, unchanged behaviour, decisions kept | All behaviour    |
-| `EP-M2`   | `GAP-ESCAPE`                | No unsafe text in human output              | Layout, flags    |
-| `EP-M3`   | `REQ-L10N`, `REQ-LAYERED`   | Accessible, translatable `--plain`          | Width, colour    |
-| `EP-M4`   | Table, narrow, ASCII, block | Adapts to the terminal; `--width`           | Colour, progress |
-| `EP-M5`   | `REQ-COLOUR`, `GAP-PTY`     | Optional colour, proved in a terminal       | Progress, pager  |
-| `EP-M6`   | `REQ-STREAMS`, progress     | Progress only in terminal contexts          | Pager            |
-| `EP-M7`   | `REQ-FLAGS`, pager          | Paging only in terminal contexts            | Metadata         |
-| `EP-M8`   | `REQ-META`                  | Contract, documents, and roadmap agree      | None             |
+| Milestone | Discharges                  | End state                                | Remaining        |
+| --------- | --------------------------- | ---------------------------------------- | ---------------- |
+| `EP-M1`   | `BASE-ORTHO`                | 0.12.0 fixtures pass, decisions recorded | All behaviour    |
+| `EP-M2`   | `GAP-ESCAPE`                | No unsafe text in human output           | Layout, flags    |
+| `EP-M3`   | `REQ-L10N`, `REQ-LAYERED`   | Accessible, translatable `--plain`       | Width, colour    |
+| `EP-M4`   | Table, narrow, ASCII, block | Adapts to the terminal; `--width`        | Colour, progress |
+| `EP-M5`   | `REQ-COLOUR`, `GAP-PTY`     | Optional colour, proved in a terminal    | Progress, pager  |
+| `EP-M6`   | `REQ-STREAMS`, progress     | Progress only in terminal contexts       | Pager            |
+| `EP-M7`   | `REQ-FLAGS`, pager          | Paging only in terminal contexts         | Metadata         |
+| `EP-M8`   | `REQ-META`                  | Contract, documents, and roadmap agree   | None             |
 
 _Table 6: Plateaus._
 
@@ -1181,6 +1199,10 @@ For focused runs use the Makefile's flags, or Cargo rebuilds everything:
 ```sh
 export RUSTFLAGS="-D warnings -Zthreads=8 -Clink-arg=-fuse-ld=mold"
 cargo nextest run -p weaver-cli command_ir                       # EP-M1, EP-M8
+cargo nextest run -p weaver-cli help_tests
+cargo nextest run -p weaver-cli localizer
+cargo nextest run -p weaver-cli --test configuration_selector
+cargo nextest run -p weaver-config
 cargo nextest run -p weaver-cli output::                         # EP-M2 onwards
 cargo nextest run -p weaver-e2e --test hostile_text              # EP-M2
 cargo nextest run -p weaver-config presentation                  # EP-M3 to EP-M7
@@ -1233,17 +1255,10 @@ and can be deleted.
 
 ## Artefacts and notes
 
-Upstream copies, from tag `v0.11.0`:
-
-```plaintext
-0e022f67a4523bb4f54d6a7e596c5e3214d8392b05d3501e96323e22d0a2f91a  docs/users-guide.md
-9883c6ad7d91e38444d828a6f187d9800a771dbe6e52caf76f27c94f176bfeb1  docs/v0-11-0-migration-guide.md
-```
-
-Settings probe: a throwaway crate for the `EP-M0` claims was written during
-planning at `~/.cache/w1321-probe`, but its build was still waiting in the
-shared compile queue when this plan was delivered. The claims rest on reading
-the v0.11.0 source until `EP-M0` runs it.
+At `e2389266`, `Cargo.lock` resolves `ortho_config`, `ortho_config_macros` and
+`ortho_l10n` to 0.12.0. PR #482 supplied the three upstream copies in C14. The
+earlier settings probe at `~/.cache/w1321-probe` targeted 0.11.0. Recreate it
+for 0.12.0 before relying on its results.
 
 External guidance consulted: <https://no-color.org/>, <https://clig.dev/>, and
 OrthoConfig v0.11.0's ADR-0016, migration guide, and agent-native design.
@@ -1366,15 +1381,14 @@ without source text or paths. No metrics are added.
 
 Reuse policy. `output::text` and `output::document` are the only route by which
 human output may carry foreign text; other modules must not escape or strip
-characters, except the temporary isolation helper tracked by leynos/weaver#452.
-`presentation::resolve` alone decides style, glyphs, width, paging eligibility,
-and progress. Later resource commands flatten `HumanRenderArgs` and reuse
-`PresentationConfig`, adding layouts under `output/<resource>/`. A trait is
-used for `SourceProvider` so tests can count reads and inject failures.
+characters. `presentation::resolve` alone decides style, glyphs, width, paging
+eligibility, and progress. Later resource commands flatten `HumanRenderArgs`
+and reuse `PresentationConfig`, adding layouts under `output/<resource>/`. A
+trait is used for `SourceProvider` so tests can count reads and inject failures.
 
 | Crate               | Requirement | Where and when                | Reason                                    |
 | ------------------- | ----------- | ----------------------------- | ----------------------------------------- |
-| `ortho_config`      | `0.11.0`    | workspace, `EP-M1`            | C8                                        |
+| `ortho_config`      | `0.12.0`    | existing workspace            | C8                                        |
 | `terminal_size`     | `0.4.4`     | `weaver-cli`, `EP-M4`         | Size of one descriptor; MSRV 1.71         |
 | `signal-hook`       | `0.4`       | `weaver-cli` on Unix, `EP-M7` | D6; already locked for `weaverd`          |
 | `rustix`            | `1.1`       | `weaver-e2e` tests, `EP-M5`   | `pty`, `termios`, `process`; 1.1.4 locked |
@@ -1401,3 +1415,6 @@ with a `SAFETY` comment.
 - 2026-11-24: recorded the user's answers. Delivery becomes a single pull
   request, the contingent Verus milestone is removed, and the callers of
   `render_human_output` are corrected. The milestones are otherwise unchanged.
+- 2026-12-16: adopted the 0.12.0 baseline from `main`, rechecked metadata
+  and fixtures, and removed the redundant upgrade and isolation workaround.
+  Implementation still awaits approval.
