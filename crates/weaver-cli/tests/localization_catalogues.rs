@@ -64,6 +64,14 @@ const RTL_LOCALES: &[&str] = &["ar", "fa", "he"];
 /// Prefix substituted for every variable when rendering a message.
 const SENTINEL_PREFIX: &str = "sentinel-";
 
+/// The fewest messages that must differ from `en-US` in a prepared catalogue.
+///
+/// Every source message has a translated value except the three man-page
+/// headings (`weaver-doc-heading-name`, `-description`, and `-options`) that
+/// some locales share with English; the source has 38 messages, so 35 is the
+/// measured floor. Lower it only with a recorded reason.
+const MINIMUM_TRANSLATED_MESSAGES: usize = 35;
+
 /// Returns each message ID mapped to the occurrence count of each variable.
 fn message_variables(source: &str) -> BTreeMap<String, BTreeMap<String, usize>> {
     let resource = match parser::parse(source) {
@@ -262,10 +270,16 @@ fn catalogues_parse_and_cover_the_source_contract() {
                 translated, variables,
                 "{tag}: placeable occurrences differ for {id}"
             );
-            assert!(
-                render(&localizer, id, variables).is_some(),
-                "{tag}: {id} failed to render"
-            );
+            let Some(rendered) = render(&localizer, id, variables) else {
+                panic!("{tag}: {id} failed to render");
+            };
+            for variable in variables.keys() {
+                let sentinel = format!("{SENTINEL_PREFIX}{variable}");
+                assert!(
+                    rendered.contains(&sentinel),
+                    "{tag}: {id} did not substitute {variable}"
+                );
+            }
         }
     }
 }
@@ -283,11 +297,85 @@ fn catalogues_are_not_verbatim_english_copies() {
             continue;
         }
         let localizer = localizer_for(tag, resource);
-        let differs = source.iter().any(|(id, variables)| {
-            render(&english, id, variables) != render(&localizer, id, variables)
-        });
-        assert!(differs, "{tag}: catalogue is a verbatim copy of en-US");
+        let translated = source
+            .iter()
+            .filter(|(id, variables)| {
+                render(&english, id, variables) != render(&localizer, id, variables)
+            })
+            .count();
+        // A handful of values are legitimately shared with English, such as the
+        // man-page heading `SYNOPSIS` reused in French. The threshold is a
+        // ratchet: a catalogue that leaves most of its values in English fails,
+        // and a reviewed change that drops below the measured count updates it
+        // deliberately rather than silently.
+        assert!(
+            translated >= MINIMUM_TRANSLATED_MESSAGES,
+            "{tag}: only {translated} messages differ from en-US"
+        );
     }
+}
+
+/// Verifies the right-to-left helpers accept RTL text and refuse neutral or
+/// Latin-led text.
+#[test]
+fn right_to_left_helpers_reject_neutral_and_latin_leads() {
+    assert!(is_rtl('\u{200f}'), "U+200F must count as right to left");
+    assert!(
+        is_rtl('\u{0627}'),
+        "an Arabic letter must count as right to left"
+    );
+    assert!(
+        is_rtl('\u{05d0}'),
+        "a Hebrew letter must count as right to left"
+    );
+    assert!(
+        !is_rtl('\u{060c}'),
+        "the Arabic comma is neutral punctuation"
+    );
+    assert!(!is_rtl('o'), "a Latin letter establishes left-to-right");
+    assert!(!is_rtl('7'), "a digit is neutral");
+
+    let accepted = [Some('\u{0627}'), Some('\u{200f}')];
+    assert_eq!(first_non_rtl_leading(&accepted), None);
+
+    let neutral_lead = [Some('\u{060c}'), Some('o')];
+    assert_eq!(
+        first_non_rtl_leading(&neutral_lead),
+        Some((0, Some('\u{060c}')))
+    );
+
+    let latin_lead = [Some('\u{0627}'), Some('o')];
+    assert_eq!(first_non_rtl_leading(&latin_lead), Some((1, Some('o'))));
+
+    let placeable_lead = [Some('\u{0627}'), None];
+    assert_eq!(first_non_rtl_leading(&placeable_lead), Some((1, None)));
+}
+
+/// Verifies select expressions contribute every variant's variables and
+/// leading characters.
+#[test]
+fn select_variants_contribute_variables_and_leading_characters() {
+    let source = concat!(
+        "key = { $count ->\n",
+        "    [one] { $a } first\n",
+        "   *[other] { $a } { $b } other\n",
+        "  }\n",
+    );
+    let variables = message_variables(source);
+    let counts = variables.get("key").cloned().unwrap_or_default();
+    assert_eq!(counts.get("count"), Some(&1));
+    assert_eq!(counts.get("a"), Some(&2));
+    assert_eq!(counts.get("b"), Some(&1));
+
+    // A variant led by a placeable has no literal opening character, so it
+    // records `None`; a variant led by text records that character.
+    let select = concat!(
+        "key = { $count ->\n",
+        "    [one] { $a } first\n",
+        "   *[other] text second\n",
+        "  }\n",
+    );
+    assert_eq!(leading_chars(select), vec![None, Some('t')]);
 }
 
 /// Verifies the right-to-left first-strong-character rule for `ar`, `fa`, and `he`.
