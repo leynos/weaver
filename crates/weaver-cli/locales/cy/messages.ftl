@@ -1,0 +1,48 @@
+# Weaver CLI message catalogue for Welsh (cy).
+# Source: crates/weaver-cli/locales/en-US/messages.ftl.
+# Status: draft translation prepared from the en-US source. Native-speaker
+# review has not been recorded; see docs/translators-guide.md.
+
+# Bloc cymorth galw noeth a ddangosir pan fydd weaver yn cael ei redeg heb ddadleuon.
+weaver-bare-help-command-domain-required = rhaid darparu parth gorchymyn
+weaver-bare-help-usage = Defnydd: weaver <DOMAIN> <OPERATION> [ARG]...
+weaver-bare-help-header = Parthau:
+weaver-bare-help-domain-observe = observe   Holi strwythur a chysylltiadau'r cod
+weaver-bare-help-domain-act = act       Gwneud addasiadau i'r cod
+weaver-bare-help-domain-verify = verify    Dilysu cywirdeb y cod
+weaver-bare-help-pointer = Rhedwch 'weaver --help' am ragor o wybodaeth.
+
+# Canllaw parth cyn-gyflunio ar gyfer parthau anhysbys neu weithrediadau ar goll.
+weaver-domain-guidance-missing-operation-error = mae angen gweithrediad ar gyfer y parth '{$domain}'
+weaver-domain-guidance-unknown-domain-error = parth anhysbys '{$domain}'
+weaver-domain-guidance-available-operations = Gweithrediadau ar gael:
+weaver-domain-guidance-valid-domains = Parthau dilys: {$domains}
+weaver-domain-guidance-did-you-mean-domain = A oeddech chi'n golygu '{$suggested_domain}'?
+weaver-domain-guidance-help-hint = Rhedwch 'weaver {$domain} {$hint_operation} --help' am fanylion y gweithrediad.
+weaver-domain-guidance-help-hint-unknown-domain = Rhedwch 'weaver {$hint_domain} {$hint_operation} --help' am fanylion y gweithrediad.
+
+# Metadata gorchmynion ailadroddus a ddefnyddir gan y cymorth a rendro tudalen llawlyfr.
+weaver-command-root = Offeryn deallusrwydd cod semantig ar gyfer holi, addasu, a dilysu cod
+weaver-command-definitions = Holi diffiniadau symbolau
+weaver-command-definitions-get = Yn dychwelyd lleoliad y diffiniad ar gyfer safle yn y ffynhonnell
+weaver-command-definitions-get-uri = URI y ddogfen sy'n cynnwys safle'r cyfeiriad
+weaver-command-definitions-get-position = Y safle line:column (1-fynegai) i'w ddatrys
+weaver-command-daemon = Yn rhedeg gorchmynion cylch bywyd y daemon
+weaver-command-daemon-start = Yn cychwyn y daemon ac yn aros am barodrwydd
+weaver-command-daemon-stop = Yn atal y daemon yn raslon
+weaver-command-daemon-status = Yn argraffu gwybodaeth iechyd y daemon
+weaver-command-domain-operation = Yn trosglwyddo parth a gweithrediad etifeddol i'r daemon
+weaver-command-domain-observe = Holi strwythur a chysylltiadau'r cod
+weaver-command-domain-act = Gwneud addasiadau i'r cod
+weaver-command-domain-verify = Dilysu cywirdeb y cod
+weaver-doc-heading-name = ENW
+weaver-doc-heading-synopsis = CRYNODEB
+weaver-doc-heading-description = DISGRIFIAD
+weaver-doc-heading-options = OPSIYNAU
+weaver-doc-heading-environment = AMGYLCHEDD
+weaver-doc-heading-files = FFEILIAU
+weaver-doc-heading-precedence = BLAENORIAETH
+weaver-doc-heading-exit-status = STATWS YMADAEL
+weaver-doc-heading-examples = ENGHREIFFTIAU
+weaver-doc-heading-see-also = GWELER HEFYD
+weaver-doc-heading-commands = GORCHMYNION

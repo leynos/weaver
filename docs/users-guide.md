@@ -114,8 +114,11 @@ The CLI exposes the following configuration flags today:
   overrides. Duplicate entries are resolved by keeping the last directive for
   each language and capability pair, and lookups ignore case and surrounding
   whitespace.
-- `--locale <LOCALE>` — selects the operator-facing locale (defaults to
-  `en-US`). Locale values must be valid BCP 47 language identifiers.
+- `--locale <LOCALE>` — sets the operator-facing locale (defaults to
+  `en-US`). Locale values must be valid BCP 47 language identifiers. The value
+  is validated and stored in configuration, but catalogue selection is not yet
+  wired, so human-readable output currently remains `en-US`; see the
+  [translator's guide](translators-guide.md).
 
 `weaver --help` and `weaver daemon start --help` both list these flags in their
 `Options:` section. The runtime behaviour remains strict, however: for a
