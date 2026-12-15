@@ -125,8 +125,8 @@ fn collect_inline(expression: &InlineExpression<&str>, variables: &mut BTreeMap<
                 collect_inline(&named.value, variables);
             }
         }
-        InlineExpression::Placeable { expression } => {
-            collect_expression(expression, variables);
+        InlineExpression::Placeable { expression: inner } => {
+            collect_expression(inner, variables);
         }
         _ => {}
     }
@@ -321,5 +321,9 @@ fn message_variables_count_repeated_and_nested_placeables() {
     );
 
     let nested = message_variables("key = { {$domain} }\n");
-    assert_eq!(nested["key"]["domain"], 1);
+    let nested_count = nested
+        .get("key")
+        .and_then(|variables| variables.get("domain"))
+        .copied();
+    assert_eq!(nested_count, Some(1));
 }
