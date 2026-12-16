@@ -15,6 +15,32 @@ use crate::command_tree::{CommandArgument, CommandNode, CommandSemantics};
 /// Maximum supported command-tree depth.
 pub(crate) const MAX_COMMAND_DEPTH: usize = 8;
 
+/// How a projected node spells its command name.
+///
+/// The documentation IR serves two readers with one shape. Human help and the
+/// manual page need the resource-and-verb label (`definitions get`) as a single
+/// display name. Agent context needs the token a caller actually types after
+/// the parent command (`get`), because the upstream bridge appends each child's
+/// `app_name` to the inherited path. Selecting the spelling here keeps both
+/// readers on one traversal, so depth, field and passthrough policy cannot
+/// drift between them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CommandNameStyle {
+    /// Resource path plus verb, as help headings and manual pages show it.
+    Display,
+    /// The node's local invocation token only, as a caller types it.
+    ///
+    /// Only the build-time compact-context consumer selects this, so the
+    /// runtime library never constructs it. Keeping it here rather than in a
+    /// second traversal is what stops the two spellings drifting apart.
+    #[allow(
+        dead_code,
+        reason = "selected only by the build-time compact-context consumer; the runtime always \
+                  projects display labels"
+    )]
+    Invocation,
+}
+
 /// Failure to project a command-surface tree.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum ProjectionError {
@@ -28,11 +54,26 @@ pub(crate) enum ProjectionError {
 
 /// Projects Weaver's command tree into the `OrthoConfig` documentation IR.
 pub(crate) fn project(root: &CommandNode) -> Result<DocMetadata, ProjectionError> {
-    project_node(root, 0)
+    project_with_style(root, CommandNameStyle::Display)
+}
+
+/// Projects Weaver's command tree using the requested command-name spelling.
+///
+/// See [`CommandNameStyle`] for why the spelling is a projection parameter
+/// rather than a second traversal.
+pub(crate) fn project_with_style(
+    root: &CommandNode,
+    style: CommandNameStyle,
+) -> Result<DocMetadata, ProjectionError> {
+    project_node(root, 0, style)
 }
 
 /// Projects one tree node after confirming its depth is within Weaver's bound.
-fn project_node(node: &CommandNode, depth: usize) -> Result<DocMetadata, ProjectionError> {
+fn project_node(
+    node: &CommandNode,
+    depth: usize,
+    style: CommandNameStyle,
+) -> Result<DocMetadata, ProjectionError> {
     if depth > MAX_COMMAND_DEPTH {
         return Err(ProjectionError::DepthExceeded {
             max_depth: MAX_COMMAND_DEPTH,
@@ -41,13 +82,13 @@ fn project_node(node: &CommandNode, depth: usize) -> Result<DocMetadata, Project
 
     Ok(DocMetadata {
         ir_version: ORTHO_DOCS_IR_VERSION.to_owned(),
-        app_name: command_name(node),
+        app_name: command_name(node, style),
         bin_name: (depth == 0).then(|| node.verb.to_owned()),
         about_id: node.summary_id.to_owned(),
         synopsis_id: None,
         sections: sections_metadata(),
         fields: node.arguments.iter().map(field_metadata).collect(),
-        subcommands: project_children(node, depth)?,
+        subcommands: project_children(node, depth, style)?,
         behaviour: None,
         renderer: None,
         output: None,
@@ -57,7 +98,15 @@ fn project_node(node: &CommandNode, depth: usize) -> Result<DocMetadata, Project
 }
 
 /// Joins a node's resource path and verb into its metadata command name.
-fn command_name(node: &CommandNode) -> String {
+fn command_name(node: &CommandNode, style: CommandNameStyle) -> String {
+    match style {
+        CommandNameStyle::Invocation => node.verb.to_owned(),
+        CommandNameStyle::Display => display_name(node),
+    }
+}
+
+/// Builds the resource-and-verb label human help and manual pages show.
+fn display_name(node: &CommandNode) -> String {
     let mut segments = node.resource_path.to_vec();
     if segments.last().copied() != Some(node.verb) {
         segments.push(node.verb);
@@ -66,13 +115,17 @@ fn command_name(node: &CommandNode) -> String {
 }
 
 /// Recursively projects children that represent structured clap subcommands.
-fn project_children(node: &CommandNode, depth: usize) -> Result<Vec<DocMetadata>, ProjectionError> {
+fn project_children(
+    node: &CommandNode,
+    depth: usize,
+    style: CommandNameStyle,
+) -> Result<Vec<DocMetadata>, ProjectionError> {
     match node.semantics {
         CommandSemantics::Structured => node
             .children
             .iter()
             .filter(|child| matches!(child.semantics, CommandSemantics::Structured))
-            .map(|child| project_node(child, depth + 1))
+            .map(|child| project_node(child, depth + 1, style))
             .collect(),
         CommandSemantics::DaemonPassthrough { .. } => Ok(Vec::new()),
     }

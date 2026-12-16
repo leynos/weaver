@@ -29,6 +29,7 @@ rustix = { workspace = true }
 
 [build-dependencies]
 camino = { workspace = true }
+cargo-orthohelp = "0.12.0"
 clap = { workspace = true }
 clap_mangen = "0.3"
 mockable = { workspace = true }
@@ -41,6 +42,8 @@ weaver-config = { path = "../weaver-config", features = ["cli"] }
 [dev-dependencies]
 mockable = { workspace = true, features = ["mock"] }
 anyhow = { workspace = true }
+cargo-orthohelp = "0.12.0"
+pretty_assertions = { workspace = true }
 fluent-syntax = "0.12"
 unicode-bidi = "0.3"
 rstest = { workspace = true }

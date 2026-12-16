@@ -21,6 +21,8 @@ mod command_ir;
 mod command_surface;
 #[path = "command_surface/tree.rs"]
 mod command_tree;
+#[cfg(test)]
+mod compact_metadata;
 mod config;
 mod daemon_output;
 mod discoverability;

@@ -1,0 +1,217 @@
+---
+source: crates/weaver-cli/src/compact_metadata/projection_tests.rs
+expression: text
+---
+{
+  "schema_version": "1",
+  "kind": "weaver.agent_context",
+  "package": "weaver",
+  "commands": [
+    {
+      "path": [
+        "weaver"
+      ],
+      "canonical_verb": null,
+      "inputs": [],
+      "output_modes": [],
+      "interaction_mode": "unknown",
+      "mutation_effect": "unknown",
+      "bypass_flag": null,
+      "dry_run_flag": null,
+      "async_submission": null,
+      "delivery_route": null,
+      "pagination": null,
+      "examples": [],
+      "renderer": {
+        "human": {
+          "supported": true
+        },
+        "machine": {
+          "supported": false
+        }
+      }
+    },
+    {
+      "path": [
+        "weaver",
+        "daemon"
+      ],
+      "canonical_verb": null,
+      "inputs": [],
+      "output_modes": [],
+      "interaction_mode": "unknown",
+      "mutation_effect": "unknown",
+      "bypass_flag": null,
+      "dry_run_flag": null,
+      "async_submission": null,
+      "delivery_route": null,
+      "pagination": null,
+      "examples": [],
+      "renderer": {
+        "human": {
+          "supported": true
+        },
+        "machine": {
+          "supported": false
+        }
+      }
+    },
+    {
+      "path": [
+        "weaver",
+        "daemon",
+        "start"
+      ],
+      "canonical_verb": null,
+      "inputs": [],
+      "output_modes": [],
+      "interaction_mode": "unknown",
+      "mutation_effect": "unknown",
+      "bypass_flag": null,
+      "dry_run_flag": null,
+      "async_submission": null,
+      "delivery_route": null,
+      "pagination": null,
+      "examples": [],
+      "renderer": {
+        "human": {
+          "supported": true
+        },
+        "machine": {
+          "supported": false
+        }
+      }
+    },
+    {
+      "path": [
+        "weaver",
+        "daemon",
+        "status"
+      ],
+      "canonical_verb": null,
+      "inputs": [],
+      "output_modes": [],
+      "interaction_mode": "unknown",
+      "mutation_effect": "unknown",
+      "bypass_flag": null,
+      "dry_run_flag": null,
+      "async_submission": null,
+      "delivery_route": null,
+      "pagination": null,
+      "examples": [],
+      "renderer": {
+        "human": {
+          "supported": true
+        },
+        "machine": {
+          "supported": false
+        }
+      }
+    },
+    {
+      "path": [
+        "weaver",
+        "daemon",
+        "stop"
+      ],
+      "canonical_verb": null,
+      "inputs": [],
+      "output_modes": [],
+      "interaction_mode": "unknown",
+      "mutation_effect": "unknown",
+      "bypass_flag": null,
+      "dry_run_flag": null,
+      "async_submission": null,
+      "delivery_route": null,
+      "pagination": null,
+      "examples": [],
+      "renderer": {
+        "human": {
+          "supported": true
+        },
+        "machine": {
+          "supported": false
+        }
+      }
+    },
+    {
+      "path": [
+        "weaver",
+        "definitions"
+      ],
+      "canonical_verb": null,
+      "inputs": [],
+      "output_modes": [],
+      "interaction_mode": "unknown",
+      "mutation_effect": "unknown",
+      "bypass_flag": null,
+      "dry_run_flag": null,
+      "async_submission": null,
+      "delivery_route": null,
+      "pagination": null,
+      "examples": [],
+      "renderer": {
+        "human": {
+          "supported": true
+        },
+        "machine": {
+          "supported": false
+        }
+      }
+    },
+    {
+      "path": [
+        "weaver",
+        "definitions",
+        "get"
+      ],
+      "canonical_verb": "get",
+      "inputs": [
+        {
+          "name": "position",
+          "long": "position",
+          "value_type": "string",
+          "required": true,
+          "default": null,
+          "enum_values": []
+        },
+        {
+          "name": "uri",
+          "long": "uri",
+          "value_type": "string",
+          "required": true,
+          "default": null,
+          "enum_values": []
+        }
+      ],
+      "output_modes": [],
+      "interaction_mode": "unknown",
+      "mutation_effect": "unknown",
+      "bypass_flag": null,
+      "dry_run_flag": null,
+      "async_submission": null,
+      "delivery_route": null,
+      "pagination": null,
+      "examples": [],
+      "renderer": {
+        "human": {
+          "supported": true
+        },
+        "machine": {
+          "supported": false
+        }
+      }
+    }
+  ],
+  "profiles": {
+    "supported": false
+  },
+  "feedback": {
+    "supported": false
+  },
+  "policy": {
+    "agent_native": "warn",
+    "exceptions": []
+  },
+  "skill_manifests": []
+}

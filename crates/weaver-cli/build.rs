@@ -12,10 +12,24 @@ mod cli;
 // pure command metadata modules used by runtime help. Keep this list bounded.
 #[path = "src/command_ir/mod.rs"]
 mod command_ir;
+#[path = "src/command_surface/mod.rs"]
+mod command_surface;
 #[path = "src/command_surface/tree.rs"]
 mod command_tree;
+#[path = "src/compact_metadata/mod.rs"]
+mod compact_metadata;
 #[path = "src/help.rs"]
 mod help;
+
+/// File name of the compact agent-context artefact under `OUT_DIR`.
+const AGENT_CONTEXT_FILE: &str = "agent-context.json";
+
+/// Compile-time variable naming the generated compact context for tests.
+///
+/// Tests cannot read a build script's `OUT_DIR` directly, so the path is
+/// published with `cargo:rustc-env`. It names a private artefact: nothing in
+/// the shipped binary references it.
+const AGENT_CONTEXT_ENV: &str = "WEAVER_AGENT_CONTEXT_PATH";
 
 /// Generates the package manual page from the shared augmented help command.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -29,6 +43,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-changed=src/command_surface/mod.rs");
     println!("cargo:rerun-if-changed=src/command_surface/tree.rs");
     println!("cargo:rerun-if-changed=src/command_ir/mod.rs");
+    println!("cargo:rerun-if-changed=src/compact_metadata/mod.rs");
     println!("cargo:rerun-if-changed=src/help.rs");
     println!("cargo:rerun-if-changed=src/help_metadata.rs");
     println!("cargo:rerun-if-changed=src/locales/en-US/messages.ftl");
@@ -86,5 +101,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out_dir = out_dir_for_target_profile(&target, &profile, out_dir_env.as_deref());
     write_man_page(&buf, &out_dir, &page_name)?;
 
+    // Generate and check the compact agent context before the manual page is
+    // published, so a broken skill claim fails the build rather than shipping
+    // metadata the commands do not honour. The bytes are built and validated
+    // first, so a failed check leaves no artefact behind.
+    let context_path = compact_context_path(out_dir_env.as_deref())
+        .ok_or("OUT_DIR must be set by Cargo; cannot write the compact agent context.")?;
+    let bytes = compact_metadata::build()?;
+    write_artefact(context_path.as_std_path(), &bytes)?;
+    println!("cargo:rustc-env={AGENT_CONTEXT_ENV}={context_path}");
+
     Ok(())
+}
+
+/// Writes the validated compact-context bytes, creating any missing directory.
+fn write_artefact(path: &std::path::Path, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(path, bytes)?;
+    Ok(())
+}
+
+/// Resolves the private compact-context artefact path under `OUT_DIR`.
+///
+/// The artefact stays inside the build output. It is published to tests only
+/// through a `cargo:rustc-env` path, never embedded in the shipped binary.
+fn compact_context_path(out_dir: Option<&camino::Utf8Path>) -> Option<Utf8PathBuf> {
+    out_dir.map(|directory| directory.join(AGENT_CONTEXT_FILE))
 }

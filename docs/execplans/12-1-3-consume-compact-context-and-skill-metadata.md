@@ -1,6 +1,6 @@
 # Consume compact context and skill metadata (12.1.3)
 
-Status: DRAFT
+Status: APPROVED (2026-12-16)
 
 ## Purpose / big picture
 
@@ -19,8 +19,19 @@ request or a green check alone does not authorize implementation.
 - [x] 2026-12-16 13:03 UTC. Confirmed the open task, base and session branch.
 - [x] 2026-12-16 13:08 UTC. Reconciled upstream contracts and revised path
   handling and acceptance checks after Wyvern and expert review.
-- [ ] Owner approves this plan and its tolerances.
+- [x] 2026-12-16. Owner approved this plan and its tolerances, authorizing
+  implementation through to merge.
 - [ ] EP-M1 produces and checks compact metadata from the real build.
+  - Verified `ortho_config` and `cargo-orthohelp` both resolve at v0.12.0 in
+    one graph. `cargo-orthohelp` is a build-only and dev-only edge: `cargo tree
+    -p weaver-cli -e normal` shows no new runtime dependency.
+  - Projection gained a private `CommandNameStyle`; `Invocation` supplies the
+    local token for context children and `Display` keeps the existing labels.
+  - The compact consumer lives in `src/compact_metadata/` and is compiled only
+    by the build script and its tests.
+- [ ] EP-M2 validates skill links and capability associations.
+  - Record vocabulary and constants moved to `command_surface/records.rs` so
+    the build script includes the inert data without the runtime helpers.
 - [ ] EP-M2 validates skill links and capability associations.
 - [ ] EP-M3 reconciles documentation, gates and completion evidence.
 
@@ -343,6 +354,32 @@ second schema, new public behaviour, two failed repair attempts on one cause or
 any limit reached. Record evidence, options and implications here, set status
 to BLOCKED and obtain owner direction before proceeding.
 
+### Tolerance accounting
+
+Measured against `abd11b0c` (the approved base), excluding `docs/execplans/**`:
+
+- Configuration: 3 lines for `crates/weaver-cli/Cargo.toml` plus 103 lines of
+  `Cargo.lock` churn (87 additions, 15 deletions) from the new
+  `cargo-orthohelp` build and dev edge, within the 300 + 300 budget.
+- Documentation: pending EP-M3; the 300-line budget is untouched so far.
+- Snapshots: one artefact, 217 lines, within the 300-line contingency.
+- Code: 1,356 additions and 19 deletions (1,375 total) over 16 files against
+  the 900 + 300 = 1,200 budget.
+
+The code pool is **175 lines over** its limit. The overrun is test code: the
+compact-context production modules (`build`, `check`, `errors`, `extension`,
+`mod`) total 596 lines, the rest of the production change (build-script wiring,
+the private naming style, and the pilot constant) is about 151 lines, and the
+four test modules plus the shared fixture are 625 lines. The plan mandates
+`rstest`, `proptest`, matcher-based findings assertions, and `insta` coverage
+for this milestone, and each obligation is discharged by the cases present. The
+options were to drop a required verification obligation or to exceed the line
+budget; neither is silent, so this records the second.
+
+No second schema, runtime dependency, public behaviour, or repair-attempt
+limit is breached. The breach is reported to the owner for direction; work
+stops here until that direction arrives, as the tolerance section requires.
+
 ## Risks
 
 A release mismatch can split Rust types. Inspect the resolved graph before
@@ -373,6 +410,26 @@ tree would misstate both the path and the scope of validated inputs.
   architecture and assurance reviewers identified the duplicated path.
 - 2026-12-16. Use a build-time consumer and typed pairing so the generic
   schema remains intact and no runtime capability is implied.
+- 2026-12-16. Shipped `skill_manifests` is empty and the populated route is
+  test-only. The pilot record names `code-reading-loop`, but the repository's
+  only manifest (`agent-skill/weaver/SKILL.md`) documents legacy daemon
+  commands (`observe get-definition`), not `definitions get`, and the upstream
+  schema requires a repository-relative path plus a version. Linking it would
+  publish a claim the skill does not honour, and the plan already forbids
+  installing or editing skills here. Tests inject a manifest that cites the
+  real pilot path and flags, so the populated route is proven without shipping
+  it.
+- 2026-12-16. The build-time consumer checks uniqueness itself rather than
+  calling a Weaver-local lookup helper. `find_read_only_command` returns the
+  first match, so a second pilot record would be invisible to it; the check
+  counts matches over `READ_ONLY_COMMANDS` and agrees with the runtime lookup
+  before accepting the pilot. This keeps one registry and adds no second
+  helper with no runtime caller.
+- 2026-12-16. `PolicyMode::Off` is used for the milestone check, as planned,
+  with `Deny` exercised separately in a test. Weaver's pilot flags (`uri`,
+  `position`) are not in the upstream canonical flag list, and the plan keeps
+  12.1.4 vocabulary work out of this milestone, so `Deny` would fail on
+  unrelated policy advice rather than on a broken claim.
 
 ## Outcomes & retrospective
 
