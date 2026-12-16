@@ -1,0 +1,386 @@
+# Consume compact context and skill metadata (12.1.3)
+
+Status: DRAFT
+
+## Purpose / big picture
+
+Give Weaver's build a checked description of the commands it can actually
+advertise. A developer should be able to inspect OrthoConfig's compact context,
+follow a skill claim to a real command and recover Weaver's capability and
+provider policy without maintaining a second command schema. This is a build
+boundary. Users get no new command in this milestone.
+
+Only this ExecPlan changes during planning. The owner must explicitly approve
+the plan before implementation. Approval of a dependency choice, a draft pull
+request or a green check alone does not authorize implementation.
+
+## Progress
+
+- [x] 2026-12-16 13:03 UTC. Confirmed the open task, base and session branch.
+- [x] 2026-12-16 13:08 UTC. Reconciled upstream contracts and revised path
+  handling and acceptance checks after Wyvern and expert review.
+- [ ] Owner approves this plan and its tolerances.
+- [ ] EP-M1 produces and checks compact metadata from the real build.
+- [ ] EP-M2 validates skill links and capability associations.
+- [ ] EP-M3 reconciles documentation, gates and completion evidence.
+
+## Context and orientation
+
+Start at `docs/contents.md` and `docs/repository-layout.md`. In
+`crates/weaver-cli/src/`, `command_surface/tree.rs::root` supplies structured
+command nodes. `command_ir/mod.rs::project` turns those nodes into recursive
+documentation intermediate representation (IR). It bounds depth and excludes
+free-text daemon passthrough. `help.rs::build_command` applies the IR and then
+adds configuration arguments. The build script `crates/weaver-cli/build.rs`
+already calls `help::try_command` for the manual page. Preserve that fallible
+path and its injected environment reader.
+
+`command_surface/mod.rs` owns `CommandSurfaceRecord`, `READ_ONLY_COMMANDS` and
+`find_read_only_command`. The two records cover `definitions get` and
+`references list`. Only the former has a structured pilot invocation. Its
+capability is `definition.get` and provider policy is `Auto`. Neither the legacy
+`observe get-definition` mapping nor the preparatory references record is a
+second callable path. Structured daemon management commands remain in the
+generic tree. Runtime configuration, language server negotiation and plugin
+capability discovery answer different questions.
+
+The earlier `docs/execplans/12-1-2-consume-recursive-command-metadata.md`
+records 25 files and 1,200 net lines as limits, then a breach at 116 files and
+7,797 additions against 2,336 deletions. It records a missed escalation, not a
+reusable increase. The derive could not express Weaver's named and unit
+variants. Reuse the bounded projection and its canonical fixtures. Avoid a
+second derive migration, renderer changes and wholesale snapshot updates.
+
+## Conformance basis
+
+The planning base is `origin/main` at
+`e2389266177e1bc2b5748d4d80102a40ccfa4ae4`. Recheck before execution.
+
+- `docs/roadmap.md` §§12.1 and 13.1–13.3 and
+  `docs/adrs/adr-0007-agent-native-command-surface.md` govern scope. Tasks
+  12.1.1–12.1.2 and 13.1.1–13.1.3 are complete. Keep the existing adapter until
+  its routing, context and validation removal conditions hold. Leave the
+  prototype archive alone.
+- `docs/orthoconfig-consumer-boundary.md` still classifies 12.1.3 as
+  `wraps` with a 2026-06-14 review date. Its removal condition refers to
+  upstream 6.2 and 6.3. The [upstream roadmap][roadmap] marks 6.2.1–6.2.3 and
+  6.3.1–6.3.2 complete. The [published helper][crate] and tagged
+  [bridge][bridge], [schema][schema], [manifest][manifest] and
+  [validator][validator] supply concrete v0.12.0 evidence. EP-M1 must verify
+  the actual Cargo resolution before relying on that release.
+- `docs/weaver-design.md` §§2.1.1–2.1.4 and `docs/developers-guide.md`
+  §§12, 12.1 and 15.1 describe ownership, matrix generation and the v0.12.0
+  integration. Follow “Validate skill manifests against commands” in
+  `docs/ortho-config-users-guide.md`. Keep the imported guide intact. Check
+  `docs/users-guide.md` for existing command and configuration promises.
+- Use `codegraph-mcp` exclusively for exploration, `rust-router` for Rust
+  decisions, `hexagonal-architecture` for dependency direction and
+  `rust-verification`, `kani` and `verus` for method selection. Use
+  `firecrawl-mcp` for upstream gaps and `execplans` to maintain this record.
+  All requested skills were available. CodeGraph indexed no content for the CLI
+  manifest or boundary TOML. Check resolved features and typed boundary tests
+  in execution. No inference of dependency absence follows from that.
+
+[roadmap]: https://github.com/leynos/ortho-config/blob/main/docs/roadmap.md
+[crate]: https://crates.io/crates/cargo-orthohelp/0.12.0
+[bridge]: https://github.com/leynos/ortho-config/blob/v0.12.0/cargo-orthohelp/src/agent_context/mod.rs
+[schema]: https://github.com/leynos/ortho-config/blob/v0.12.0/ortho_config/src/agent_context/mod.rs
+[manifest]: https://github.com/leynos/ortho-config/blob/v0.12.0/ortho_config/src/agent_context/skill_manifests.rs
+[validator]: https://github.com/leynos/ortho-config/blob/v0.12.0/cargo-orthohelp/src/skill_validation/mod.rs
+
+## Constraints
+
+Keep 12.1.4 vocabulary and behavioural policy, 12.1.5 primitives, renderer
+work, 13.3.1 public `weaver context --json`, 13.3.2 runtime capabilities,
+13.3.3 skill paths and completions, and 13.3.4 general drift gates separate. Do
+not add aliases, install skills, change help, emit a public envelope or
+implement `references list`. No daemon traffic, plugin probes, user config
+discovery, environment overrides, catalogue edits or changes to precedence,
+stdout, stderr or exit codes. Build failures stay build diagnostics.
+
+## Verification plan
+
+### Abstract model and obligations
+
+Let T be the existing finite command tree admitted by the projection depth
+guard. A path starts with the binary name and appends one local invocation
+token per structured edge. Define P by enumerating those paths, including the
+root, stopping before passthrough edges. A node contributes its declared
+arguments only. Let R be the static read-only records keyed by binary, resource
+segments and verb. Let M contain explicitly declared downstream manifests with
+opaque IDs, repository-relative paths, versions and ordered command references.
+Skill IDs alone supply no path or version.
+
+1. **Context fidelity.** The compact command paths must equal P, each exactly
+   once. Preserve upstream sorting, input semantics, redaction, defaults and
+   omissions. Require schema version `1`, package `weaver` and kind
+   `weaver.agent_context`. No localized long prose or ambient values.
+2. **Extension isolation.** For the pilot, require exactly one structured
+   path and matching record. Attach its capability, provider policy and skill
+   references by exact path. Reject ambiguity or loss of the pilot. Changing a
+   Weaver field cannot change generic command data. Other generic commands need
+   no fabricated capability. An inactive record cannot create a path.
+3. **Claims.** The context links exactly the declared manifests. A declared
+   pilot link must resolve to the record's skill ID and cite the pilot path.
+   Every claimed flag must be an effective option on that exact command.
+   Require successful validation, complete coverage and matching counts for
+   supplied claims and examples. A missing declaration means no link. An
+   invalid declaration fails the build before publishing metadata.
+
+The proposed reasoning is that extending a valid prefix by one local token
+preserves the path at each depth, and that attaching data outside the upstream
+object leaves its commands unchanged. These are hypotheses to challenge with
+independent path fixtures, wrong labels and altered policy. They rule out
+splitting translated labels, positional joins against sorted commands and
+flattening fields into upstream JSON.
+
+### Formal verification decision
+
+Trust the existing traversal guard, upstream generator, validator, Clap and
+serialization within their documented boundaries. Check the real conversions
+with tests. This proposal selects a label, attaches one existing record and
+delegates generic decisions. It introduces no independent recursive algorithm,
+business rule engine or bounded state machine. Use `proptest` for variation in
+inputs and ordering. Neither Kani nor Verus adds proportionate assurance for
+this integration. No proof milestone or host-only solver run is required.
+
+If a general resolver or unbounded transformation becomes necessary, stop for
+approval. Specify uniqueness, soundness and completeness against P and R, show
+how production establishes the premises and require exhaustive Verus
+verification of the executable kernel or its refinement before acceptance.
+Record the pinned command in the revised plan. Retain integration tests. Never
+use assumptions, admissions or trusted proof bodies to bridge a gap.
+
+## Plan of work
+
+### EP-M1 — Generate compact context from the existing tree
+
+After approval, record the base, run the ordinary gates below and capture these
+baselines from the repository root.
+
+```bash
+cargo tree --locked -p weaver-cli -e normal,build,dev
+cargo test -p weaver-cli projection_preserves_the_structured_command_hierarchy_without_passthrough
+cargo test -p weaver-cli metadata_application_localizes_recursive_help_and_manpage
+```
+
+Confirm one compatible `ortho_config` type identity and both named tests
+actually run and pass. Check existing build and test dependencies first. If
+needed, add `cargo-orthohelp = "0.12.0"` using workspace conventions only for
+build and development. Reuse existing JSON support. Review lockfile changes and
+repeat the tree check. Run `cargo tree -p weaver-cli -e normal` to exclude a
+new runtime edge. Stop on incompatible schema or feature drift.
+
+Write the `compact_context` tests first. Run the following against the
+unchanged display projection through the upstream bridge. Expect the nested
+path assertion to fail because `definitions get` occupies a single segment. A
+compiler error or zero selected tests supplies no such evidence.
+
+```bash
+cargo test -p weaver-cli compact_context
+cargo build --locked -p weaver-cli
+cargo test -p weaver-cli --test main_entry generated_man_page_contains_all_shared_config_flags
+```
+
+Give the existing traversal a private choice of display label or local token.
+Keep `project` and its full names for help. Use the node's local verb for
+context children and preserve the root binary name. Keep the same depth, field
+and passthrough logic. In a CLI build module call
+`cargo_orthohelp::agent_context::bridge_ir_to_agent_context` with the resulting
+IR, `"weaver"` and no localizer. Use the module from build and test targets
+without exporting a runtime API. Register new source inputs with Cargo's
+existing rerun directives. Validate before manual generation and write the
+upstream JSON privately under `OUT_DIR/agent-context.json`. Propagate failure
+through the existing fallible build entry point.
+
+Repeat all three commands and the baseline checks. Require the exact path
+`["weaver", "definitions", "get"]`, required `uri` and `position`, separate
+daemon management segments and no passthrough or references leaf. Compare
+parsed output from this build via `env!("OUT_DIR")` with an independently
+enumerated fixture and the direct upstream result. Reject duplicate paths. Use
+`rstest` for root, nested, optional, enum and over-depth fixtures. Check the
+help and manual regressions and repeat generation for deterministic bytes.
+Close with the ordinary gates.
+
+### EP-M2 — Check capability and skill links at the build boundary
+
+Use a private typed pairing of the upstream `ortho_config::AgentContext` and a
+borrowed pilot record, keeping Weaver fields outside the upstream wire shape.
+Consume the pair in the build check. Verify the record's key against the unique
+pilot path before using its skill references. Reuse the existing lookup and
+reject duplicate candidates before first-match lookup. Do not create a second
+registry or copy generic fields.
+
+Inventory actual declarations with CodeGraph. For each declared pilot skill use
+upstream `SkillManifest` and `SkillCommandRef` directly. Keep the manifest path
+inert and preserve its declared schema version. If there are only IDs, keep
+those on the record and emit an empty `skill_manifests` in the real build.
+Prove the populated route with an injected, explicitly test-only declaration.
+Never promote a test path to a shipped link.
+
+Feed the same references into `ManifestClaims` and `SkillValidationInput`. Use
+`EffectiveCommandSurface::from_agent_context` with explicitly known globals
+only. Check against the parser for the pilot. Never union root configuration
+flags into children. Supply normalized examples when declared, without
+executing them. Call `cargo_orthohelp::skill_validation::validate` with explicit
+`ResolvedAgentPolicy`. Use `Off` for structural checks absent an existing
+policy, and test `Deny` separately. Check errors, findings and coverage
+independently. Report stable IDs and ordinals without argument values or local
+paths. Abort on ambiguous surfaces or incomplete evidence.
+
+Add tests before wiring those checks. First demonstrate that a wrong pilot ID
+or unknown flag passes through unchecked and fails the rejection test. After
+wiring, run the same commands to green.
+
+```bash
+cargo test -p weaver-cli compact_context
+cargo test -p weaver-cli --test compact_metadata
+cargo test -p weaver-cli structured_definitions_get_uses_command_surface_adapter
+cargo test -p weaver-cli read_only_command_surface_metadata_keeps_family_shape
+```
+
+- In `rstest` inject a pilot skill using the record's ID, fixture path
+  `fixtures/definition/SKILL.md`, version `v1`, the EP-M1 path and flags `uri`
+  and `position` without dashes. Require one resolved reference and one bound
+  example. Compare with the real parser using
+  `weaver definitions get --uri file:///src/main.rs --position 10:5`. Preserve
+  the existing daemon mapping without starting a daemon.
+- Use `googletest` matchers for findings and coverage and `pretty_assertions`
+  for path and parsed JSON differences. Use `proptest` to vary declaration
+  order, irrelevant records and valid flag subsets. Compare by key with an
+  independent fixture, preserving upstream order where specified. Vary only
+  capability data and require identical generic JSON. Save failing seeds.
+- Register the proposed `compact_metadata` integration target with
+  `rstest-bdd` scenarios for the real build artefact and the same production
+  builder with injected inputs. Check absent and populated declarations,
+  duplicate IDs, wrong resource, dashed or unknown flag, root-only option,
+  invalid example binding, unsupported extraction and policy rejection. Require
+  the specific failure or partial coverage and no successful output. Exercise a
+  changed capability and a missing pilot as negative controls.
+- Use focused `insta` snapshots for the empty and linked compact documents
+  alongside semantic assertions. Review every diff. There is one machine format
+  and no new renderer. The existing localized help and manual tests cover the
+  other surfaces. Repeat EP-M1 and ordinary gates.
+
+### EP-M3 — Record consumption and close the evidence
+
+Update only the 12.1.3 row in `docs/orthoconfig-consumer-boundary.toml` after
+direct consumption is demonstrated. Set `consumes`, record the verified release
+in `shipped_in`, refresh the review date and clear obsolete wrapper evidence.
+If generic logic is still wrapped, retain `wraps`, document its precise removal
+gate and seek review before closure. Regenerate the matrix.
+
+```bash
+cargo run -p weaver-docs-gate --example render_boundary_matrix -- \
+  docs/orthoconfig-consumer-boundary.toml docs/orthoconfig-consumer-boundary.md
+cargo test -p weaver-docs-gate
+git diff --check
+```
+
+A second generation must yield identical bytes. Require manifest integrity,
+valid state evidence and no unrelated row changes. Record the path invariant,
+build interface and ownership in `docs/weaver-design.md`. Document commands,
+re-use limited to the CLI build and its tests, dependency scope and removal
+conditions in `docs/developers-guide.md`. A substantive new decision needs an
+ADR linked from the design. Update `docs/users-guide.md` only for an approved
+user-visible change. Keep 12.1.3 unchecked until both milestones and their
+evidence are accepted. Then mark only that item and repeat the documentation
+and ordinary gates against the final candidate.
+
+## Concrete steps and acceptance
+
+Use `docs/rust-testing-with-rstest-fixtures.md` for shared setup,
+`docs/reliable-testing-in-rust-via-dependency-injection.md` for injected inputs,
+`docs/rstest-bdd-users-guide.md` for scenario binding and
+`docs/rust-doctest-dry-guide.md` for executable examples. Follow
+`docs/complexity-antipatterns-and-refactoring-strategies.md` and
+`docs/documentation-style-guide.md`. Sweep for existing helpers before
+extraction and document each new helper's owner and permitted callers.
+
+For each milestone, use one scrutineer, a shared Cargo cache and sequential
+gates. Run formatting before checks. Inspect unexpected formatter changes. In
+Bash capture each focused command the same way as the gates below. Record the
+base, candidate tree, exit statuses, selected test counts, refuting examples,
+snapshot decisions and log directory in the review.
+
+```bash
+set -eo pipefail
+logs=$(mktemp -d /tmp/weaver-12-1-3.XXXXXX)
+for gate in fmt check-fmt lint test markdownlint nixie; do
+  make "$gate" 2>&1 | tee "$logs/$gate.log"
+done
+git diff --check
+```
+
+`make fmt` formats Rust and Markdown. `make check-fmt` checks Rust and tables.
+`make lint` covers workspace documentation, Clippy and Whitaker with warnings
+denied, plus applicable Python checks. `make test` runs workspace targets with
+all features via nextest where available or Cargo test, then doctests.
+`make markdownlint` includes spelling and phrase checks. `make nixie` validates
+Mermaid. Require zero exits and actual intended coverage. Retain the failing
+pipeline status for expected red runs in a separate shell. A timeout, queued
+build or empty filter is incomplete. No special host, credential, live
+provider, release or human-run command is required.
+
+## Tolerances (exception triggers)
+
+Use the approved implementation starting SHA as BASE. Before each commit stage
+intended files and run
+`git diff --cached --numstat "$BASE" -- . ':(exclude)docs/execplans/**'`. Count
+cumulative additions plus deletions, once per whole file by purpose. Exclude
+all ExecPlans only. Include generated files. Stop at any independent limit,
+with no transfer between categories.
+
+- Code including tests, build logic and fixtures has 900 lines for projection,
+  integration and scenarios plus 300 contingency for snapshots, 18 files.
+- Configuration has 300 lines for manifests, lockfile and boundary TOML plus
+  300 contingency for transitive lock changes, five files.
+- Documentation has 180 lines for design, guides and roadmap plus 120 for
+  generated table alignment, six files.
+
+Keep code files within 400 lines. Stop for unexpected runtime dependencies, a
+second schema, new public behaviour, two failed repair attempts on one cause or
+any limit reached. Record evidence, options and implications here, set status
+to BLOCKED and obtain owner direction before proceeding.
+
+## Risks
+
+A release mismatch can split Rust types. Inspect the resolved graph before
+adapting anything. Display labels can look correct while token paths fail. Keep
+independent parser witnesses. An empty validation report can conceal zero
+claims. Require positive counts in the linked fixture and preserve the absence
+case separately. Reject stale artefacts from previous builds.
+
+## Idempotence and recovery
+
+Commit and push each gated milestone separately. Keep changes to dependencies
+and their lockfile together. On failure retain logs, correct the source and
+regenerate private output and the matrix. Never use a previous build as
+fallback. Revert published milestones in reverse order with `git revert`,
+restore the matching boundary evidence and checkbox, and rerun the gates.
+Preserve unrelated work and shared history.
+
+## Surprises & discoveries
+
+The v0.12.0 bridge derives child paths from whole application names. The
+canonical Weaver fixture deliberately includes spaces in those names.
+Configuration options also arrive after projection. Direct reuse of the display
+tree would misstate both the path and the scope of validated inputs.
+
+## Decision log
+
+- 2026-12-16. Use a private naming choice in the existing traversal. Both
+  architecture and assurance reviewers identified the duplicated path.
+- 2026-12-16. Use a build-time consumer and typed pairing so the generic
+  schema remains intact and no runtime capability is implied.
+
+## Outcomes & retrospective
+
+Planning established an upstream route and concrete counterexamples.
+Implementation, test results and roadmap completion await owner approval. Keep
+this section and the evidence above current at every checkpoint.
+
+## Revision note
+
+The first draft incorporates the expert review by separating invocation tokens
+from display names and requiring evidence from the current build.
