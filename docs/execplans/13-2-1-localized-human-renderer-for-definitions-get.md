@@ -5,7 +5,7 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: DRAFT (approver's questions answered; awaiting approval to implement)
+Status: APPROVED (implementation in progress)
 
 Branch: `13-2-1-localized-human-renderer-for-definitions-get`
 
@@ -266,7 +266,7 @@ the main omissions in earlier estimates.
 - [x] (2026-12-16) Checked the 0.12.0 lock, metadata and fixtures on
   `origin/main` at `e2389266` by inspection. Execution remains in `EP-M0` and
   `EP-M1`.
-- [ ] Plan approved by the user.
+- [x] (2026-12-17) Plan approved by the user; implementation started.
 - [ ] `EP-M0` baseline gates and settings probe recorded.
 - [ ] `EP-M1` OrthoConfig 0.12.0 compatibility and recorded decisions.
 - [ ] `EP-M2` safe text at every human sink.
