@@ -31,7 +31,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-changed=src/command_ir/mod.rs");
     println!("cargo:rerun-if-changed=src/help.rs");
     println!("cargo:rerun-if-changed=src/help_metadata.rs");
-    println!("cargo:rerun-if-changed=src/locales/en-US/messages.ftl");
+    // The catalogue lives beside `src/`, not inside it: `include_str!` in
+    // `localizer.rs` resolves `../locales/en-US/messages.ftl`, so the watched
+    // path must match or an edited catalogue silently keeps the stale manual
+    // page.
+    println!("cargo:rerun-if-changed=locales/en-US/messages.ftl");
     println!("cargo:rerun-if-env-changed=CARGO_PKG_VERSION");
     println!("cargo:rerun-if-env-changed=CARGO_PKG_NAME");
     println!("cargo:rerun-if-env-changed=CARGO_BIN_NAME");
