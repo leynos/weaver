@@ -5,7 +5,8 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: DRAFT (design review and recheck applied; awaiting user approval)
+Status: DRAFT (four approver answers applied; six questions open; awaiting
+approval)
 
 Branch: `12-3-1-ratify-multi-workspace-daemon-contracts`
 
@@ -54,7 +55,7 @@ is rejected with the invariant it breaks.
   modified.
 - C3. No production crate may depend on the model crate. Tasks 12.3.2 to 12.3.6
   may use it as a development dependency.
-- C4. No new third-party dependency. `rstest`, `rstest-bdd`,
+- C4. No new third-party dependency. `rstest` 0.29, `rstest-bdd` 0.6,
   `rstest-bdd-macros`, `proptest`, `googletest`, `pretty_assertions`,
   `cap-std`, and `camino` are workspace dependencies already, and are
   authorized for the model crate as development dependencies.
@@ -67,13 +68,14 @@ is rejected with the invariant it breaks.
 - C7. Vocabulary owned elsewhere stays there. Wire error envelopes, exit
   statuses, and localization belong to 12.3.2 and 13.2.2 with OrthoConfig;
   selector identifiers belong to 15.3.3; event names belong to 13.4.1.
-- C8. Configuration clauses use OrthoConfig 0.11.0 as the task brief requires.
-  The facilities they need (`ConfigFilePolicy::project_root`, `scope_order`,
-  `EnvSource`) were read in the published sources of 0.10.0, which the
-  workspace pins, and of 0.11.0. This task changes no dependency: 12.3 adds no
-  OrthoConfig command-contract consumer, and the open 13.2.1 plan (pull request
-  #453) carries the upgrade. `docs/orthoconfig-consumer-boundary.toml` is
-  unchanged.
+- C8. Configuration clauses use the OrthoConfig version the workspace pins. The
+  task brief named 0.11.0; `main` has since moved to 0.12.0 (#482), which
+  supersedes it. The facilities the clauses need
+  (`ConfigFilePolicy::project_root`, `scope_order`, and `EnvSource`) were read
+  in the 0.12.0 sources (`src/discovery/policy.rs:304` and `:311`,
+  `src/env_source.rs:56`). This task changes no dependency, and 12.3 adds no
+  OrthoConfig command-contract consumer, so
+  `docs/orthoconfig-consumer-boundary.toml` is unchanged.
 - C9. `typos.toml` is generated. Completed ExecPlans and `docs/archive/` stay
   untouched.
 - C10. Rust files stay within 400 lines. Clippy limits functions to four
@@ -142,11 +144,11 @@ in the unoptimized profile before adding the larger scenarios.
 - R5. A finite model cannot show starvation or elapsed time. Severity: medium.
   Likelihood: certain. Mitigation: `INV-FIFO` is a history monitor; deadlines
   are modelled as steps that are always enabled; real time is left to 12.3.6.
-- R6. Pull request #260 (endpoint-scoped artefacts, ADR 0014) edits design
-  §2.3.2, the users' and developers' guides, and `docs/contents.md`, and
-  currently conflicts with `main`. Severity: low. Likelihood: medium.
-  Mitigation: allocate no ADR number, limit any §2.3.2 edit to one sentence,
-  and say in RFC 0002 only that the behaviour depends on #260.
+- R6. Pull request #260 merged on 2026-12-02 as ADR 0014, and #489 added an
+  addendum to ADR 0008 recording the retained root capability. Severity: low.
+  Likelihood: certain. Mitigation: `EP-M1` keeps that addendum as history,
+  cites ADR 0014 for artefact names, and allocates no ADR number; ADRs 0014 and
+  0015 are taken.
 - R7. The host compile queue is long. Severity: low. Likelihood: high.
   Mitigation: start each gate once and wait.
 - R8. Upstream behaviour of `pyrefly` and `tsgo` was not checked from source.
@@ -164,6 +166,10 @@ in the unoptimized profile before adding the larger scenarios.
 - [x] (2026-11-24) All five rechecked the rewrite: four "conditions", one
       "revise", with every remaining point described as wording. Conditions
       applied; probes repeated with policy-independent monitors.
+- [x] (2026-12-16) Approver answered Q1, Q3, Q5, and Q7
+      (`Decision log`).
+      Branch rebased onto `origin/main` at `e2389266`; the effects of 41
+      intervening commits are recorded in `Surprises & discoveries`.
 - [ ] Plan approved by the user.
 - [ ] `EP-M0` baseline and drift check.
 - [ ] `EP-M1` contract document, proof sketches, and revised RFC and ADRs.
@@ -216,6 +222,16 @@ in the unoptimized profile before adding the larger scenarios.
 - Observation: workspace `rust-analyzer.toml` and `.cargo/config.toml` can name
   programs that a server runs (reviewer's reading of upstream documentation).
   Impact: `TR-1` and `TR-4` are worded accordingly.
+- Observation: between drafting and the approver's answers, `main` moved 41
+  commits. Relevant: #260 merged endpoint-scoped artefacts (ADR 0014,
+  accepted); #489 confined `observe graph-slice` targets to the workspace
+  through a retained `WorkspaceBoundary` capability
+  (`crates/weaverd/src/dispatch/workspace`), recorded in an ADR 0008 addendum;
+  ADR 0015 (accepted) moved graph-slice input/output behind handler-local
+  ports; and OrthoConfig moved to 0.12.0 (#482). `get-card` and
+  `get-definition` still accept targets outside the workspace. Impact: X7 and
+  `WS-6` now follow #489 (D13); X24 is closed; C8 and R6 are updated; `WS-3`
+  builds on `WorkspaceBoundary`.
 - Observation: the first draft's `L-INDEPENDENT`, `L-COMMIT`, `L-DOMAIN`,
   `INV-PIN`, and `INV-BASE` were false as stated, and its probe did not monitor
   several of them. Impact: `Verification plan` was rewritten.
@@ -244,23 +260,31 @@ review. Approving the plan approves `Clauses`.
   model (a reviewer ran the first probe's three-request case with all events:
   1,664,258 states, with several rules unmodelled). Retirement: when 12.3.3 and
   12.3.5 have pure production kernels explored directly, they delete the
-  corresponding model kernel.
+  corresponding model kernel. Approved by the user on 2026-12-16 (Q7).
 - D4. Decision: ratify the interlocking core only, and state constraints on
   matters owned elsewhere. Rationale: the reviewers' strongest alternative; it
   satisfies the roadmap text without binding exit codes, wire shapes, or
   selector formats. The first draft ratified those and was wrong about exit
   status (`crates/weaverd/src/dispatch/errors.rs:108`).
 - D5. Decision: an unmarked directory is refused instead of becoming a fallback
-  workspace; `.weaver-root` is added as a marker. Rationale: the draft's
-  fallback produced overlapping workspaces whose validity depended on request
-  order, and a definition under which such a workspace could not edit its own
-  files. An explicit marker also lets a user name an exact root while keeping
-  roots a function of the filesystem.
+  workspace. Markers are `.git`, `.hg` (Mercurial), `.jj` (Jujutsu), `.sl`
+  (Sapling), and `.weaver-root`. Approved and extended to Mercurial, Jujutsu,
+  and Sapling by the user on 2026-12-16. Rationale: the draft's fallback
+  produced overlapping workspaces whose validity depended on request order, and
+  a definition under which such a workspace could not edit its own files. An
+  explicit marker also lets a user name an exact root while keeping roots a
+  function of the filesystem.
 - D6. Decision: keep both the revision and digests as commit guards for plans
   Weaver makes, checked at exclusive grant, with digests rechecked per file.
   Rationale: the draft dropped the revision, which allowed write skew across
   the planning gap (a rename planned, then another mutation adding a use
   elsewhere) and contradicted RFC invariant 5, design §4.2.3, and RFC 0003 §6.9.
+- D13. Decision: request targets, read or write, must lie in the workspace;
+  result locations may lie outside and are marked external (`WS-6`). Rationale:
+  #489 adopted containment for `graph-slice` after this plan was drafted, and
+  the ADR 0008 addendum records it as the interim boundary. The previous draft
+  permitted outside reads, which would have contradicted merged code. 12.3.2
+  extends containment to `get-card` and `get-definition`.
 - D7. Decision: no cross-daemon lock. Isolation is per daemon (`MU-14`).
   Rationale: RFC §4.2 excludes coordination across daemons, and a lock in the
   runtime directory fails in exactly the multi-daemon cases. If wanted later,
@@ -279,15 +303,22 @@ review. Approving the plan approves `Clauses`.
   grant, with inputs outside the workspace at most `identity_freshness` old",
   and check it again before commit entry (`LS-4`, `MU-7`). Rationale: nothing
   can hold an external identity still, so the absolute form cannot be met. Put
-  to the approver as question 10, as C6 requires.
+  to the approver as Q10, as C6 requires.
 - D12. Decision: children inherit the daemon's startup environment minus a
   scrub list. Rationale: reviewers disagreed. An allowlist breaks builds that
   need variables it omits, and missing variables make diagnostics weaker, so a
   mutation could pass wrongly; inheritance shares the first shell's `PATH` and
-  secrets with every repository's build. Put to the approver as question 5.
+  secrets with every repository's build. Approved by the user on 2026-12-16
+  (Q5).
 
-Decision records: D5, `TR-2`, `TR-3`, and `CF-1` are recorded in ADR 0008; D10,
-D11, D12, `TR-1`, `TR-4`, and `TR-5` in ADR 0009; D6 and D7 in ADR 0010.
+- D14. Decision: `TR-3`, refusing workspace selection on endpoints that are not
+  private to one user. Approved by the user on 2026-12-16 (Q3), accepting that
+  explicit TCP and the non-Unix defaults stop serving workspace requests until
+  a later task adds authentication.
+
+Decision records: D5, D13, D14, `TR-2`, `TR-3`, and `CF-1` are recorded in ADR
+0008; D10, D11, D12, `TR-1`, `TR-4`, and `TR-5` in ADR 0009; D6 and D7 in ADR
+0010.
 
 ## Contract conflicts
 
@@ -311,8 +342,9 @@ Identity and trust:
   per-user. `TR-2`, `TR-3`.
 - X6. Durable selectors carry a `workspace_id`, telemetry wants an opaque one,
   and the registry key is a path. `WS-8`, `OB-2`.
-- X7. Commands must affect only their own repository, but target bases and
-  reads of any absolute URI are unspecified. `WS-4`, `WS-6`.
+- X7. Commands must affect only their own repository, but target bases are
+  unspecified, and `get-card` and `get-definition` still read any absolute URI
+  although `graph-slice` no longer does. `WS-4`, `WS-6`.
 - X8. Server configuration is workspace-specific, yet a cloned repository must
   not choose programs to run. `TR-1`, `TR-4`, `TR-5`.
 
@@ -360,8 +392,8 @@ Admission, vocabulary, configuration:
 - X23. Independent limits let one workspace fill the daemon or the process
   budget, and waiting for a slot while holding one can deadlock. `AD-1` to
   `AD-9`.
-- X24. Endpoint-scoped artefacts are described as existing. Corrected as a
-  dependency on #260.
+- X24. Endpoint-scoped artefacts were described as existing before they did.
+  Closed: #260 merged them (ADR 0014); RFC 0002 cites it.
 - X25. Open questions ask for numeric defaults that RFC §4.2 excludes. `CF-3`,
   `CF-4`.
 - X26. "Retryable", `unavailable`, validation failure, and refusal have separate
@@ -389,27 +421,31 @@ Workspace identity:
   On Unix the request also carries the start's device and file identifiers, and
   a difference is refused as `workspace_view_mismatch`.
 - `WS-2` (12.3.2; model): The root is the nearest ancestor-or-self of the start
-  that contains a `.git` entry or a `.weaver-root` file. With neither, the
-  request is refused as `workspace_unmarked`; a lookup error other than absence
-  is `workspace_inaccessible`; a start inside `.git` or a bare repository is
-  `topology_unsupported`.
-- `WS-3` (12.3.3; integration): The key is the canonical UTF-8 root. State holds
-  an open root handle for its life, performs workspace input/output relative to
-  it, and rechecks that the path still names it and is still marked: at lease
-  grant, where failure is `workspace_replaced`, and at commit entry, where
-  failure is `stale_base`.
+  that contains a root marker: a `.git`, `.hg`, `.jj`, or `.sl` entry, or a
+  `.weaver-root` file. With none, the request is refused as
+  `workspace_unmarked`; a lookup error other than absence is
+  `workspace_inaccessible`; a start inside a metadata directory, or in a bare
+  Git repository, is `topology_unsupported`.
+- `WS-3` (12.3.3; integration): The key is the canonical UTF-8 root. State
+  holds an open root handle for its life, generalizing today's
+  `WorkspaceBoundary`, performs workspace input/output relative to it, and
+  rechecks that the path still names it and is still marked: at lease grant,
+  where failure is `workspace_replaced`, and at commit entry, where failure is
+  `stale_base`.
 - `WS-4` (12.3.3; model): A path is owned by its nearest marked
   ancestor-or-self. Every mutation target must be owned by the workspace at
-  exclusive grant and at commit entry, and may not be a marker or have a `.git`
-  component in any letter case; otherwise the refusal is `target_not_owned`.
+  exclusive grant and at commit entry, and may not be a marker or have a `.git`,
+  `.hg`, `.jj`, or `.sl` component in any letter case; otherwise the refusal is
+  `target_not_owned`.
 - `WS-5` (12.3.3; unit): If another path with the same root identity is active,
   an idle holder is retired; otherwise the request is refused as
   `workspace_alias`.
 - `WS-6` (12.3.2; integration): Every target names its base, and patch paths are
-  root-relative. Reads outside the workspace are permitted, marked external,
-  and never stored in its caches; mutations through a symlink that leaves the
-  root are refused. A read target is a regular file opened without blocking and
-  read to a bound.
+  root-relative. Every request target, read or write, must resolve inside the
+  workspace through its retained root handle, as `graph-slice` already does;
+  otherwise the refusal is `target_not_owned`. Result locations may lie outside
+  and are marked external. A read target is a regular file opened without
+  blocking and read to a bound.
 - `WS-7` (12.3.2; end-to-end): An older daemon cannot parse the new envelope as
   a routable request. A new daemon identifies its protocol before any result,
   and refuses an older client in that client's framing. A missing
@@ -660,22 +696,22 @@ duration is positive and finite; `queue_deadline < request_deadline`; and
 
 ### Dispositions
 
-| Open item                                  | Disposition                                                                                                   |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| RFC Q1, ADR 0008: locator source, override | Invocation directory, `WS-1`; any option changes only the start. Its spelling is 12.3.2's, with ADR 0007      |
-| RFC Q2, ADR 0008: nested repositories      | `WS-2`, `WS-4`; worktrees and submodules are separate workspaces                                              |
-| RFC Q3, ADR 0009: environment allowlists   | `LS-5`: startup snapshot minus a scrub list; adapters declare which variables enter the fingerprint           |
-| RFC Q4, ADR 0009: freshness                | `LS-4`; value chosen by 12.3.4                                                                                |
-| RFC Q5, ADRs 0008 to 0010: budgets, limits | `CF-3`, `CF-4`                                                                                                |
-| RFC Q6, ADR 0010: retry guidance           | `RC-3`; optional numeric hint                                                                                 |
-| RFC Q7, ADR 0010: shadow-server threshold  | Deferred to a new ADR; trigger: 16.1.5 cannot represent a delete or move by overlay, or measured read latency |
-| RFC Q8, ADR 0008: aliases, identity        | `WS-3`, `WS-5`; hard links and bind-mounted subtrees are a stated limit guarded by content checks             |
-| ADR 0009: related nested project roots     | `LS-1`: one server per project root in the first implementation                                               |
-| ADR 0010: fairness, cancellation           | `AD-4`, `MU-8`, `MU-13`                                                                                       |
-| RFC §6.8: eviction order                   | Least recently used, ties by slot order; 12.3.4                                                               |
-| RFC §6.9: symlink policy                   | Canonicalize the start; below the root, `WS-6`; 12.3.2                                                        |
-| RFC §8.1: vocabulary                       | Table 2, `Configuration vocabulary`, Tables 5 and 6; wire shape is 12.3.2's                                   |
-| RFC invariants 3 and 6                     | `LC-2`; `AD-1`, `AD-2`                                                                                        |
+| Open item                                  | Disposition                                                                                                                             |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| RFC Q1, ADR 0008: locator source, override | Invocation directory, `WS-1`; any option changes only the start. Its spelling is 12.3.2's, with ADR 0007                                |
+| RFC Q2, ADR 0008: nested repositories      | `WS-2`, `WS-4`; Git worktrees and submodules, Jujutsu workspaces, and nested repositories of any supported kind are separate workspaces |
+| RFC Q3, ADR 0009: environment allowlists   | `LS-5`: startup snapshot minus a scrub list; adapters declare which variables enter the fingerprint                                     |
+| RFC Q4, ADR 0009: freshness                | `LS-4`; value chosen by 12.3.4                                                                                                          |
+| RFC Q5, ADRs 0008 to 0010: budgets, limits | `CF-3`, `CF-4`                                                                                                                          |
+| RFC Q6, ADR 0010: retry guidance           | `RC-3`; optional numeric hint                                                                                                           |
+| RFC Q7, ADR 0010: shadow-server threshold  | Deferred to a new ADR; trigger: 16.1.5 cannot represent a delete or move by overlay, or measured read latency                           |
+| RFC Q8, ADR 0008: aliases, identity        | `WS-3`, `WS-5`; hard links and bind-mounted subtrees are a stated limit guarded by content checks                                       |
+| ADR 0009: related nested project roots     | `LS-1`: one server per project root in the first implementation                                                                         |
+| ADR 0010: fairness, cancellation           | `AD-4`, `MU-8`, `MU-13`                                                                                                                 |
+| RFC §6.8: eviction order                   | Least recently used, ties by slot order; 12.3.4                                                                                         |
+| RFC §6.9: symlink policy                   | Canonicalize the start; targets resolve beneath the handle and stay inside (`WS-6`); 12.3.2                                             |
+| RFC §8.1: vocabulary                       | Table 2, `Configuration vocabulary`, Tables 5 and 6; wire shape is 12.3.2's                                                             |
+| RFC invariants 3 and 6                     | `LC-2`; `AD-1`, `AD-2`                                                                                                                  |
 
 _Table 3: Disposition of every open item._
 
@@ -687,13 +723,16 @@ falsified any clause.
 
 ## Context and orientation
 
-Inspected revision: `fe56d226`.
+Inspected revision: `fe56d226`, re-checked against `e2389266` on 2026-12-16.
+Line numbers are from `fe56d226` unless stated.
 
 ### How the daemon works today
 
 `weaverd` captures its directory in `crates/weaverd/src/process/launch.rs:148`
-and passes it to `DispatchConnectionHandler::new`. Every request takes the one
-mutex in `BackendManager::with_backends`
+and the router opens it as a `WorkspaceBoundary` holding a `cap_std` directory
+handle for the daemon's life (`crates/weaverd/src/dispatch/router/mod.rs:345`);
+`graph-slice` reads through it. Every request takes the one mutex in
+`BackendManager::with_backends`
 (`crates/weaverd/src/dispatch/backend_manager.rs:34`) for its whole duration,
 including plugin runs; its only production caller is
 `crates/weaverd/src/dispatch/handler/mod.rs:176`. Issues #130 and #138 ask for
@@ -764,7 +803,7 @@ sketches, and the dependent documents. 12.1.1's checking crate, with files of
 
 ### Test facilities and gates
 
-`rstest` 0.28, `rstest-bdd` 0.5, `proptest` 1.12, `googletest` 0.14.4, and
+`rstest` 0.29, `rstest-bdd` 0.6, `proptest` 1.12, `googletest` 0.14.4, and
 `pretty_assertions` 1.4.1 are locked. Kani 0.67 and `prover-tools` are on the
 host, but the repository configures neither Kani nor Verus. Gates:
 `make check-fmt`, `make lint`, `make test`, `make markdownlint` (which runs
@@ -1105,7 +1144,7 @@ No lemma is selected for Verus or Kani in this task:
 `AGENTS.md` asks for an exhaustive Verus proof of introduced lemmas or
 contractual business logic. The task brief asks for selective use, with theorem
 statements left in design documents until implementation reaches them. This
-plan reads the first through the second; question 8 asks the approver to
+plan reads the first through the second; Q8, still open, asks the approver to
 confirm. `EP-M1` writes, for each theorem, the ghost state, preconditions,
 strengthened invariant, measure, and key cases. These are hypotheses about
 proof structure; no `assume`, `admit`, or external proof body is introduced.
@@ -1203,8 +1242,13 @@ Feature: Multi-workspace daemon contract
     When a request starts in "/work/alpha/src/lib"
     Then its workspace is "/work/alpha"
 
+    Scenario: A Jujutsu workspace is its own workspace
+    Given a Jujutsu workspace rooted at "/work/beta" with a ".jj" directory
+    When a request starts in "/work/beta/docs"
+    Then its workspace is "/work/beta"
+
   Scenario: An unmarked directory is refused
-    Given no root marker above "/scratch/notes"
+    Given no ".git", ".hg", ".jj", ".sl", or ".weaver-root" above "/scratch/notes"
     When a request starts in "/scratch/notes"
     Then it is refused with code "workspace_unmarked"
 ```
@@ -1236,9 +1280,10 @@ Revise RFC 0002: correct §§3 and 6.1; rewrite §§6.1 to 6.9 and 7 where a
 conflict applies, citing clauses; drop the metrics requirement; replace §11
 with the dispositions; extend §9 with the alternatives in D3 to D7; add the
 prior art. Revise ADRs 0008 to 0010: decision outcome, consequences, and risks
-cite clauses; each outstanding decision becomes a resolution or a named,
-non-blocking deferral under known risks. Keep options and decision statements
-as history unless a clause changes them. Status stays `Proposed`.
+cite clauses; ADR 0008 keeps its 2026-12-06 addendum as history; each
+outstanding decision becomes a resolution or a named, non-blocking deferral
+under known risks. Keep options and decision statements as history unless a
+clause changes them. Status stays `Proposed`.
 
 Validation: `make fmt`, `make check-fmt`, `make markdownlint`, `make nixie`.
 The other live documents lag until `EP-M5`.
@@ -1274,9 +1319,8 @@ for the stated reason.
 
 ### `EP-M5` dependent documents
 
-- `docs/weaver-design.md`: align the listed sections and cite clauses. If #260
-  has merged, leave §2.3.2 alone; otherwise add one sentence saying that its
-  artefact text awaits #260.
+- `docs/weaver-design.md`: align the listed sections and cite clauses. §2.3.2
+  already describes endpoint-scoped artefacts (#260) and needs no change.
 - `docs/roadmap.md`: add clause references to the success text of 12.3.2 to
   12.3.6, 15.3.4 (content-keyed cache), 16.1.5, and 16.1.6; add conformance to
   12.3.3 and 12.3.5; note in 13.2.2 and 15.3.3 the constraints `RC-4` and
@@ -1307,9 +1351,6 @@ duplicate, an undefined citation, and an unknown owner, which must be rejected.
 The check shows that references resolve. It cannot show that prose agrees, and
 it does not pin status text; a test that pinned text was removed in pull
 request #449.
-
-If question 7 drops the model, this test is dropped too, and the references are
-checked by the reviewer with `git grep`.
 
 Then change the RFC and ADRs to `Accepted, <date>. <summary>`, update the ADR
 dates and `docs/contents.md`, and mark 12.3.1 done. The approver accepts by
@@ -1445,32 +1486,29 @@ environment, truthful trust clauses, group-writable roots, retryable codes
 never raised after staging, an ownership clause, and `MU-3` owned by 12.3.5.
 Nobody has reviewed the result of that last pass, except by the probes above.
 
-Questions for the approver:
+Questions for the approver, labelled as first asked. Answered on 2026-12-16:
 
-1. D5, `WS-2`: are `.git` and `.weaver-root` the only markers, with every other
-   directory refused? Users of Mercurial, Jujutsu without Git, and unpacked
-   archives must add `.weaver-root`, and existing end-to-end fixtures need a
-   marker when 12.3.2 lands.
-2. `TR-2`: refuse roots and markers that every user can write, and
-   group-writable ones unless listed? Shared checkouts and some containers must
-   then be listed.
-3. `TR-3`: refuse workspace selection on endpoints that are not private? This
-   makes non-Unix defaults and explicit TCP unusable, and no scheduled task
-   adds authentication.
-4. D10: is `TR-4` (servers may run any program a repository's own build or
-   server configuration names) acceptable? And is `TR-1` (Weaver itself never
-   runs a program because a workspace file names it) wanted?
-5. D12, `LS-5`: inherit the daemon's startup environment, so that the first
-   shell's `PATH` and variables reach every repository's build, or use an
-   allowlist?
-6. `CF-1`: stop reading `daemon_socket` and other daemon settings from project
-   `weaver.toml` files? This changes documented behaviour when 12.3.2 lands.
-7. D3: build the model at this size, or ratify on review alone, which drops
-   `EP-M2` to `EP-M4` and the reference test?
-8. D8: leave Verus to 19.3.4, or move 19.3.1 earlier so that `T-OWNER` and
-   `T-LIFECYCLE` are proved with their kernels?
-9. D7, `MU-14`: is a guarantee within one daemon enough?
-10. D11: is the narrower form of invariant 4 acceptable?
+- Q1. Root markers (D5, `WS-2`): `.git` and `.weaver-root`, extended to
+  Mercurial (`.hg`), Jujutsu (`.jj`), and Sapling (`.sl`).
+- Q3. Private endpoints (D14, `TR-3`): yes.
+- Q5. Inherited environment (D12, `LS-5`): yes.
+- Q7. Model crate (D3): yes, at this size.
+
+Still open:
+
+- Q2. `TR-2`: refuse roots and markers that every user can write, and
+  group-writable ones unless listed? Shared checkouts and some containers must
+  then be listed.
+- Q4. D10: is `TR-4` (servers may run any program a repository's own build or
+  server configuration names) acceptable? And is `TR-1` (Weaver itself never
+  runs a program because a workspace file names it) wanted?
+- Q6. `CF-1`: stop reading `daemon_socket` and other daemon settings from
+  project `weaver.toml` files? This changes documented behaviour when 12.3.2
+  lands.
+- Q8. D8: leave Verus to 19.3.4, or move 19.3.1 earlier so that `T-OWNER` and
+  `T-LIFECYCLE` are proved with their kernels?
+- Q9. D7, `MU-14`: is a guarantee within one daemon enough?
+- Q10. D11: is the narrower form of invariant 4 acceptable?
 
 ## Interfaces and dependencies
 
@@ -1519,6 +1557,12 @@ resolver, clock, and telemetry sink; their adapters are outside this task, and
 the dependency rule forbids the policy from naming them.
 
 ## Revision note
+
+2026-12-16: recorded the approver's answers to four questions, extended root
+markers to Mercurial, Jujutsu, and Sapling, aligned `WS-6` with the containment
+merged in #489, updated the OrthoConfig and test-dependency versions, and
+closed X24 after #260 merged. The remaining work is unchanged; six questions
+remain open.
 
 2026-11-24: initial draft, then rewritten after a five-reviewer design review.
 The rewrite narrowed scope, moved clauses to a design document, wrote them out,
