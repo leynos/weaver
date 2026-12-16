@@ -91,25 +91,6 @@ jobs:
           enable-cache: false
       - name: Spelling (en-GB-oxendict)
         run: make spelling
-      - name: Install bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2
-        with:
-          bun-version: '1.2.21'
-      - name: Install Mermaid CLI
-        run: |
-          set -euxo pipefail
-          bun install --no-progress --global @mermaid-js/mermaid-cli@11.9.0
-          # `bun x <package> <args>` forwards the package name as the first
-          # argument. `@puppeteer/browsers` 3.3.3 added `strictCommands()`, so
-          # that extra token is now rejected as an unknown command. Select the
-          # `browsers` binary explicitly with `--package` and pass only the
-          # arguments, which is the documented form for a bin whose name
-          # differs from its package. This also pins the version: an unpinned
-          # `bun x` resolved 3.3.3 the day it was published and broke the
-          # lane before any repository code was built.
-          bun x --package @puppeteer/browsers@3.3.3 browsers \
-            install chrome-headless-shell
-          mmdc --version
       # Merman comes from its checksum-verified release archive. `cargo
       # install merman-cli` compiled it from crates.io on every run, 2.6
       # minutes of a 13-minute job. Nixie installs on the action's default

@@ -50,7 +50,6 @@ MDTABLEFIX ?= mdtablefix
 MDTABLEFIX_SELECT = --git --include-untracked
 MDTABLEFIX_RULES = --wrap --renumber --breaks --ellipsis --fences
 NIXIE ?= nixie
-NIXIE_FLAGS ?= --no-sandbox
 WHITAKER ?= whitaker
 # Every uv call but the spelling builder's goes through the vendored helper,
 # which cleans the environment, uses the global uv cache, runs offline first and
@@ -156,8 +155,7 @@ spelling: ## Enforce en-GB-oxendict spelling in Markdown prose
 	$(TYPOS_CONFIG_BUILDER) gate --repository .
 
 nixie: ## Validate Mermaid diagrams
-	# Use `make nixie NIXIE_FLAGS=` to enable sandboxed mode locally.
-	$(NIXIE) $(NIXIE_FLAGS)
+	$(NIXIE) --renderer merman
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?##' $(MAKEFILE_LIST) | \
