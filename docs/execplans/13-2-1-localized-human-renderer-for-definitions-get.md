@@ -267,15 +267,85 @@ the main omissions in earlier estimates.
   `origin/main` at `e2389266` by inspection. Execution remains in `EP-M0` and
   `EP-M1`.
 - [x] (2026-12-17) Plan approved by the user; implementation started.
-- [ ] `EP-M0` baseline gates and settings probe recorded.
-- [ ] `EP-M1` OrthoConfig 0.12.0 compatibility and recorded decisions.
-- [ ] `EP-M2` safe text at every human sink.
-- [ ] `EP-M3` localized labelled output and `--plain`.
+- [x] (2026-12-17) Rebased the plan branch onto `origin/main` at `2f9bdaa7`,
+  which already carries `ortho_config = "0.12.0"`, and marked the plan
+  approved (commit `f31a4a03`). PR #453 retitled; the Lody session was renamed
+  to match.
+- [x] (2026-12-17) `EP-M0`, partially. The workspace requirement and all three
+  locked versions are byte-identical to the 0.12.0 plan baseline:
+  `ortho_config`, `ortho_config_macros`, and `ortho_l10n` all resolve to
+  0.12.0 in `Cargo.lock`, and `Cargo.toml` requires `ortho_config = "0.12.0"`.
+  The four claims D3 rests on were verified by reading 0.12.0's own source and
+  tests rather than by running the throwaway probe, because compile admission
+  never granted the probe a slot: `skip_cli` is documented and tested in
+  `tests/extends.rs`, `tests/load_with_sources.rs`, and
+  `tests/missing_required_values.rs`; `MergeComposer::push_cli` plus
+  `into_merge_result` is exercised in `tests/compose_layers.rs`,
+  `tests/post_merge_hook.rs`, and `tests/declarative_merge.rs`; discovery is a
+  struct-level attribute identical to `Config`'s. Baseline gate evidence is
+  **not** recorded: the gate run was still queued when it was stopped, and a
+  partial `make check-fmt` (clean) and an incomplete `make lint` are all that
+  exist. Treat the baseline as unverified and re-run the full gate suite before
+  the first milestone commit is claimed as green.
+- [x] (2026-12-17) `EP-M1`, the `build.rs` watch-path correction (commit
+  `5bf83541`). The remaining decision records and the 0.12.0 compatibility
+  re-run are outstanding.
+- [ ] `EP-M0` baseline gates recorded.
+- [ ] `EP-M1` renderer ADR and the 0.12.0 compatibility re-run.
+- [x] (2026-12-17) `EP-M2` safe text at every human sink, committed as one
+  change. Evidence, all on this worktree with the Makefile's standard
+  `RUSTFLAGS`:
+  - `cargo check -p weaver-cli --all-targets` finished clean under
+    `-D warnings` in 2m48s. Seven first-pass errors were fixed: a lost
+    `is_control` helper, a `Copy` derive on a struct holding `Range<usize>`,
+    four `Range::start`/`Range::end` uses that should have been closures, an
+    unneeded `mut`, and the dead-code items below.
+  - `cargo nextest run -p weaver-cli output::` — **91 tests run, 91 passed,
+    203 skipped**. Six first-pass failures were all faulty test assertions, not
+    production defects: a tab-classification assertion with the polarity
+    backwards, an expected piece count of one where the design yields one per
+    scalar, a caret column measured from the wrong separator, a partition
+    assertion that rejected the documented shared range of an expanded tab,
+    and two properties that assumed tab expansion is split-independent when it
+    is column-dependent. Each was corrected with the reason recorded in the
+    test, not silently weakened.
+  - Dead code removed rather than suppressed: `SafeText::compose`, `Span::text`,
+    `Span::width`, `Line::spans`, `Line::width`, `SafeText::width`,
+    `classify::measure`, a duplicate `MAX_ZERO_WIDTH_RUN`, and a stray
+    `is_unsafe_text` helper. The `Heading` and `FileHeader` roles were also
+    removed, because no `EP-M2` code produces them; they return with `EP-M4`.
+  - `cargo nextest run -p weaver-e2e --test hostile_text` — **18 tests run, 18
+    passed**, including the four hostile cases: an escape byte in a source
+    line, in a daemon diagnostic on standard error, in an unknown-operation
+    payload, and in a malformed response. Each asserts both the absence of
+    `ESC` and the presence of `<U+001B>…`, so an omitted render cannot pass.
+    Two harness faults were fixed on the way: the suite declared modules it no
+    longer used, and it passed `--daemon-socket` after `--output`, which the
+    runtime rejects because configuration flags must precede the command.
+  - The full `-p weaver-cli` suite was **not** completed: its integration
+    binaries pull trybuild's dependency tree and did not clear the queue within
+    the session. The output and e2e evidence above is real; the wider crate
+    suite remains unverified and is listed as remaining work.
+- [ ] `EP-M3` localized labelled output and `--plain`. The `--plain` wiring,
+  `PresentationConfig`, catalogue entries, and the plain-mode layout are
+  designed and partly drafted, but out of the tree.
 - [ ] `EP-M4` width-aware tables, blocks, and `--width`.
 - [ ] `EP-M5` colour and `--color`, with the PTY harness.
 - [ ] `EP-M6` terminal-sensitive progress.
 - [ ] `EP-M7` pager and `--no-pager`.
 - [ ] `EP-M8` renderer metadata and closure.
+
+### Environment note: two-hour compile queues
+
+Compile admission was the dominant cost of this session. From 00:25 to 03:30
+the host held all four slots almost continuously, with this worktree's crates
+queued 100 to 300 deep behind roughly twenty other busy sessions. One
+`cargo check -p weaver-cli --all-targets` was killed at its 30-minute
+background limit having compiled 130 crates and reached none of ours; the
+restart resumed from cache and then succeeded. The throwaway `EP-M0` probe
+never received a slot and was killed at 40 minutes. Any later milestone should
+expect the same, start each gate exactly once with the longest timeout, and
+treat a slow gate as queueing rather than failure.
 
 ## Surprises & discoveries
 
@@ -314,6 +384,29 @@ the main omissions in earlier estimates.
   the terminal without echo. Evidence: reproduced during review. Impact: D6.
 - Observation: a blocked socket read with a timeout returns `EINTR` after stop
   and continue. Evidence: reproduced during review. Impact: D19.
+- Observation: the catalogue contract is stricter than the plan assumed. The
+  plan's `REQ-L10N` says renderer prose "resolves through the localizer", which
+  reads as an `en-US`-only concern. Evidence:
+  `crates/weaver-cli/tests/localization_catalogues.rs` asserts ID parity
+  against `en-US` for all 34 prepared catalogues, so a new source message fails
+  `make test` until every prepared catalogue carries it. Impact: D25, and the
+  first renderer message lands with 34 untranslated copies in `EP-M3`.
+- Observation: `MINIMUM_TRANSLATED_MESSAGES` in
+  `localization_catalogues.rs` is a ratchet at 35 of 38 source messages.
+  Evidence: the constant's comment gives the measured floor. Impact: adding
+  renderer messages as English in every prepared catalogue raises the source
+  count, so the ratchet still holds at 35 and needs no change; a reviewer
+  should confirm the ratio stays above the floor when the count grows.
+- Observation: `build.rs` watched a non-existent path, which the plan records
+  and `EP-M1` corrects. Evidence: `crates/weaver-cli/src/locales` does not
+  exist; the catalogue is at `crates/weaver-cli/locales/`. Impact: corrected in
+  commit `5bf83541`.
+- Observation: the host's compile queue is saturated by other agents, and a
+  throwaway probe crate queued for more than an hour without producing an
+  rlib. Evidence: `build-limits-status` reported four held slots and hundreds
+  of waiting crates throughout `EP-M0`. Impact: `EP-M0`'s Independent settings
+  probe returned no result; the corresponding claims were verified by reading
+  0.12.0's source and tests instead, which is recorded in `Progress`.
 
 ## Decision log
 
@@ -437,6 +530,16 @@ effective on user approval.
 - D24. Deliver every milestone in one pull request, as the user directed on
   2026-11-24. The per-milestone limits in Table 1 still apply and still stop
   the work at the milestone that overruns. Date/Author: 2026-11-24, user.
+- D25. The renderer's messages live in the `en-US` source catalogue, and its
+  message IDs are added to every prepared catalogue as untranslated English
+  in the milestone that first emits them, with the omission recorded as a
+  finding in `Outcomes & retrospective`. Rationale: `docs/translators-guide.md`
+  §7 requires every prepared catalogue to carry every source ID in the same
+  change, or the missing key to be recorded; `make test` fails otherwise. The
+  plan's tolerance of 40 new Fluent messages covers the source catalogue only,
+  and D12 keeps locale selection out of scope, so untranslated prepared values
+  are honest: no locale other than `en-US` is selectable. Date/Author:
+  2026-12-17, implementation decision pending review in this pull request.
 
 ## Outcomes & retrospective
 
