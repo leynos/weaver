@@ -25,8 +25,11 @@
 //!   character (a tab or a neutralized scalar) share that character's range.
 
 mod classify;
+mod fit;
 
 use std::ops::Range;
+
+pub(crate) use self::fit::wrap;
 
 /// Number of cells a tab advances to.
 ///
@@ -53,7 +56,7 @@ pub(crate) struct Piece {
 
 impl Piece {
     /// Returns the display width of this piece in terminal cells.
-    pub(crate) fn width(&self) -> usize { self.width }
+    pub(crate) const fn width(&self) -> usize { self.width }
 
     /// Returns the source UTF-16 range this piece represents.
     pub(crate) fn units(&self) -> Range<usize> { self.units.clone() }
@@ -81,17 +84,12 @@ impl SafeText {
     pub(crate) fn literal(text: impl AsRef<str>) -> Self { neutralize(text.as_ref()) }
 
     /// Returns the concatenated text of every piece.
-    pub(crate) fn as_str(&self) -> &str { self.text.as_str() }
+    pub(crate) const fn as_str(&self) -> &str { self.text.as_str() }
 
     /// Returns the pieces in display order.
-    pub(crate) fn pieces(&self) -> &[Piece] { self.pieces.as_slice() }
+    pub(crate) const fn pieces(&self) -> &[Piece] { self.pieces.as_slice() }
 
     /// Returns the text of `piece`.
-    ///
-    /// The piece API is only read by the layout tests today; the layout itself
-    /// arrives with the width-aware renderer, so the accessor is compiled only
-    /// for tests until then.
-    #[cfg(test)]
     pub(crate) fn piece_text(&self, piece: &Piece) -> &str {
         self.text.get(piece.bytes.clone()).unwrap_or_default()
     }
@@ -105,7 +103,7 @@ impl SafeText {
 
     /// Reports whether the line has no pieces.
     #[cfg(test)]
-    pub(crate) fn is_empty(&self) -> bool { self.pieces.is_empty() }
+    pub(crate) const fn is_empty(&self) -> bool { self.pieces.is_empty() }
 }
 
 /// Neutralizes one line of foreign text into terminal-safe pieces.

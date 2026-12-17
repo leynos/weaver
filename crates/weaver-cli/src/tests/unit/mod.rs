@@ -36,6 +36,7 @@ use crate::{
     OutputSettings,
     ResolvedOutputFormat,
     build_request,
+    cli::HumanRenderArgs,
     connect,
     exit_code_from_status,
     is_daemon_not_running,
@@ -49,6 +50,7 @@ fn serialises_command_request_matches_golden() {
         domain: String::from("observe"),
         operation: String::from("get-definition"),
         arguments: vec![String::from("--symbol"), String::from("main")],
+        render: HumanRenderArgs::default(),
     };
     let request = CommandRequest::from(invocation);
     let mut buffer: Vec<u8> = Vec::new();
@@ -67,6 +69,7 @@ fn serialises_apply_patch_request_with_patch_payload() {
         domain: String::from("act"),
         operation: String::from("apply-patch"),
         arguments: Vec::new(),
+        render: HumanRenderArgs::default(),
     };
     let patch = concat!(
         "diff --git a/src/main.rs b/src/main.rs\n",
@@ -96,6 +99,7 @@ fn build_request_rejects_missing_patch_input() {
         domain: String::from("act"),
         operation: String::from("apply-patch"),
         arguments: Vec::new(),
+        render: HumanRenderArgs::default(),
     };
     let mut stdin = Cursor::new(Vec::new());
     let error = build_request(invocation, &mut stdin).expect_err("missing patch should fail");
@@ -185,6 +189,7 @@ fn test_read_daemon_messages(input: Vec<u8>) -> (Result<i32, AppError>, Vec<u8>,
         OutputSettings {
             format: ResolvedOutputFormat::Json,
             context: &context,
+            definitions: None,
         },
     );
     (result, stdout, stderr)
@@ -313,6 +318,7 @@ where
         OutputSettings {
             format: ResolvedOutputFormat::Json,
             context: &context,
+            definitions: None,
         },
     )?;
     ensure!(status == 17, "daemon exit status was {status}, expected 17");

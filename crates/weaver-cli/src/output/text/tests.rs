@@ -111,8 +111,7 @@ fn literal_text_measures_and_keeps_pieces() {
     assert!(!safe.is_empty());
 
     let empty = SafeText::literal("");
-    assert!(empty.is_empty());
-    assert!(empty.pieces().is_empty());
+    assert_eq!(empty.pieces().len(), 0, "an empty literal has no pieces");
 }
 
 /// A splitting strategy that also produces zero-width and wide scalars.

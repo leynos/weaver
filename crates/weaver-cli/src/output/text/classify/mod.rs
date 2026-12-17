@@ -10,7 +10,7 @@
 //! - `Cc` (control), which includes escape, carriage return, and the single-byte C1 range that some
 //!   terminals still act on.
 //! - `Cf` (format), except ZERO WIDTH NON-JOINER, ZERO WIDTH JOINER, and the
-//!   Prepended_Concatenation_Mark scalars that some scripts need.
+//!   `Prepended_Concatenation_Mark` scalars that some scripts need.
 //! - `Zl` and `Zp`, the line and paragraph separators.
 //! - Any scalar wider than two cells.
 //! - A zero-width scalar once four in a row have been kept.
@@ -53,12 +53,12 @@ const fn is_line_or_paragraph_separator(character: char) -> bool {
 }
 
 /// Reports whether `character` is a format scalar kept by policy.
-fn is_kept_format(character: char) -> bool {
+const fn is_kept_format(character: char) -> bool {
     matches!(character, '\u{200C}' | '\u{200D}') || is_prepended_concatenation_mark(character)
 }
 
-/// Reports whether `character` is a Prepended_Concatenation_Mark.
-fn is_prepended_concatenation_mark(character: char) -> bool {
+/// Reports whether `character` is a `Prepended_Concatenation_Mark`.
+const fn is_prepended_concatenation_mark(character: char) -> bool {
     matches!(
         character,
         '\u{0600}'..='\u{0605}'
@@ -77,7 +77,7 @@ fn is_prepended_concatenation_mark(character: char) -> bool {
 /// out the ranges Unicode 15.0 assigns to `Cf`. The accompanying test
 /// enumerates every scalar against a checked-in category list, so a range that
 /// drifts fails there rather than silently admitting a control.
-fn is_format(character: char) -> bool {
+const fn is_format(character: char) -> bool {
     matches!(
         character,
         '\u{00AD}'

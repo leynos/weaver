@@ -6,9 +6,10 @@
 
 use std::ffi::{OsStr, OsString};
 
-use weaver_config::Config;
+use ortho_config::OrthoConfig as _;
+use weaver_config::{Config, PresentationConfig};
 
-use crate::AppError;
+use crate::{AppError, cli::HumanRenderArgs};
 
 /// Source of loaded configuration for one CLI invocation.
 pub(crate) trait ConfigLoader {
@@ -21,6 +22,30 @@ pub(crate) trait ConfigLoader {
     /// will be treated as command arguments and passed to the daemon rather than
     /// configuring the CLI.
     fn load(&self, args: &[OsString]) -> Result<Config, AppError>;
+
+    /// Loads presentation settings for one human-rendered operation.
+    ///
+    /// The settings layer through the same files and environment as [`load`],
+    /// but are read only when human output is selected, so a bad presentation
+    /// value cannot stop `weaver daemon start` or `weaver --capabilities`.
+    ///
+    /// [`load`]: ConfigLoader::load
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AppError::LoadPresentation`] when a layer cannot be read or a
+    /// value fails validation, naming the setting and the layer that supplied
+    /// it.
+    fn load_presentation(
+        &self,
+        _args: &[OsString],
+        _overrides: HumanRenderArgs,
+    ) -> Result<PresentationConfig, AppError> {
+        // A loader that has no presentation sources reports the default, which
+        // keeps every existing test loader compiling without a stub. The
+        // production loader overrides this.
+        Ok(PresentationConfig::default())
+    }
 }
 
 /// Loads configuration through `ortho-config`.
@@ -41,6 +66,28 @@ enum FlagAction {
 impl ConfigLoader for OrthoConfigLoader {
     fn load(&self, args: &[OsString]) -> Result<Config, AppError> {
         Config::load_from_iter(args.iter().cloned()).map_err(AppError::LoadConfiguration)
+    }
+
+    fn load_presentation(
+        &self,
+        args: &[OsString],
+        overrides: HumanRenderArgs,
+    ) -> Result<PresentationConfig, AppError> {
+        // The derived loader owns file and environment discovery, but it must
+        // see only the arguments its own parser accepts. The program name and
+        // `--config-path` are shared with `Config`; every other configuration
+        // flag belongs to the shared schema and would be rejected here, so it
+        // is filtered out rather than passed through.
+        let presentation_arguments = config_path_arguments(args);
+        // The CLI flag is applied last, matching the documented precedence
+        // where a supplied flag wins over a file. An absent flag leaves the
+        // base untouched.
+        let mut config = PresentationConfig::load_from_iter(presentation_arguments)
+            .map_err(|error| AppError::LoadPresentation(error.to_string()))?;
+        if let Some(plain) = overrides.plain {
+            config.plain = plain;
+        }
+        Ok(config)
     }
 }
 
@@ -122,6 +169,42 @@ pub(crate) fn split_config_arguments(args: &[OsString]) -> ConfigArgumentSplit {
         config_arguments: filtered,
         command_start,
     }
+}
+
+/// Returns the program name plus every `--config-path` occurrence in `args`.
+///
+/// `PresentationConfig` shares discovery with `Config`, but only
+/// `--config-path` is common to both derived parsers. Passing the shared
+/// schema's other flags would make the presentation parser reject the whole
+/// command line, so they are filtered out.
+pub(crate) fn config_path_arguments(args: &[OsString]) -> Vec<OsString> {
+    let mut filtered: Vec<OsString> = Vec::new();
+    if let Some(program) = args.first() {
+        filtered.push(program.clone());
+    }
+
+    let mut index = 1usize;
+    let mut pending_value = false;
+    while let Some(argument) = args.get(index) {
+        if pending_value {
+            filtered.push(argument.clone());
+            pending_value = false;
+            index += 1;
+            continue;
+        }
+        let text = argument.to_string_lossy();
+        let (flag, has_inline_value) = match text.split_once('=') {
+            Some((flag, _)) => (flag, true),
+            None => (text.as_ref(), false),
+        };
+        if flag == "--config-path" {
+            filtered.push(argument.clone());
+            pending_value = !has_inline_value;
+        }
+        index += 1;
+    }
+
+    filtered
 }
 
 /// Builds the argv handed to `clap`: the program name plus command tokens.

@@ -102,6 +102,25 @@ pub(crate) struct DefinitionGetArgs {
     /// The 1-indexed line:column position to resolve.
     #[arg(long)]
     pub(crate) position: String,
+    /// The presentation flags shared by human-rendered commands.
+    #[command(flatten)]
+    pub(crate) render: HumanRenderArgs,
+}
+
+/// Presentation flags shared by commands with a human renderer.
+///
+/// A separate `Args` type so a later resource command flattens the same surface
+/// without restating it. Every value is optional, so "not supplied" stays
+/// distinct from a supplied default: an absent flag is no override, and the
+/// file or environment layer decides.
+#[derive(Args, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct HumanRenderArgs {
+    /// Emit labelled plain text with no decoration, colour, or pager.
+    ///
+    /// Wins over every other presentation setting. Supply `--plain=false` to
+    /// override a configuration file that enabled it.
+    #[arg(long, value_name = "BOOL", num_args = 0..=1, default_missing_value = "true")]
+    pub(crate) plain: Option<bool>,
 }
 
 /// Daemon lifecycle actions.

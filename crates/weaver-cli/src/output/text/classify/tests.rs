@@ -60,7 +60,7 @@ fn count(ranges: &[(u32, u32)]) -> usize {
 }
 
 /// Iterates every Unicode scalar value.
-fn every_scalar() -> impl Iterator<Item = char> { (0u32..=0x10ffff).filter_map(char::from_u32) }
+fn every_scalar() -> impl Iterator<Item = char> { (0u32..=0x10_ffff).filter_map(char::from_u32) }
 
 #[test]
 fn oracle_counts_match_unicode_15() {
