@@ -39,15 +39,21 @@ request or a green check alone does not authorize implementation.
     subsets and declaration order, and a focused insta snapshot.
   - The pilot record lookup is unique-counting and agrees with the runtime
     `find_read_only_command` before the pilot is accepted.
-- [ ] EP-M3 reconciles documentation, gates and completion evidence.
+- [x] EP-M3 reconciles documentation, gates and completion evidence.
   - Boundary row now classifies 12.1.3 as `consumes`, shipping in v0.12.0; the
     matrix was regenerated with only that row changed.
   - Design §2.1.1 and developers' guide §15.1.1 record the path invariant,
     build interface, ownership and re-use boundary.
   - Roadmap item 12.1.3 is checked.
-  - Full gate suite and CLI review pending.
-- [ ] EP-M2 validates skill links and capability associations.
-- [ ] EP-M3 reconciles documentation, gates and completion evidence.
+  - `make lint`, `make test`, `make check-fmt`, `make markdownlint` and
+    `make nixie` pass locally against the milestone tree, and hosted CI is
+    green for it: `build-test` and every `release / …` job passed at
+    `9646f030`, whose tree differs from this document only in this file.
+  - Two CodeRabbit CLI rounds closed with no unresolved finding: five findings
+    fixed in `a20957c1`; two of three round-2 findings fixed in `cef89f98`,
+    the third dispositioned with the `expect`-in-`#[cfg(test)]` policy reason.
+  - Six `rstest-bdd` acceptance scenarios bind the production builder and
+    checker, replacing prose claims with executable evidence.
 
 ## Context and orientation
 
@@ -372,23 +378,34 @@ to BLOCKED and obtain owner direction before proceeding.
 
 Measured against `abd11b0c` (the approved base), excluding `docs/execplans/**`:
 
-- Configuration: 3 lines for `crates/weaver-cli/Cargo.toml` plus 103 lines of
-  `Cargo.lock` churn (87 additions, 15 deletions) from the new
-  `cargo-orthohelp` build and dev edge, within the 300 + 300 budget.
-- Documentation: pending EP-M3; the 300-line budget is untouched so far.
+- Configuration: 4 lines for `crates/weaver-cli/Cargo.toml` and 103 lines of
+  `Cargo.lock` churn (88 additions, 15 deletions) from the new
+  `cargo-orthohelp` build and dev edge plus `camino`, within the 300 + 300
+  budget.
+- Documentation: 90 lines (81 additions, 9 deletions) over five files —
+  `docs/weaver-design.md`, `docs/developers-guide.md`,
+  `docs/orthoconfig-consumer-boundary.toml`, its generated `.md` matrix, and
+  `docs/roadmap.md` — within the 180 + 120 budget and the six-file allowance.
 - Snapshots: one artefact, 217 lines, within the 300-line contingency.
-- Code: 1,356 additions and 19 deletions (1,375 total) over 16 files against
-  the 900 + 300 = 1,200 budget.
+- Code: 1,712 additions and 19 deletions (1,731 total) over 19 files against
+  the 900 + 300 = 1,200 budget, so the code pool is **531 lines over** its
+  limit and one file over the 18-file allowance.
 
-The code pool is **175 lines over** its limit. The overrun is test code: the
-compact-context production modules (`build`, `check`, `errors`, `extension`,
-`mod`) total 596 lines, the rest of the production change (build-script wiring,
-the private naming style, and the pilot constant) is about 151 lines, and the
-four test modules plus the shared fixture are 625 lines. The plan mandates
-`rstest`, `proptest`, matcher-based findings assertions, and `insta` coverage
-for this milestone, and each obligation is discharged by the cases present. The
-options were to drop a required verification obligation or to exceed the line
-budget; neither is silent, so this records the second.
+The overrun is test code. Production code is 751 additions and 19 deletions
+(770 total) over ten files: the five compact-context modules, the build-script
+wiring, the private `CommandNameStyle` and its one extraction, the pilot
+constant, and small touch-ups in `command.rs` and `lib.rs`. Test code is 961
+lines over nine files: `projection_tests`, `claim_tests`, `property_tests`,
+`behaviour_tests`, the shared `support` fixture, the moved
+`command_ir/tests/invocation_style.rs`, the integration test, and the feature
+file.
+
+The plan mandates `rstest`, `proptest`, matcher-based findings assertions and
+`insta` coverage for this milestone; repository policy adds `rstest-bdd`
+acceptance scenarios, and the round-2 CLI review asked for exactly those. Each
+obligation is discharged by cases present. The options were to drop a required
+verification obligation or to exceed the line budget; neither is silent, so
+this records the second.
 
 No second schema, runtime dependency, public behaviour, or repair-attempt limit
 is breached, and no line of production logic depends on the overrun. Every
