@@ -14,7 +14,7 @@ use super::{
     extension::WeaverCommandExtension,
 };
 use crate::{
-    command_ir::{self, CommandNameStyle},
+    command_ir::{self, INVOCATION_STYLE},
     command_surface::{
         CommandSurfaceRecord,
         PILOT_COMMAND,
@@ -62,8 +62,7 @@ pub(crate) fn build() -> Result<Vec<u8>, CompactContextError> {
 pub(crate) fn build_extension(
     record: &CommandSurfaceRecord,
 ) -> Result<WeaverCommandExtension<'_>, CompactContextError> {
-    let metadata =
-        command_ir::project_with_style(command_tree::root(), CommandNameStyle::Invocation)?;
+    let metadata = command_ir::project_with_style(command_tree::root(), INVOCATION_STYLE)?;
     let context = bridge_ir_to_agent_context(&metadata, PACKAGE_NAME, None)?;
     let extension = WeaverCommandExtension::new(context, record);
     // Resolve the pilot path once, so a missing or duplicated path fails before

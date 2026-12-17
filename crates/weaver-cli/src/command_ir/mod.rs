@@ -24,22 +24,36 @@ pub(crate) const MAX_COMMAND_DEPTH: usize = 8;
 /// `app_name` to the inherited path. Selecting the spelling here keeps both
 /// readers on one traversal, so depth, field and passthrough policy cannot
 /// drift between them.
+///
+/// The style is a small value flagged by named constants, so every compilation
+/// can name both spellings without one becoming unreachable. The library
+/// projects [`DISPLAY_STYLE`]; the build-time compact consumer projects
+/// [`INVOCATION_STYLE`]. There is still exactly one traversal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CommandNameStyle {
+pub(crate) struct CommandNameStyle {
     /// Resource path plus verb, as help headings and manual pages show it.
-    Display,
+    pub(crate) display: bool,
     /// The node's local invocation token only, as a caller types it.
-    ///
-    /// Only the build-time compact-context consumer selects this, so the
-    /// runtime library never constructs it. Keeping it here rather than in a
-    /// second traversal is what stops the two spellings drifting apart.
-    #[allow(
-        dead_code,
-        reason = "selected only by the build-time compact-context consumer; the runtime always \
-                  projects display labels"
-    )]
-    Invocation,
+    pub(crate) invocation: bool,
 }
+
+/// Resource path plus verb, as help headings and manual pages show it.
+///
+/// The runtime library and help always project with this style.
+pub(crate) const DISPLAY_STYLE: CommandNameStyle = CommandNameStyle {
+    display: true,
+    invocation: false,
+};
+
+/// The node's local invocation token only, as a caller types it.
+///
+/// The build-time compact consumer selects this. Keeping it a constant beside
+/// [`DISPLAY_STYLE`] means neither spelling is unreachable in any compilation,
+/// so no dead-code suppression is needed and there is still one traversal.
+pub(crate) const INVOCATION_STYLE: CommandNameStyle = CommandNameStyle {
+    display: false,
+    invocation: true,
+};
 
 /// Failure to project a command-surface tree.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -54,7 +68,7 @@ pub(crate) enum ProjectionError {
 
 /// Projects Weaver's command tree into the `OrthoConfig` documentation IR.
 pub(crate) fn project(root: &CommandNode) -> Result<DocMetadata, ProjectionError> {
-    project_with_style(root, CommandNameStyle::Display)
+    project_with_style(root, DISPLAY_STYLE)
 }
 
 /// Projects Weaver's command tree using the requested command-name spelling.
@@ -99,9 +113,10 @@ fn project_node(
 
 /// Joins a node's resource path and verb into its metadata command name.
 fn command_name(node: &CommandNode, style: CommandNameStyle) -> String {
-    match style {
-        CommandNameStyle::Invocation => node.verb.to_owned(),
-        CommandNameStyle::Display => display_name(node),
+    if style.invocation {
+        node.verb.to_owned()
+    } else {
+        display_name(node)
     }
 }
 

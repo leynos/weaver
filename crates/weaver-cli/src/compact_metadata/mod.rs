@@ -10,8 +10,8 @@
 //! Two properties are load-bearing:
 //!
 //! - Command paths are the *invocation* paths a caller types (`weaver definitions get`), not the
-//!   display labels human help shows (`definitions get`). [`CommandNameStyle::Invocation`] supplies
-//!   the token.
+//!   display labels human help shows (`definitions get`).
+//!   [`INVOCATION_STYLE`](crate::command_ir::INVOCATION_STYLE) supplies the token.
 //! - Weaver's capability and skill fields never enter the upstream wire shape.
 //!   [`WeaverCommandExtension`] pairs the upstream document with the borrowed pilot record, and
 //!   [`check_skill_links`] reads that pair instead of merging Weaver fields into `AgentContext`.

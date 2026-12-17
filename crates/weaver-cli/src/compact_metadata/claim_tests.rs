@@ -44,7 +44,11 @@ fn a_linked_manifest_resolves_with_positive_coverage() {
 #[test]
 fn a_linked_manifest_preserves_its_declared_schema_version() {
     let linked = linked_claiming(&["uri"]);
-    let declared = &linked.context().skill_manifests[0];
+    let declared = linked
+        .context()
+        .skill_manifests
+        .first()
+        .expect("the linked claim declares one manifest");
 
     assert_eq!(declared.id, PILOT_SKILL_ID);
     assert_eq!(declared.manifest_schema_version, "v1");
@@ -79,7 +83,12 @@ fn a_manifest_the_record_does_not_name_is_rejected() {
     let linked = linked_claiming(&["uri"]);
     let renamed = SkillManifest {
         id: "unlisted-skill".to_owned(),
-        ..linked.context().skill_manifests[0].clone()
+        ..linked
+            .context()
+            .skill_manifests
+            .first()
+            .expect("the linked claim declares one manifest")
+            .clone()
     };
 
     let error = check_skill_links(&linked.with_skill_manifests(vec![renamed]), &[])
@@ -115,7 +124,12 @@ fn a_declared_global_resolves_without_being_written_onto_the_tree() {
 #[test]
 fn duplicate_manifest_ids_are_reported() {
     let linked = linked_claiming(&["uri"]);
-    let duplicate = linked.context().skill_manifests[0].clone();
+    let duplicate = linked
+        .context()
+        .skill_manifests
+        .first()
+        .expect("the linked claim declares one manifest")
+        .clone();
 
     let message =
         validation_message(&linked.with_skill_manifests(vec![duplicate.clone(), duplicate]));
@@ -199,8 +213,8 @@ fn check_declared_path(path: &[&str]) -> String {
     let linked = extension.with_skill_manifests(vec![manifest]);
     let error = check_skill_links(&linked, &[]).expect_err("a wrong path must be rejected");
 
-    let CompactContextError::PilotPathNotCited { path, .. } = error else {
+    let CompactContextError::PilotPathNotCited { path: cited, .. } = error else {
         panic!("expected a citation failure, got {error:?}");
     };
-    path
+    cited
 }
