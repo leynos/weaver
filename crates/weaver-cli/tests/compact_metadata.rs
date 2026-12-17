@@ -10,9 +10,10 @@
 //! capability policy. Assertions use `anyhow::ensure!` and every test returns
 //! `Result`, so no test panics and no helper needs `expect` or `unwrap`.
 
-use std::{collections::BTreeSet, path::Path};
+use std::collections::BTreeSet;
 
 use anyhow::{Result, ensure};
+use camino::Utf8Path;
 use cap_std::{ambient_authority, fs::Dir};
 use ortho_config::AgentContext;
 
@@ -32,7 +33,7 @@ const EXPECTED_PATHS: &[&[&str]] = &[
 
 /// Reads the artefact through a capability-scoped directory handle.
 fn read_artefact_bytes() -> Result<Vec<u8>> {
-    let path = Path::new(ARTEFACT_PATH);
+    let path = Utf8Path::new(ARTEFACT_PATH);
     let parent = path
         .parent()
         .ok_or_else(|| anyhow::anyhow!("artefact path {ARTEFACT_PATH} has no parent directory"))?;
