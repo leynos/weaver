@@ -10,12 +10,10 @@
 //! The fake daemon binds a local TCP port, which keeps the suite independent of
 //! `weaverd` and of a language server.
 
-#[path = "test_support/daemon_harness.rs"]
-mod daemon_harness;
 #[path = "support/fixture_io.rs"]
 mod fixture_io;
-#[path = "test_support/refactor_routing.rs"]
-mod refactor_routing;
+#[path = "support/weaver_binary.rs"]
+mod weaver_binary;
 
 use std::{
     io::{BufRead, BufReader, Write},
@@ -120,14 +118,23 @@ fn accept_before_deadline(listener: &TcpListener) -> Option<TcpStream> {
 }
 
 /// Runs `weaver` with `args` against `daemon`, returning stdout and stderr.
+///
+/// Configuration flags must precede the command tokens: the runtime splits
+/// leading `--daemon-socket` off for the configuration loader and hands the
+/// rest to `clap`, so a socket flag placed after `--output` is rejected. No
+/// `--config-path` is passed; an isolated `HOME` and XDG directory keep
+/// discovery away from the invoking user's real configuration.
 fn run_weaver(daemon: &OneShotDaemon, args: &[&str]) -> (String, String) {
     let binary = weaver_binary_path();
+    let home = std::env::temp_dir().join(format!("weaver-hostile-{}", std::process::id()));
     let output = Command::new(binary)
-        .args(["--config-path", "/dev/null", "--output", "human"])
         .args(["--daemon-socket", &daemon.endpoint()])
+        .args(["--output", "human"])
         .args(args)
         .env_clear()
-        .env("HOME", std::env::temp_dir())
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", home.join("xdg-config"))
+        .env("XDG_CACHE_HOME", home.join("xdg-cache"))
         .output();
 
     match output {
