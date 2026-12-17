@@ -1,0 +1,164 @@
+//! A typed, layout-ready document and its unstyled painting.
+//!
+//! The renderer composes a [`Document`] instead of a string. Holding lines and
+//! spans as data is what lets colour be applied last: [`paint`] walks the
+//! document and emits either plain text or, when asked, styling sequences
+//! around known roles. Erasing those sequences therefore recovers the plain
+//! output exactly, which is the `INV-ERASE` obligation.
+//!
+//! A document contains only [`SafeText`], so no path through this module can
+//! place an unsafe scalar on a terminal.
+//!
+//! ```text
+//! use weaver_cli::output::document::{Document, Line, Span};
+//! use weaver_cli::output::text::SafeText;
+//!
+//! let mut document = Document::default();
+//! document.push(Span::new(Role::Plain, SafeText::literal("hello")));
+//! document.end_line();
+//!
+//! assert_eq!(document.paint(false), "hello\n");
+//! ```
+
+use crate::output::text::SafeText;
+
+/// What a span means, which decides its styling and nothing else.
+///
+/// Meaning never depends on a role: a caret is also marked by the `^` glyph and
+/// a note by the word `note`. The roles exist so colour can be applied and
+/// erased symmetrically.
+///
+/// The heading and file-header roles belong to the table and labelled layouts,
+/// which arrive with `EP-M4`; they are absent here so that no variant exists
+/// before its first producer, as the boundary rule requires.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Role {
+    /// Unstyled body text.
+    Plain,
+    /// A caret and its label.
+    Caret,
+    /// A note explaining why something could not be shown.
+    Note,
+}
+
+impl Role {
+    /// Returns the SGR sequence that opens this role's style.
+    ///
+    /// Column ordering matches Table 4 of the plan: caret bold green, note
+    /// yellow.
+    const fn opening(self) -> &'static str {
+        match self {
+            Self::Plain => "",
+            Self::Caret => "\u{1b}[1;32m",
+            Self::Note => "\u{1b}[33m",
+        }
+    }
+
+    /// Returns the SGR reset that closes a styled span.
+    const fn closing(self) -> &'static str {
+        if matches!(self, Self::Plain) {
+            ""
+        } else {
+            "\u{1b}[0m"
+        }
+    }
+}
+
+/// One run of safe text with the role that gives it meaning.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Span {
+    /// Meaning of the text.
+    role: Role,
+    /// Text and its measured pieces.
+    text: SafeText,
+}
+
+impl Span {
+    /// Pairs `text` with `role`.
+    pub(crate) const fn new(role: Role, text: SafeText) -> Self { Self { role, text } }
+}
+
+/// One output line: the spans that compose it.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Line {
+    /// Spans in display order.
+    spans: Vec<Span>,
+}
+
+impl Line {
+    /// Reports whether the line has no spans.
+    #[cfg(test)]
+    fn is_empty(&self) -> bool { self.spans.is_empty() }
+}
+
+/// An ordered list of lines ready to paint.
+///
+/// Building is append-only so a layout can be composed top to bottom without
+/// revisiting earlier lines, and so the caret line can be inserted as soon as
+/// its source line is known.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Document {
+    /// Completed lines.
+    lines: Vec<Line>,
+    /// The line currently being built.
+    current: Line,
+}
+
+impl Document {
+    /// Appends a span to the current line.
+    pub(crate) fn push(&mut self, span: Span) { self.current.spans.push(span); }
+
+    /// Appends safe text with `role` to the current line.
+    pub(crate) fn push_text(&mut self, role: Role, text: SafeText) {
+        self.push(Span::new(role, text));
+    }
+
+    /// Ends the current line, recording it even when it is empty.
+    pub(crate) fn end_line(&mut self) {
+        let line = std::mem::take(&mut self.current);
+        self.lines.push(line);
+    }
+
+    /// Ends the current line only when it has content.
+    ///
+    /// Use this when a sequence of optional fragments must not leave a blank
+    /// line behind, such as a summary that is omitted on a narrow terminal.
+    #[cfg(test)]
+    pub(crate) fn end_non_empty_line(&mut self) {
+        if !self.current.is_empty() {
+            self.end_line();
+        }
+    }
+
+    /// Returns the completed lines.
+    #[cfg(test)]
+    pub(crate) fn lines(&self) -> &[Line] { self.lines.as_slice() }
+
+    /// Reports whether the document has no completed lines.
+    #[cfg(test)]
+    pub(crate) fn is_empty(&self) -> bool { self.lines.iter().all(Line::is_empty) }
+
+    /// Paints the completed lines, styling them only when `styled` is set.
+    ///
+    /// A trailing line feed follows every line, including the last, so the
+    /// caller's next write starts on a fresh line.
+    pub(crate) fn paint(&self, styled: bool) -> String {
+        let mut output = String::new();
+        for line in &self.lines {
+            for span in &line.spans {
+                if styled {
+                    output.push_str(span.role.opening());
+                    output.push_str(span.text.as_str());
+                    output.push_str(span.role.closing());
+                } else {
+                    output.push_str(span.text.as_str());
+                }
+            }
+            output.push('\n');
+        }
+        output
+    }
+}
+
+#[cfg(test)]
+mod tests;

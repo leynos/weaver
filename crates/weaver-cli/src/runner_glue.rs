@@ -169,12 +169,15 @@ fn enforce_request_line_limit(request: &CommandRequest) -> Result<(), AppError> 
 /// Writes `error` to `stderr` as a human-readable line and returns
 /// [`ExitCode::FAILURE`].
 ///
+/// The message is neutralized first: an error can wrap a daemon payload, a
+/// TOML offending line, or a filesystem path, all of which are foreign text.
 /// Write failures are deliberately ignored via `.ok()`: by the time this
 /// function is called the process has already encountered a fatal error.
 /// Surfacing a secondary write failure would obscure the original error
 /// context, and there is no meaningful recovery path available.
 fn write_error_and_fail<W: Write>(stderr: &mut W, error: impl std::fmt::Display) -> ExitCode {
-    writeln!(stderr, "{error}").ok();
+    let message = crate::output::text::neutralize(&error.to_string());
+    writeln!(stderr, "{}", message.as_str()).ok();
     ExitCode::FAILURE
 }
 

@@ -42,19 +42,51 @@ where
     let DaemonMessage::Stream { stream, data } = message else {
         return Ok(());
     };
-    let rendered = render_stream_payload(settings, &data);
+    let rendered = render_stream_payload(settings, &stream, &data);
     forward_stream_payload(&stream, rendered.as_deref().unwrap_or(&data), io)?;
     Ok(())
 }
 
 /// Renders `data` as human-readable output when the format requests it.
 ///
-/// Returns `None` for JSON output, which forwards the payload unchanged.
-fn render_stream_payload(settings: OutputSettings<'_>, data: &str) -> Option<String> {
+/// Returns `None` for JSON output, which forwards the payload unchanged. In
+/// human mode an unrecognized payload is neutralized line by line rather than
+/// forwarded verbatim: daemon text is foreign input, and a message containing
+/// an escape byte must not reach the terminal.
+///
+/// Location rendering is reserved for standard output. A daemon diagnostic on
+/// standard error is prose, not a result, so it is neutralized rather than
+/// reinterpreted as a definition payload.
+fn render_stream_payload(
+    settings: OutputSettings<'_>,
+    stream: &StreamTarget,
+    data: &str,
+) -> Option<String> {
     match settings.format {
-        ResolvedOutputFormat::Human => render_human_output(settings.context, data),
         ResolvedOutputFormat::Json => None,
+        ResolvedOutputFormat::Human => match stream {
+            StreamTarget::Stdout => Some(
+                render_human_output(settings.context, data)
+                    .unwrap_or_else(|| neutralize_payload(data)),
+            ),
+            StreamTarget::Stderr => Some(neutralize_payload(data)),
+        },
     }
+}
+
+/// Neutralizes each line of a forwarded payload, preserving line breaks.
+fn neutralize_payload(data: &str) -> String {
+    let mut output = String::with_capacity(data.len());
+    for (index, line) in crate::output::text::neutralize_lines(data)
+        .iter()
+        .enumerate()
+    {
+        if index > 0 {
+            output.push('\n');
+        }
+        output.push_str(line.as_str());
+    }
+    output
 }
 
 /// Writes `payload` to the stream selected by `stream`.
