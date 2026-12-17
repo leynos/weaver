@@ -68,7 +68,8 @@ use lifecycle::{
     SystemLifecycle,
 };
 use localizer::build_localizer;
-pub use output::{OutputContext, ResolvedOutputFormat, render_human_output};
+pub(crate) use output::render_human_output;
+pub use output::{OutputContext, ResolvedOutputFormat};
 pub(crate) use preflight::handle_preflight;
 #[cfg(test)]
 pub(crate) use runner_glue::build_request;
@@ -311,7 +312,10 @@ where
                 ExitCode::FAILURE
             }
             Err(error) => {
-                writeln!(self.io.stderr, "{error}").ok();
+                // The message can carry a daemon payload or a file line, so it
+                // is neutralized before it reaches the terminal.
+                let message = output::text::neutralize(&error.to_string());
+                writeln!(self.io.stderr, "{}", message.as_str()).ok();
                 ExitCode::FAILURE
             }
         }
