@@ -105,28 +105,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // published, so a broken skill claim fails the build rather than shipping
     // metadata the commands do not honour. The bytes are built and validated
     // first, so a failed check leaves no artefact behind.
-    let context_path = compact_context_path(out_dir_env.as_deref())
+    //
+    // The artefact is written with the same capability-based writer as the
+    // manual page: build scripts may not call `std::fs` directly. It stays
+    // inside the build output and is published to tests only through a
+    // `cargo:rustc-env` path, never embedded in the shipped binary.
+    let build_out_dir = out_dir_env
+        .as_deref()
         .ok_or("OUT_DIR must be set by Cargo; cannot write the compact agent context.")?;
     let bytes = compact_metadata::build()?;
-    write_artefact(context_path.as_std_path(), &bytes)?;
+    let context_path = write_man_page(&bytes, build_out_dir, AGENT_CONTEXT_FILE)?;
     println!("cargo:rustc-env={AGENT_CONTEXT_ENV}={context_path}");
 
     Ok(())
-}
-
-/// Writes the validated compact-context bytes, creating any missing directory.
-fn write_artefact(path: &std::path::Path, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(path, bytes)?;
-    Ok(())
-}
-
-/// Resolves the private compact-context artefact path under `OUT_DIR`.
-///
-/// The artefact stays inside the build output. It is published to tests only
-/// through a `cargo:rustc-env` path, never embedded in the shipped binary.
-fn compact_context_path(out_dir: Option<&camino::Utf8Path>) -> Option<Utf8PathBuf> {
-    out_dir.map(|directory| directory.join(AGENT_CONTEXT_FILE))
 }
