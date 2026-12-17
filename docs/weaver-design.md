@@ -485,6 +485,40 @@ domain catalogue is part of that tree and is checked against daemon routing;
 completion and `weaver context --json` remain deferred to their assigned
 roadmap items.
 
+For roadmap 12.1.3, the build also consumes OrthoConfig's compact context and
+skill contracts. `crates/weaver-cli/src/compact_metadata/` bridges the same
+projected tree through
+`cargo_orthohelp::agent_context::bridge_ir_to_agent_context` and checks the
+pilot capability record and its skill claims with
+`cargo_orthohelp::skill_validation::validate`. The module is compiled into the
+build script and its tests only, never into the runtime library.
+
+Two invariants hold that the display projection alone cannot supply:
+
+- **Invocation paths, not labels.** The bridge appends each child's `app_name`
+  to the inherited path, so a node that carries the display label
+  (`definitions get`) would produce one segment where a caller types two. The
+  projection therefore takes a private `CommandNameStyle`: human help and the
+  manual page keep `Display`, while the compact consumer selects `Invocation`
+  and gets `weaver definitions get` as three segments.
+- **Weaver fields stay outside the generic schema.** Capability, provider
+  policy and skill identifiers live on `CommandSurfaceRecord`. The compact
+  consumer pairs the bridged `AgentContext` with that record in a private type
+  rather than flattening Weaver fields into the upstream JSON, so the document
+  stays valid for any other OrthoConfig reader.
+
+The shipped document declares an empty `skill_manifests`. The upstream schema
+models a manifest with a repository-relative path and an opaque version, and
+Weaver's only skill currently documents legacy daemon commands rather than the
+pilot, so linking it would publish a claim the skill does not honour. The
+populated route is proved by tests that inject a manifest citing the real pilot
+path and flags.
+
+The build writes the validated bytes to a private `OUT_DIR/agent-context.json`
+and publishes the path to tests through `cargo:rustc-env`. It is a build
+artefact only: nothing in the shipped binary references it, and
+`weaver context --json` remains deferred to roadmap 13.3.1.
+
 #### 2.1.2. Selector and pipeline contract
 
 Selectors are first-class inputs. A selector is any stable way to identify one

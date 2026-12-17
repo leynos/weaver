@@ -1304,9 +1304,9 @@ because it declares no renderer contract, structured-output declaration, or
 profile-field exposure. In documentation IR an absent slot is omitted from the
 wire, so the serialized command metadata and generated man page are unchanged.
 Agent context has a different rule: every command carries a `renderer` object
-even when it declares nothing, while `output` is omitted when absent. Weaver
-does not generate agent context, so that difference affects no artefact this
-repository ships.
+even when it declares nothing, while `output` is omitted when absent. The
+compact-context build therefore uses the agent-context schema, not the
+documentation IR, and reads `renderer` on every command rather than omitting it.
 
 An explicit CLI value takes precedence even when it equals the clap default.
 OrthoConfig derives accept an attached value for boolean fields, such as
@@ -1317,6 +1317,37 @@ is rejected. Weaver defines no `--force` option.
 duplicate capability directives there. This keeps the invariant consistent for
 both generated production loading and `Config::merge_from_layers` policy tests;
 CLI and daemon adapters must not repeat the normalization.
+
+### 15.1.1 Compact context and skill checks
+
+`cargo-orthohelp` v0.12.0 is a **build and dev dependency only** of
+`weaver-cli`. `cargo tree -p weaver-cli -e normal` must show no
+`cargo-orthohelp` edge; the runtime binary never links it.
+
+`crates/weaver-cli/src/compact_metadata/` is the build-time consumer. It is
+included by `build.rs` with `#[path]` and by the library's test build; it is
+not part of the runtime library. Its files divide by responsibility:
+
+- `build.rs` — project with `CommandNameStyle::Invocation`, bridge, resolve the
+  unique pilot record, serialize.
+- `check.rs` — the declared-link rules and the upstream `validate` call.
+- `extension.rs` — the private pairing of `AgentContext` with the pilot record.
+- `errors.rs` — the failure vocabulary.
+- `support.rs`, `claim_tests.rs`, `projection_tests.rs`, `property_tests.rs` —
+  test fixtures and cases.
+
+The build writes `OUT_DIR/agent-context.json` only after validation succeeds
+and publishes the path through `cargo:rustc-env=WEAVER_AGENT_CONTEXT_PATH`,
+which `crates/weaver-cli/tests/compact_metadata.rs` reads to assert against the
+real artefact. Regeneration is deterministic; `make fmt` re-runs on any of
+`src/command_surface/mod.rs`, `src/command_ir/mod.rs`, or
+`src/compact_metadata/mod.rs` changing.
+
+Ownership and re-use are deliberately narrow. The module has no callers outside
+the build script and its tests, exports nothing from the runtime library, and
+must not grow a second registry: it reads `command_surface::PILOT_COMMAND` and
+`READ_ONLY_COMMANDS` rather than duplicating them. Adding a new read-only pilot
+means updating that record, not this module.
 
 ### 15.2 Configuration test boundary
 
