@@ -28,6 +28,7 @@ mod capability;
 mod defaults;
 mod locale;
 mod logging;
+mod presentation;
 mod runtime;
 mod socket;
 
@@ -55,6 +56,7 @@ use ortho_config::{
     PostMergeContext,
     PostMergeHook,
 };
+pub use presentation::PresentationConfig;
 pub use runtime::{RuntimePaths, RuntimePathsError};
 use serde::{Deserialize, Serialize};
 pub use socket::{SocketEndpoint, SocketParseError, SocketPreparationError};
