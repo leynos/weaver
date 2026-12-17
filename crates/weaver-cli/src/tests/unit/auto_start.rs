@@ -19,7 +19,9 @@ use weaver_config::{Config, RuntimePaths, SocketEndpoint};
 use crate::{
     CommandInvocation,
     IoStreams,
+    RenderPlan,
     ResolvedOutputFormat,
+    cli::HumanRenderArgs,
     execute_daemon_command,
     lifecycle::LifecycleContext,
     tests::support::{decode_utf8, default_daemon_lines, respond_to_request, write_health_json},
@@ -31,6 +33,7 @@ fn make_invocation() -> CommandInvocation {
         domain: String::from("observe"),
         operation: String::from("test"),
         arguments: Vec::new(),
+        render: HumanRenderArgs::default(),
     }
 }
 
@@ -60,7 +63,13 @@ fn auto_start_failure_paths(#[case] daemon_binary: &str, #[case] expected_substr
     let mut stdin = Cursor::new(Vec::new());
     let mut io = IoStreams::new(&mut stdin, &mut stdout, &mut stderr, false);
 
-    let exit = execute_daemon_command(invocation, context, &mut io, ResolvedOutputFormat::Json);
+    let plan = RenderPlan {
+        format: ResolvedOutputFormat::Json,
+        localizer: &ortho_config::NoOpLocalizer,
+        loader: &crate::OrthoConfigLoader,
+        config_arguments: &[],
+    };
+    let exit = execute_daemon_command(invocation, context, &mut io, &plan);
 
     assert_eq!(exit, ExitCode::FAILURE);
     let stderr_text = decode_utf8(stderr, "stderr").expect("stderr utf8");
@@ -111,7 +120,13 @@ fn auto_start_missing_binary_shows_actionable_guidance() {
     let mut stdin = Cursor::new(Vec::new());
     let mut io = IoStreams::new(&mut stdin, &mut stdout, &mut stderr, false);
 
-    let exit = execute_daemon_command(invocation, context, &mut io, ResolvedOutputFormat::Json);
+    let plan = RenderPlan {
+        format: ResolvedOutputFormat::Json,
+        localizer: &ortho_config::NoOpLocalizer,
+        loader: &crate::OrthoConfigLoader,
+        config_arguments: &[],
+    };
+    let exit = execute_daemon_command(invocation, context, &mut io, &plan);
 
     assert_eq!(exit, ExitCode::FAILURE);
     let stderr_text = decode_utf8(stderr, "stderr").expect("stderr utf8");
@@ -253,7 +268,13 @@ fn auto_start_succeeds_and_proceeds() {
     let mut stdin = Cursor::new(Vec::new());
     let mut io = IoStreams::new(&mut stdin, &mut stdout, &mut stderr, false);
 
-    let exit = execute_daemon_command(invocation, context, &mut io, ResolvedOutputFormat::Json);
+    let plan = RenderPlan {
+        format: ResolvedOutputFormat::Json,
+        localizer: &ortho_config::NoOpLocalizer,
+        loader: &crate::OrthoConfigLoader,
+        config_arguments: &[],
+    };
+    let exit = execute_daemon_command(invocation, context, &mut io, &plan);
 
     listener_handle
         .join()
@@ -295,7 +316,13 @@ fn auto_start_times_out_when_daemon_slow() {
     let mut stdin = Cursor::new(Vec::new());
     let mut io = IoStreams::new(&mut stdin, &mut stdout, &mut stderr, false);
 
-    let exit = execute_daemon_command(invocation, context, &mut io, ResolvedOutputFormat::Json);
+    let plan = RenderPlan {
+        format: ResolvedOutputFormat::Json,
+        localizer: &ortho_config::NoOpLocalizer,
+        loader: &crate::OrthoConfigLoader,
+        config_arguments: &[],
+    };
+    let exit = execute_daemon_command(invocation, context, &mut io, &plan);
 
     let stderr_text = decode_utf8(stderr, "stderr").expect("stderr utf8");
     assert_eq!(exit, ExitCode::FAILURE);

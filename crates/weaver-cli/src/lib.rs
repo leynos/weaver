@@ -68,8 +68,8 @@ use lifecycle::{
     SystemLifecycle,
 };
 use localizer::build_localizer;
-pub(crate) use output::render_human_output;
 pub use output::{OutputContext, ResolvedOutputFormat};
+pub(crate) use output::{RenderPlan, render_human_output};
 pub(crate) use preflight::handle_preflight;
 #[cfg(test)]
 pub(crate) use runner_glue::build_request;
@@ -286,12 +286,13 @@ where
                     config_arguments: &split.config_arguments,
                     daemon_binary: self.daemon_binary,
                 };
-                Ok(execute_daemon_command(
-                    invocation,
-                    context,
-                    self.io,
-                    output_format,
-                ))
+                let plan = RenderPlan {
+                    format: output_format,
+                    localizer,
+                    loader: self.loader,
+                    config_arguments: &split.config_arguments,
+                };
+                Ok(execute_daemon_command(invocation, context, self.io, &plan))
             });
 
         self.map_result_to_exit_code(result)

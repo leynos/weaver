@@ -111,8 +111,10 @@ fn render_single_location(
                 document,
                 location,
                 text,
-                line,
-                location.position.column.unwrap_or(1),
+                TargetPosition {
+                    line,
+                    column: location.position.column.unwrap_or(1),
+                },
             );
         }
         Some(SourceContent::Failed(reason)) => render_unresolved(document, location, reason),
@@ -139,9 +141,9 @@ fn render_context(
     document: &mut Document,
     location: &SourceLocation,
     text: &str,
-    line: u32,
-    column: u32,
+    target: TargetPosition,
 ) {
+    let TargetPosition { line, column } = target;
     let lines: Vec<&str> = text.lines().collect();
     if lines.is_empty() {
         render_unresolved(document, location, "source is empty");
@@ -173,7 +175,15 @@ fn render_context(
         document.end_line();
 
         if current == line {
-            render_caret_line(document, source_line, column, &location.label, gutter);
+            render_caret_line(
+                document,
+                &CaretInputs {
+                    text: source_line,
+                    column,
+                    label: &location.label,
+                    gutter,
+                },
+            );
         }
     }
 }
@@ -184,8 +194,35 @@ fn push_line(document: &mut Document, args: fmt::Arguments<'_>) {
     document.end_line();
 }
 
+/// The 1-indexed position a context block focuses on.
+#[derive(Clone, Copy)]
+struct TargetPosition {
+    /// Line the block centres on.
+    line: u32,
+    /// Column the caret marks.
+    column: u32,
+}
+
+/// Inputs for rendering the caret line beneath a source line.
+struct CaretInputs<'a> {
+    /// The source line the caret sits under.
+    text: &'a str,
+    /// The 1-indexed column the caret marks.
+    column: u32,
+    /// The label appended after the caret; empty when none is wanted.
+    label: &'a str,
+    /// Width reserved for the line-number gutter.
+    gutter: usize,
+}
+
 /// Renders the caret line beneath the target source line.
-fn render_caret_line(document: &mut Document, text: &str, column: u32, label: &str, gutter: usize) {
+fn render_caret_line(document: &mut Document, inputs: &CaretInputs<'_>) {
+    let CaretInputs {
+        text,
+        column,
+        label,
+        gutter,
+    } = *inputs;
     let safe = neutralize(text);
     let offset = caret_offset(&safe, column);
     let prefix = format!("{:>gutter$} | ", "");

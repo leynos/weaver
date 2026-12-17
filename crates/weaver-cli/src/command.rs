@@ -13,7 +13,7 @@ use crate::{
     Cli,
     CliCommand,
     DefinitionsAction,
-    cli::DefinitionGetArgs,
+    cli::{DefinitionGetArgs, HumanRenderArgs},
     command_surface::{CommandSurfaceRecord, DEFINITIONS_GET, find_read_only_command},
 };
 
@@ -26,6 +26,12 @@ pub(crate) struct CommandInvocation {
     pub(crate) operation: String,
     /// Arguments forwarded verbatim to the daemon operation.
     pub(crate) arguments: Vec<String>,
+    /// Presentation overrides the operator supplied for this command.
+    ///
+    /// These never reach the daemon: the wire request is built from `domain`,
+    /// `operation`, and `arguments` alone, so a presentation flag cannot change
+    /// what the daemon is asked to do.
+    pub(crate) render: HumanRenderArgs,
 }
 
 impl TryFrom<Cli> for CommandInvocation {
@@ -52,6 +58,7 @@ impl TryFrom<Cli> for CommandInvocation {
             domain,
             operation,
             arguments: cli.arguments,
+            render: HumanRenderArgs::default(),
         })
     }
 }
@@ -97,6 +104,7 @@ fn definition_get_invocation(
             String::from("--position"),
             args.position,
         ],
+        render: args.render,
     }
 }
 

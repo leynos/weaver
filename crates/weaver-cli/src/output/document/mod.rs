@@ -86,9 +86,22 @@ pub(crate) struct Line {
 }
 
 impl Line {
+    /// Appends every span of this line to `output`.
+    fn paint_into(&self, output: &mut String, styled: bool) {
+        for span in &self.spans {
+            if styled {
+                output.push_str(span.role.opening());
+                output.push_str(span.text.as_str());
+                output.push_str(span.role.closing());
+            } else {
+                output.push_str(span.text.as_str());
+            }
+        }
+    }
+
     /// Reports whether the line has no spans.
     #[cfg(test)]
-    fn is_empty(&self) -> bool { self.spans.is_empty() }
+    const fn is_empty(&self) -> bool { self.spans.is_empty() }
 }
 
 /// An ordered list of lines ready to paint.
@@ -132,11 +145,24 @@ impl Document {
 
     /// Returns the completed lines.
     #[cfg(test)]
-    pub(crate) fn lines(&self) -> &[Line] { self.lines.as_slice() }
+    pub(crate) const fn lines(&self) -> &[Line] { self.lines.as_slice() }
 
     /// Reports whether the document has no completed lines.
+    ///
+    /// `missing_const_for_fn` suggests `const`, but the check needs
+    /// `slice::get`, which is not yet a stable `const fn` on the pinned
+    /// toolchain, so the suggestion cannot be taken.
     #[cfg(test)]
-    pub(crate) fn is_empty(&self) -> bool { self.lines.iter().all(Line::is_empty) }
+    pub(crate) fn is_empty(&self) -> bool {
+        let mut index = 0;
+        while let Some(line) = self.lines.get(index) {
+            if !line.is_empty() {
+                return false;
+            }
+            index += 1;
+        }
+        true
+    }
 
     /// Paints the completed lines, styling them only when `styled` is set.
     ///
@@ -145,15 +171,7 @@ impl Document {
     pub(crate) fn paint(&self, styled: bool) -> String {
         let mut output = String::new();
         for line in &self.lines {
-            for span in &line.spans {
-                if styled {
-                    output.push_str(span.role.opening());
-                    output.push_str(span.text.as_str());
-                    output.push_str(span.role.closing());
-                } else {
-                    output.push_str(span.text.as_str());
-                }
-            }
+            line.paint_into(&mut output, styled);
             output.push('\n');
         }
         output

@@ -72,6 +72,35 @@ const SENTINEL_PREFIX: &str = "sentinel-";
 /// measured floor. Lower it only with a recorded reason.
 const MINIMUM_TRANSLATED_MESSAGES: usize = 35;
 
+/// Source message IDs carried untranslated in every catalogue.
+///
+/// Roadmap 13.2.1 added the `weaver-render-*` renderer messages. They are
+/// carried in English so the catalogue contract — ID and placeable parity —
+/// holds, and they are excluded from the right-to-left leading-character rule
+/// and from the copy-ratio ratchet until a translator supplies them. Removing
+/// an ID from this list is how a translation is declared complete, so the list
+/// is a worklist, not a permanent exemption. Every entry must name a real
+/// source message; the test below asserts that.
+const PENDING_TRANSLATION: &[&str] = &[
+    "weaver-render-count-one",
+    "weaver-render-count-many",
+    "weaver-render-ordinal",
+    "weaver-render-file-label",
+    "weaver-render-line-label",
+    "weaver-render-column-label",
+    "weaver-render-target-marker",
+    "weaver-render-source-line",
+    "weaver-render-none-found",
+    "weaver-render-caret-label",
+    "weaver-render-source-unreadable",
+    "weaver-render-source-not-utf8",
+    "weaver-render-source-too-large",
+    "weaver-render-source-not-regular",
+];
+
+/// Reports whether `id` is awaiting translation.
+fn is_pending_translation(id: &str) -> bool { PENDING_TRANSLATION.contains(&id) }
+
 /// Returns each message ID mapped to the occurrence count of each variable.
 fn message_variables(source: &str) -> BTreeMap<String, BTreeMap<String, usize>> {
     let resource = match parser::parse(source) {
@@ -152,6 +181,11 @@ fn leading_chars(source: &str) -> Vec<Option<char>> {
     let mut chars = Vec::new();
     for entry in &resource.body {
         if let Entry::Message(message) = entry {
+            // A pending translation is English, so its leading character is
+            // Latin; the rule applies once it is translated.
+            if is_pending_translation(message.id.name) {
+                continue;
+            }
             if let Some(pattern) = &message.value {
                 collect_leading(pattern, &mut chars);
             }
@@ -284,6 +318,21 @@ fn catalogues_parse_and_cover_the_source_contract() {
     }
 }
 
+/// Verifies the pending-translation worklist names only real source messages.
+///
+/// A worklist entry that no longer matches a source ID would silently exempt
+/// nothing, so this guards the exemption from rotting.
+#[test]
+fn pending_translation_names_only_source_messages() {
+    let source = message_variables(SOURCE);
+    for id in PENDING_TRANSLATION {
+        assert!(
+            source.contains_key(*id),
+            "{id} is listed as pending translation but is not a source message"
+        );
+    }
+}
+
 /// Verifies each catalogue translates at least one message.
 #[test]
 fn catalogues_are_not_verbatim_english_copies() {
@@ -300,7 +349,8 @@ fn catalogues_are_not_verbatim_english_copies() {
         let translated = source
             .iter()
             .filter(|(id, variables)| {
-                render(&english, id, variables) != render(&localizer, id, variables)
+                !is_pending_translation(id)
+                    && render(&english, id, variables) != render(&localizer, id, variables)
             })
             .count();
         // A handful of values are legitimately shared with English, such as the

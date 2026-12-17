@@ -26,7 +26,12 @@ fn renders_basic_context() {
     };
     let content = "fn main() {\n    let value = 1;\n    value\n}";
     let mut document = Document::default();
-    render_context(&mut document, &location, content, 2, 5);
+    render_context(
+        &mut document,
+        &location,
+        content,
+        TargetPosition { line: 2, column: 5 },
+    );
     let output = document.paint(false);
 
     assert!(output.contains("2 |"));
@@ -90,10 +95,7 @@ fn a_tab_indented_line_places_the_caret_by_cell_offset() {
     // The rendered line is `<gutter> | <indent><caret>`, so the caret's cell
     // offset is everything between the separator and the caret.
     let caret_column = caret_line.find('^').unwrap_or(0);
-    let body_start = caret_line
-        .find("| ")
-        .map(|position| position + 2)
-        .unwrap_or(0);
+    let body_start = caret_line.find("| ").map_or(0, |position| position + 2);
     assert_eq!(
         caret_column - body_start,
         4,

@@ -2,7 +2,7 @@
 
 use clap::Parser;
 
-use crate::{Cli, CommandInvocation, READ_ONLY_COMMANDS};
+use crate::{Cli, CommandInvocation, READ_ONLY_COMMANDS, cli::HumanRenderArgs};
 
 #[test]
 fn structured_definitions_get_uses_command_surface_adapter() {
@@ -30,6 +30,7 @@ fn structured_definitions_get_uses_command_surface_adapter() {
                 String::from("--position"),
                 String::from("10:5"),
             ],
+            render: HumanRenderArgs::default(),
         }
     );
 }

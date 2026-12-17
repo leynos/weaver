@@ -12,6 +12,9 @@ pub(crate) enum AppError {
     /// Loading configuration through `ortho-config` failed.
     #[error("failed to load configuration: {0}")]
     LoadConfiguration(Arc<ortho_config::OrthoError>),
+    /// Loading presentation settings failed.
+    #[error("failed to load presentation settings: {0}")]
+    LoadPresentation(String),
     /// `clap` rejected the command line.
     #[error("{0}")]
     CliUsage(clap::Error),

@@ -46,3 +46,24 @@ weaver-doc-heading-exit-status = ESTADO DE SAÍDA
 weaver-doc-heading-examples = EXEMPLOS
 weaver-doc-heading-see-also = VER TAMBÉM
 weaver-doc-heading-commands = COMANDOS
+
+# Human renderer for `definitions get`.
+# PENDING TRANSLATION: these values are carried in English so the catalogue
+# contract (ID and placeable parity) holds. `PENDING_TRANSLATION` in
+# tests/localization_catalogues.rs names them, so the right-to-left leading
+# character rule and the copy-ratio ratchet skip them until they are
+# translated. Translating a value means removing its ID from that list.
+weaver-render-count-one = 1 definition
+weaver-render-count-many = {$count} definitions
+weaver-render-ordinal = Definition {$index} of {$count}
+weaver-render-file-label = File:
+weaver-render-line-label = Line:
+weaver-render-column-label = Column:
+weaver-render-target-marker = (definition)
+weaver-render-source-line = Source line
+weaver-render-none-found = No definitions found.
+weaver-render-caret-label = definition
+weaver-render-source-unreadable = the source file could not be read
+weaver-render-source-not-utf8 = the source file is not valid UTF-8
+weaver-render-source-too-large = the source file is larger than the renderer reads
+weaver-render-source-not-regular = the source path is not a regular file

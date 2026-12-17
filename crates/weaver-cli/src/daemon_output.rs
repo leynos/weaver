@@ -18,7 +18,7 @@ use crate::{
 
 /// Settings for rendering daemon output.
 ///
-/// Both fields are cheap to copy, so handlers receive the settings by value
+/// All fields are cheap to copy, so handlers receive the settings by value
 /// without disturbing the borrow of the command context.
 #[derive(Clone, Copy)]
 pub(crate) struct OutputSettings<'a> {
@@ -26,7 +26,27 @@ pub(crate) struct OutputSettings<'a> {
     pub(crate) format: ResolvedOutputFormat,
     /// Command context consulted when rendering human-readable output.
     pub(crate) context: &'a OutputContext,
+    /// The definitions layout, when this operation has one.
+    ///
+    /// `None` for operations without a resource-specific renderer, which fall
+    /// back to the shared location renderer. `Some` for `definitions get`, whose
+    /// layout depends on the resolved presentation settings.
+    pub(crate) definitions: Option<&'a DefinitionsRenderer<'a>>,
 }
+
+/// The definitions renderer, fixed for one invocation.
+pub(crate) struct DefinitionsRenderer<'a> {
+    /// The plain or decorated layout.
+    pub(crate) layout: DefinitionsLayout,
+    /// Resolves the renderer's prose.
+    pub(crate) localizer: &'a dyn ortho_config::Localizer,
+    /// Reads source files for context.
+    pub(crate) sources: &'a dyn crate::output::definitions::source::SourceProvider,
+}
+
+/// Re-exported so callers outside `output` can name the layout without a path
+/// through the private module tree.
+pub(crate) use crate::output::definitions::Layout as DefinitionsLayout;
 
 /// Processes a single daemon message, writing output to the appropriate stream.
 fn process_message<W, E, S>(
@@ -65,13 +85,29 @@ fn render_stream_payload(
     match settings.format {
         ResolvedOutputFormat::Json => None,
         ResolvedOutputFormat::Human => match stream {
-            StreamTarget::Stdout => Some(
-                render_human_output(settings.context, data)
-                    .unwrap_or_else(|| neutralize_payload(data)),
-            ),
+            StreamTarget::Stdout => Some(render_stdout_payload(settings, data)),
             StreamTarget::Stderr => Some(neutralize_payload(data)),
         },
     }
+}
+
+/// Renders a standard-output payload, preferring the definitions layout.
+///
+/// The definitions renderer owns `definitions get` output when it is present,
+/// because its layout depends on settings the shared renderer cannot see. Every
+/// other shape falls through to the shared renderer, then to neutralized text.
+fn render_stdout_payload(settings: OutputSettings<'_>, data: &str) -> String {
+    if let Some(renderer) = settings.definitions
+        && let Some(definitions) = crate::output::models::parse_definitions(data)
+    {
+        let request = crate::output::definitions::RenderRequest {
+            layout: renderer.layout,
+            localizer: renderer.localizer,
+            sources: renderer.sources,
+        };
+        return crate::output::definitions::render(&definitions, &request);
+    }
+    render_human_output(settings.context, data).unwrap_or_else(|| neutralize_payload(data))
 }
 
 /// Neutralizes each line of a forwarded payload, preserving line breaks.

@@ -17,12 +17,12 @@ use crate::{
     CommandRequest,
     IoStreams,
     OutputContext,
-    ResolvedOutputFormat,
     actionable_guidance,
-    daemon_output::{OutputSettings, read_daemon_messages},
+    daemon_output::{DefinitionsLayout, DefinitionsRenderer, OutputSettings, read_daemon_messages},
     errors::is_daemon_not_running,
     exit_code_from_status,
     lifecycle::{LifecycleContext, try_auto_start_daemon},
+    output::{RenderPlan, definitions::source::FileSourceProvider},
     transport::{self, Connection, connect, connect_with_retry},
 };
 
@@ -42,17 +42,43 @@ const MAX_PATCH_BYTES: u64 = JSONL_REQUEST_MAX_LINE_BYTES as u64;
 ///
 /// Writes a human-readable error message to `io.stderr` and returns
 /// [`ExitCode::FAILURE`] on any transport or IO error.
-pub(crate) fn execute_daemon_command<R, W, E>(
+pub(crate) fn execute_daemon_command<R, W, E, L>(
     invocation: CommandInvocation,
     context: LifecycleContext<'_>,
     io: &mut IoStreams<'_, R, W, E>,
-    output_format: ResolvedOutputFormat,
+    output: &RenderPlan<'_, L>,
 ) -> ExitCode
 where
     R: Read,
     W: Write,
     E: Write,
+    L: crate::ConfigLoader,
 {
+    let output_format = output.format;
+    let _ = &output;
+    // The definitions renderer is built here, where the loader and localizer
+    // are already borrowed, so no lower function gains a parameter.
+    let presentation =
+        if crate::output::is_definitions_operation(&invocation.domain, &invocation.operation) {
+            match output
+                .loader
+                .load_presentation(output.config_arguments, invocation.render)
+            {
+                Ok(settings) => Some(settings),
+                Err(error) => return write_error_and_fail(&mut *io.stderr, error),
+            }
+        } else {
+            None
+        };
+    let definitions_renderer = presentation.as_ref().map(|settings| DefinitionsRenderer {
+        layout: if settings.is_plain() {
+            DefinitionsLayout::Plain
+        } else {
+            DefinitionsLayout::Decorated
+        },
+        localizer: output.localizer,
+        sources: &FileSourceProvider,
+    });
     tracing::debug!(
         domain = %invocation.domain,
         operation = %invocation.operation,
@@ -83,6 +109,7 @@ where
         OutputSettings {
             format: output_format,
             context: &output_context,
+            definitions: definitions_renderer.as_ref(),
         },
     ) {
         Ok(status) => exit_code_from_status(status),
@@ -218,7 +245,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{MAX_PATCH_BYTES, build_request};
-    use crate::{AppError, CommandInvocation, CommandRequest};
+    use crate::{AppError, CommandInvocation, CommandRequest, cli::HumanRenderArgs};
 
     enum ExpectedPatchRequest {
         Ok,
@@ -231,6 +258,7 @@ mod tests {
             domain: "observe".to_owned(),
             operation: "status".to_owned(),
             arguments: Vec::new(),
+            render: HumanRenderArgs::default(),
         }
     }
 
@@ -246,6 +274,7 @@ mod tests {
             domain: "act".to_owned(),
             operation: "apply-patch".to_owned(),
             arguments: Vec::new(),
+            render: HumanRenderArgs::default(),
         }
     }
 

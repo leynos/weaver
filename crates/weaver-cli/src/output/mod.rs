@@ -12,12 +12,15 @@
 //! renderer may paint. Other modules in this crate must not escape, strip, or
 //! pass through characters themselves.
 
+pub(crate) mod definitions;
 pub(crate) mod document;
-mod models;
-mod render;
-mod source;
+pub(crate) mod messages;
+pub(crate) mod models;
+pub(crate) mod render;
+pub(crate) mod source;
 pub(crate) mod text;
 
+pub(crate) use render::render_locations;
 use weaver_daemon_types::UnknownOperationDetails;
 
 #[cfg(test)]
@@ -366,6 +369,31 @@ fn verification_failure_to_location(failure: VerificationFailure) -> SourceLocat
             String::from("missing file path for verification failure"),
         ),
     }
+}
+
+/// Everything the daemon-command path needs to render its output.
+///
+/// One struct rather than four parameters keeps every function in the path at
+/// or under the four-parameter limit, and groups the render inputs so a caller
+/// cannot pass the wrong localizer to the wrong layer.
+pub(crate) struct RenderPlan<'a, L> {
+    /// The resolved output format.
+    pub(crate) format: ResolvedOutputFormat,
+    /// Resolves the renderer's prose.
+    pub(crate) localizer: &'a dyn ortho_config::Localizer,
+    /// Loads the presentation settings that select the layout.
+    pub(crate) loader: &'a L,
+    /// The configuration arguments the loader reads `--config-path` from.
+    pub(crate) config_arguments: &'a [std::ffi::OsString],
+}
+
+/// Reports whether this domain and operation are the `definitions get` work.
+///
+/// The legacy `observe get-definition` spelling reaches the same daemon
+/// operation, so it selects the same renderer; that is the plan's D1.
+pub(crate) const fn is_definitions_operation(domain: &str, operation: &str) -> bool {
+    domain.eq_ignore_ascii_case("observe") && operation.eq_ignore_ascii_case("get-definition")
+        || domain.eq_ignore_ascii_case("definitions") && operation.eq_ignore_ascii_case("get")
 }
 
 #[cfg(test)]

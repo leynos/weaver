@@ -337,23 +337,41 @@ the main omissions in earlier estimates.
     host's load. Every attempt reported `0/291 tests run` and `setup script
     failed`. `cargo test --lib` exercises the same unit tests without the
     setup script, which is why it is the recorded evidence.
-- [ ] `EP-M3` localized labelled output and `--plain`, in progress. Landed:
-  `weaver_config::PresentationConfig`, a `plain`-only settings type with the
-  shared prefix and discovery order and a `skip_cli` flag, plus seven layer
-  tests that use an injected `MapEnv` and an explicit `--config-path`
-  (`cargo test -p weaver-config --test presentation_layers`: 7 passed; the
-  crate's own lib suite still passes at 58). **Not** landed: the `--plain` flag
-  itself, the `ConfigLoader::load_presentation` port, the messages module, the
-  catalogue entries, and the plain layout.
+- [x] (2026-12-17) `EP-M3` localized labelled output and `--plain`. Evidence,
+  on this worktree with the Makefile's standard `RUSTFLAGS`:
+  - `cargo test -p weaver-cli --lib` — **277 passed, 0 failed, 3 ignored**.
+  - `cargo test -p weaver-cli --test localization_catalogues` — **7 passed**,
+    including the new worklist guard.
+  - `cargo test -p weaver-cli --test renderer_layouts` — **4 passed**. These
+    drive the compiled binary against a fake daemon and assert that `--plain`
+    selects `Definition 1 of 1` with labelled `File:`, `Line:`, `Column:` and
+    no caret; that the default is the decorated `--> line:column` layout; that
+    `--plain=false` overrides a plain default; and that `WEAVER_PLAIN=true`
+    selects plain through the environment layer.
+  - `cargo test -p weaver-cli --test main_entry` — **14 passed**, and
+    `tests/golden/request_definitions_get.jsonl` is byte-identical, so C1
+    holds: the presentation flags never reach the daemon request.
+  - `cargo test -p weaver-config` lib and `--test presentation_layers` —
+    58 and 7 passed.
 
-  A deliberate non-landing is recorded here. A `--plain` flag was written and
-  then withdrawn before commit, because wiring it end to end needs the whole
-  `OutputMode` refactor: `read_daemon_messages` must collect, render, and
-  deliver; `OutputSettings.format` must become an `OutputMode` with a
-  `Definitions` variant; and the renderer needs the plain layout to consume the
-  setting. Landing the flag alone would accept `--plain` and change nothing,
-  which C16 forbids and which is worse than not accepting it. It returns with
-  the layout in the same commit.
+  What landed: `weaver_config::PresentationConfig`; `--plain[=BOOL]` on
+  `definitions get` through a flattened `HumanRenderArgs`; the
+  `ConfigLoader::load_presentation` port; `output::messages` with fourteen
+  catalogue entries; `output::definitions` with the plain and decorated layouts;
+  `output::text::fit::wrap`; `RenderPlan`, which carries the format,
+  localizer, loader, and configuration arguments so no function gains a fifth
+  parameter; and a test-visible `ConfigLoader` default that keeps every
+  existing loader compiling.
+
+  Two production defects were found and fixed by the end-to-end tests, which is
+  why they exist:
+  - `load_presentation` was handed the whole configuration argument list,
+    including `--daemon-socket`, which the presentation parser does not
+    accept; every human render failed with `unexpected argument`. It now
+    receives only the program name and `--config-path`.
+  - the presentation flag is a command argument, so it must follow the
+    operation; the first test put it before the command, where the runtime
+    treats it as an unknown configuration flag.
 - [ ] `EP-M4` width-aware tables, blocks, and `--width`.
 - [ ] `EP-M5` colour and `--color`, with the PTY harness.
 - [ ] `EP-M6` terminal-sensitive progress.
@@ -565,6 +583,17 @@ effective on user approval.
   and D12 keeps locale selection out of scope, so untranslated prepared values
   are honest: no locale other than `en-US` is selectable. Date/Author:
   2026-12-17, implementation decision pending review in this pull request.
+
+  Superseded in part on 2026-12-17: carrying the values as untranslated English
+  broke two durable tests.
+  `right_to_left_catalogues_begin_with_a_right_to_left_character` rejects a
+  Latin-led value in `ar`, `fa`, and `he`, and
+  `catalogues_are_not_verbatim_english_copies` lowers each catalogue's
+  translated ratio. D25's mechanism is therefore a named worklist:
+  `PENDING_TRANSLATION` in `tests/localization_catalogues.rs` lists the
+  fourteen IDs, both tests skip exactly those, and a further test asserts every
+  listed ID is a real source message so the exemption cannot rot. Translating a
+  value means removing its ID from that list.
 - D26. D11's neutralization supersedes the earlier per-call preservation of
   caller-supplied Fluent isolation controls. A test asserted that U+2068 and
   U+2069 passed through an unknown-domain diagnostic verbatim; after `EP-M2`
