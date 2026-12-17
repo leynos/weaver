@@ -124,24 +124,22 @@ fn caret_offset_marks_the_requested_cell(#[case] column: u32, #[case] expected: 
     assert_eq!(caret_offset(&safe, column), expected);
 }
 
-/// Writes `contents` to a temporary file and returns its path.
+/// Writes `contents` to a unique temporary directory and returns its path.
 ///
-/// The file is created with `cap_std` and left in the system temporary
-/// directory; the process is short-lived and the test name is embedded so a
-/// leftover file is identifiable.
+/// `tempfile::TempDir` serialises directory creation, so two tests running in
+/// parallel cannot collide on the same path; an earlier hand-rolled directory
+/// keyed only by process id could, and did under the full suite.
 fn write_temp(name: &str, contents: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("weaver-render-{}", std::process::id()));
-    cap_std::fs::Dir::open_ambient_dir(&dir, cap_std::ambient_authority())
-        .or_else(|_| {
-            cap_std::fs::Dir::open_ambient_dir(std::env::temp_dir(), cap_std::ambient_authority())
-                .and_then(|parent| {
-                    parent.create_dir(format!("weaver-render-{}", std::process::id()))
-                })
-                .and_then(|()| {
-                    cap_std::fs::Dir::open_ambient_dir(&dir, cap_std::ambient_authority())
-                })
-        })
-        .and_then(|directory| directory.write(name, contents))
-        .expect("write render fixture");
-    dir.join(name)
+    let directory = tempfile::tempdir().expect("create a render fixture directory");
+    let path = directory.path().join(name);
+    let parent = cap_std::fs::Dir::open_ambient_dir(directory.path(), cap_std::ambient_authority())
+        .expect("open the render fixture directory");
+    parent
+        .write(name, contents)
+        .expect("write the render fixture");
+    // The directory must outlive the returned path, so it is leaked for the
+    // duration of the test process. The suites are short-lived and the OS
+    // reclaims it at exit.
+    std::mem::forget(directory);
+    path
 }

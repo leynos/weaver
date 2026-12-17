@@ -268,14 +268,13 @@ the main omissions in earlier estimates.
   `EP-M1`.
 - [x] (2026-12-17) Plan approved by the user; implementation started.
 - [x] (2026-12-17) Rebased the plan branch onto `origin/main` at `2f9bdaa7`,
-  which already carries `ortho_config = "0.12.0"`, and marked the plan
-  approved (commit `f31a4a03`). PR #453 retitled; the Lody session was renamed
-  to match.
+  which already carries `ortho_config = "0.12.0"`, and marked the plan approved
+  (commit `f31a4a03`). PR #453 retitled; the Lody session was renamed to match.
 - [x] (2026-12-17) `EP-M0`, partially. The workspace requirement and all three
   locked versions are byte-identical to the 0.12.0 plan baseline:
-  `ortho_config`, `ortho_config_macros`, and `ortho_l10n` all resolve to
-  0.12.0 in `Cargo.lock`, and `Cargo.toml` requires `ortho_config = "0.12.0"`.
-  The four claims D3 rests on were verified by reading 0.12.0's own source and
+  `ortho_config`, `ortho_config_macros`, and `ortho_l10n` all resolve to 0.12.0
+  in `Cargo.lock`, and `Cargo.toml` requires `ortho_config = "0.12.0"`. The
+  four claims D3 rests on were verified by reading 0.12.0's own source and
   tests rather than by running the throwaway probe, because compile admission
   never granted the probe a slot: `skip_cli` is documented and tested in
   `tests/extends.rs`, `tests/load_with_sources.rs`, and
@@ -322,10 +321,22 @@ the main omissions in earlier estimates.
     Two harness faults were fixed on the way: the suite declared modules it no
     longer used, and it passed `--daemon-socket` after `--output`, which the
     runtime rejects because configuration flags must precede the command.
-  - The full `-p weaver-cli` suite was **not** completed: its integration
-    binaries pull trybuild's dependency tree and did not clear the queue within
-    the session. The output and e2e evidence above is real; the wider crate
-    suite remains unverified and is listed as remaining work.
+  - `cargo test -p weaver-cli --lib` — **262 passed, 0 failed, 3 ignored**.
+    Two failures on the way were real and are recorded as decisions:
+    - a test-only fixture directory keyed only by process id collided under
+      parallel execution; it now uses `tempfile::TempDir`, which serialises
+      creation;
+    - `unknown_domain_guidance_preserves_isolation_controls_in_the_supplied_value`
+      asserted that caller-supplied U+2068/U+2069 survive verbatim, which
+      contradicts D11. The test now asserts they are neutralized to
+      `<U+2068>` and `<U+2069>`, the plan's Decision log governs, and
+      `docs/weaver-design.md` §2.1.11 is amended to say so (D26).
+  - `cargo nextest` for the crate could **not** be used: its `weaver-binary`
+    setup script runs a full `--workspace --all-targets --all-features` build,
+    which cannot finish inside nextest's 900-second global timeout under this
+    host's load. Every attempt reported `0/291 tests run` and `setup script
+    failed`. `cargo test --lib` exercises the same unit tests without the
+    setup script, which is why it is the recorded evidence.
 - [ ] `EP-M3` localized labelled output and `--plain`. The `--plain` wiring,
   `PresentationConfig`, catalogue entries, and the plain-mode layout are
   designed and partly drafted, but out of the tree.
@@ -387,8 +398,8 @@ treat a slow gate as queueing rather than failure.
 - Observation: the catalogue contract is stricter than the plan assumed. The
   plan's `REQ-L10N` says renderer prose "resolves through the localizer", which
   reads as an `en-US`-only concern. Evidence:
-  `crates/weaver-cli/tests/localization_catalogues.rs` asserts ID parity
-  against `en-US` for all 34 prepared catalogues, so a new source message fails
+  `crates/weaver-cli/tests/localization_catalogues.rs` asserts ID parity against
+  `en-US` for all 34 prepared catalogues, so a new source message fails
   `make test` until every prepared catalogue carries it. Impact: D25, and the
   first renderer message lands with 34 untranslated copies in `EP-M3`.
 - Observation: `MINIMUM_TRANSLATED_MESSAGES` in
@@ -402,9 +413,9 @@ treat a slow gate as queueing rather than failure.
   exist; the catalogue is at `crates/weaver-cli/locales/`. Impact: corrected in
   commit `5bf83541`.
 - Observation: the host's compile queue is saturated by other agents, and a
-  throwaway probe crate queued for more than an hour without producing an
-  rlib. Evidence: `build-limits-status` reported four held slots and hundreds
-  of waiting crates throughout `EP-M0`. Impact: `EP-M0`'s Independent settings
+  throwaway probe crate queued for more than an hour without producing an rlib.
+  Evidence: `build-limits-status` reported four held slots and hundreds of
+  waiting crates throughout `EP-M0`. Impact: `EP-M0`'s Independent settings
   probe returned no result; the corresponding claims were verified by reading
   0.12.0's source and tests instead, which is recorded in `Progress`.
 
@@ -531,15 +542,25 @@ effective on user approval.
   2026-11-24. The per-milestone limits in Table 1 still apply and still stop
   the work at the milestone that overruns. Date/Author: 2026-11-24, user.
 - D25. The renderer's messages live in the `en-US` source catalogue, and its
-  message IDs are added to every prepared catalogue as untranslated English
-  in the milestone that first emits them, with the omission recorded as a
-  finding in `Outcomes & retrospective`. Rationale: `docs/translators-guide.md`
-  §7 requires every prepared catalogue to carry every source ID in the same
+  message IDs are added to every prepared catalogue as untranslated English in
+  the milestone that first emits them, with the omission recorded as a finding
+  in `Outcomes & retrospective`. Rationale: `docs/translators-guide.md` §7
+  requires every prepared catalogue to carry every source ID in the same
   change, or the missing key to be recorded; `make test` fails otherwise. The
   plan's tolerance of 40 new Fluent messages covers the source catalogue only,
   and D12 keeps locale selection out of scope, so untranslated prepared values
   are honest: no locale other than `en-US` is selectable. Date/Author:
   2026-12-17, implementation decision pending review in this pull request.
+- D26. D11's neutralization supersedes the earlier per-call preservation of
+  caller-supplied Fluent isolation controls. A test asserted that U+2068 and
+  U+2069 passed through an unknown-domain diagnostic verbatim; after `EP-M2`
+  they are shown as `<U+2068>` and `<U+2069>`. Rationale: D11 neutralizes every
+  `Cf` scalar except the joiners and Prepended_Concatenation_Marks, and the
+  roadmap's success criterion is that no invisible control reaches the terminal
+  by any path. The test is updated rather than the code, and
+  `docs/weaver-design.md` §2.1.11 previously claimed the opposite, so it is
+  amended to state the rule once. Date/Author: 2026-12-17, implementation
+  decision pending review in this pull request.
 
 ## Outcomes & retrospective
 

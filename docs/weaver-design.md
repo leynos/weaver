@@ -975,11 +975,17 @@ ASCII-only output, snapshot comparisons, and `grep`. Weaver ships only an
 `en-US` (left-to-right) catalogue today, so mixed-direction values embedded in
 English diagnostics lose that protection; the trade-off is accepted for
 `en-US`. When a right-to-left catalogue is introduced, its localizer must keep
-Fluent isolation enabled so mixed-direction text retains that protection. The
-setting also preserves any isolation controls supplied by the caller, whereas
-the previous post-format workaround removed them from the interpolated value as
-well. This setting replaces the temporary per-call workaround whose removal
-gate was issue #452.
+Fluent isolation enabled so mixed-direction text retains that protection. This
+setting replaces the temporary per-call workaround whose removal gate was
+leynos/weaver#452.
+
+At the human sink, the neutralization rule from §2.1.3 and roadmap 13.2.1
+supersedes per-call preservation: a format scalar supplied by a caller,
+including U+2068 and U+2069, is shown as its visible `<U+XXXX>` spelling rather
+than passed through. Isolation is a protection for rendered text, not a channel
+for invisible controls, so an unrecognized value carrying one must not reach a
+terminal unchanged. Callers that need isolation around a value apply it after
+neutralization, and only to text they themselves authored.
 
 Clap integration should use `Cli::command().localize(&localizer)` for help text
 and `localize_clap_error_with_command` for parse and validation errors. Manual
