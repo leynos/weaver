@@ -23,7 +23,7 @@ use proptest::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    INVOCATION_STYLE,
+    CommandNameStyle,
     MAX_COMMAND_DEPTH,
     ProjectionError,
     field_metadata,
@@ -66,7 +66,7 @@ fn projection_preserves_the_structured_command_hierarchy_without_passthrough() {
 
 #[test]
 fn invocation_style_uses_the_local_verb_as_the_command_name() {
-    let metadata = project_with_style(command_tree::root(), INVOCATION_STYLE)
+    let metadata = project_with_style(command_tree::root(), CommandNameStyle::new(true))
         .expect("the built-in command tree should be bounded");
     let definitions = metadata
         .subcommands

@@ -14,7 +14,7 @@ use super::{
     extension::WeaverCommandExtension,
 };
 use crate::{
-    command_ir::{self, INVOCATION_STYLE},
+    command_ir::{self, CommandNameStyle},
     command_surface::{
         CommandSurfaceRecord,
         PILOT_COMMAND,
@@ -62,7 +62,8 @@ pub(crate) fn build() -> Result<Vec<u8>, CompactContextError> {
 pub(crate) fn build_extension(
     record: &CommandSurfaceRecord,
 ) -> Result<WeaverCommandExtension<'_>, CompactContextError> {
-    let metadata = command_ir::project_with_style(command_tree::root(), INVOCATION_STYLE)?;
+    let metadata =
+        command_ir::project_with_style(command_tree::root(), CommandNameStyle::new(true))?;
     let context = bridge_ir_to_agent_context(&metadata, PACKAGE_NAME, None)?;
     let extension = WeaverCommandExtension::new(context, record);
     // Resolve the pilot path once, so a missing or duplicated path fails before
@@ -122,34 +123,23 @@ pub(crate) fn unique_pilot_record() -> Result<&'static CommandSurfaceRecord, Com
     })
 }
 
+/// Returns the capability identifier attached to the pilot command.
+///
+/// Test-only: the build reads the capability straight from the record, and a
+/// test asserts the same fact without reaching into its layout.
+///
+/// # Errors
+///
+/// Returns [`CompactContextError::PilotRecord`] when the pilot is not unique.
 #[cfg(test)]
-mod pilot_identity {
-    //! Test-only capability accessors over the pilot record.
-    //!
-    //! The build reads the capability straight from the record; these helpers
-    //! let a test assert the same fact without reaching into its layout.
-
-    use ortho_config::SkillManifest;
-
-    use super::unique_pilot_record;
-    use crate::compact_metadata::CompactContextError;
-
-    /// Returns the capability identifier attached to the pilot command.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`CompactContextError::PilotRecord`] when the pilot is not unique.
-    pub(crate) fn pilot_capability() -> Result<&'static str, CompactContextError> {
-        unique_pilot_record().map(|record| record.capability_id)
-    }
-
-    /// Returns the manifests the pilot record's own skills can justify.
-    ///
-    /// A record that names only skill identifiers contributes no manifest: the
-    /// upstream schema models manifests with a path and version, and inventing
-    /// either would publish a link the repository does not declare.
-    pub(crate) const fn declared_manifests() -> [SkillManifest; 0] { [] }
+pub(crate) fn pilot_capability() -> Result<&'static str, CompactContextError> {
+    unique_pilot_record().map(|record| record.capability_id)
 }
 
+/// Returns the manifests the pilot record's own skills can justify.
+///
+/// A record that names only skill identifiers contributes no manifest: the
+/// upstream schema models manifests with a path and version, and inventing
+/// either would publish a link the repository does not declare.
 #[cfg(test)]
-pub(crate) use pilot_identity::{declared_manifests, pilot_capability};
+pub(crate) const fn declared_manifests() -> [ortho_config::SkillManifest; 0] { [] }
