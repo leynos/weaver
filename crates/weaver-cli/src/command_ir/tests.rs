@@ -22,14 +22,7 @@ use ortho_config::{
 use proptest::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use super::{
-    CommandNameStyle,
-    MAX_COMMAND_DEPTH,
-    ProjectionError,
-    field_metadata,
-    project,
-    project_with_style,
-};
+use super::{MAX_COMMAND_DEPTH, ProjectionError, field_metadata, project};
 use crate::{
     command_tree::{self, CommandArgument, CommandNode, CommandSemantics},
     localizer::try_build_localizer,
@@ -65,27 +58,6 @@ fn projection_preserves_the_structured_command_hierarchy_without_passthrough() {
 }
 
 #[test]
-fn invocation_style_uses_the_local_verb_as_the_command_name() {
-    let metadata = project_with_style(command_tree::root(), CommandNameStyle::new(true))
-        .expect("the built-in command tree should be bounded");
-    let definitions = metadata
-        .subcommands
-        .first()
-        .expect("projection must expose the definitions command");
-
-    assert_eq!(definitions.app_name, "definitions");
-    assert_eq!(
-        definitions
-            .subcommands
-            .first()
-            .expect("definitions get must be projected")
-            .app_name,
-        "get",
-        "invocation style must emit the local token, not the display label",
-    );
-}
-
-#[test]
 fn projection_preserves_required_definition_arguments() {
     let metadata =
         project(command_tree::root()).expect("the built-in command tree should be bounded");
@@ -110,6 +82,8 @@ fn projection_preserves_required_definition_arguments() {
 
 #[path = "tests/canonical_projection.rs"]
 mod canonical_projection;
+#[path = "tests/invocation_style.rs"]
+mod invocation_style;
 #[test]
 fn projection_serde_roundtrip_preserves_wire_format() {
     let metadata =
