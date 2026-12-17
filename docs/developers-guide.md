@@ -1339,9 +1339,11 @@ not part of the runtime library. Its files divide by responsibility:
 The build writes `OUT_DIR/agent-context.json` only after validation succeeds
 and publishes the path through `cargo:rustc-env=WEAVER_AGENT_CONTEXT_PATH`,
 which `crates/weaver-cli/tests/compact_metadata.rs` reads to assert against the
-real artefact. Regeneration is deterministic; `make fmt` re-runs on any of
-`src/command_surface/mod.rs`, `src/command_ir/mod.rs`, or
-`src/compact_metadata/mod.rs` changing.
+real artefact. Regeneration is deterministic. It runs as part of any Cargo
+build of `weaver-cli`; the script re-executes when `src/command_surface/mod.rs`,
+`src/command_ir/mod.rs`, or `src/compact_metadata/mod.rs` changes, because
+each is a registered `cargo:rerun-if-changed` input. Formatting targets such as
+`make fmt` never run it, since they do not invoke the compiler.
 
 Ownership and re-use are deliberately narrow. The module has no callers outside
 the build script and its tests, exports nothing from the runtime library, and

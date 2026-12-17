@@ -10,7 +10,6 @@ use cargo_orthohelp::{
     policy::PolicyMode,
     skill_validation::{
         EffectiveCommandSurface,
-        GlobalOption,
         ManifestClaims,
         NormalizedExample,
         ResolvedAgentPolicy,
@@ -21,7 +20,7 @@ use cargo_orthohelp::{
     },
 };
 
-use super::{CompactContextError, GLOBAL_OPTIONS, extension::WeaverCommandExtension};
+use super::{CompactContextError, ROOT_ONLY_CONFIG_FLAGS, extension::WeaverCommandExtension};
 
 /// Checks the pilot capability and every declared skill claim.
 ///
@@ -31,7 +30,7 @@ use super::{CompactContextError, GLOBAL_OPTIONS, extension::WeaverCommandExtensi
 /// fails the build: an empty report that silently validated nothing is
 /// indistinguishable from a clean one otherwise.
 ///
-/// `examples` supplies normalised example claims. The shipped build passes an
+/// `examples` supplies normalized example claims. The shipped build passes an
 /// empty slice; the validator never executes them either way.
 ///
 /// # Errors
@@ -51,8 +50,15 @@ pub(crate) fn check_skill_links(
         manifests,
         examples: examples.to_vec(),
     };
-    let surface =
-        EffectiveCommandSurface::from_agent_context(extension.context(), &global_options());
+    // The CLI has no flag that applies at every level: its configuration flags
+    // are split off before parsing and honoured only ahead of the command
+    // tokens. Declaring no global keeps the surface honest, so a claim naming a
+    // root-only flag on the pilot is reported rather than validated.
+    let surface = EffectiveCommandSurface::from_agent_context(extension.context(), &[]);
+    debug_assert!(
+        !surface_offers_root_only_flags(&surface),
+        "a root-only configuration flag must not appear on a command surface",
+    );
     let policy = ResolvedAgentPolicy {
         mode: PolicyMode::Off,
         exceptions: Vec::new(),
@@ -120,12 +126,20 @@ fn claims_for(extension: &WeaverCommandExtension<'_>) -> Vec<ManifestClaims> {
         .collect()
 }
 
-/// Builds the global options the effective surface declares.
-fn global_options() -> Vec<GlobalOption> {
-    GLOBAL_OPTIONS
-        .iter()
-        .map(|long| GlobalOption::new(long))
-        .collect()
+/// Reports whether any command on the surface offers a root-only flag.
+///
+/// The CLI resolves those flags only ahead of the command tokens, so a surface
+/// that offered them on a command would admit a claim the CLI ignores. This is
+/// the consumer-side guard that keeps [`ROOT_ONLY_CONFIG_FLAGS`] honest: the
+/// list is the record of the restriction, and this function is what proves the
+/// surface still honours it.
+fn surface_offers_root_only_flags(surface: &EffectiveCommandSurface) -> bool {
+    surface.commands.iter().any(|command| {
+        command
+            .options
+            .iter()
+            .any(|option| ROOT_ONLY_CONFIG_FLAGS.contains(&option.long.as_str()))
+    })
 }
 
 /// Fails unless the report carries no findings and complete coverage.
@@ -134,12 +148,12 @@ fn ensure_complete(report: &SkillValidationReport) -> Result<(), CompactContextE
         return Ok(());
     }
     Err(CompactContextError::SkillValidation {
-        message: summarise_report(report),
+        message: summarize_report(report),
     })
 }
 
-/// Summarises a report without quoting argument values or filesystem paths.
-fn summarise_report(report: &SkillValidationReport) -> String {
+/// Summarizes a report without quoting argument values or filesystem paths.
+fn summarize_report(report: &SkillValidationReport) -> String {
     let codes = report
         .findings
         .iter()

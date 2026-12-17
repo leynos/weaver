@@ -45,13 +45,21 @@ pub(crate) use extension::WeaverCommandExtension;
 /// Package name published in the compact context and its document kind.
 pub(crate) const PACKAGE_NAME: &str = "weaver";
 
-/// Root configuration flags accepted before any command.
+/// Configuration flags the CLI resolves only *before* the command tokens.
 ///
-/// These repeat the `cli_long` spellings `weaver_config::Config` defines. The
-/// build module cannot depend on the runtime configuration crate, and a child
-/// command never inherits them implicitly: the effective surface lists them as
-/// global because the CLI resolves them at every level.
-pub(crate) const GLOBAL_OPTIONS: &[&str] = &[
+/// These are not clap options. `split_config_arguments` lifts them out of the
+/// argument list ahead of parsing, and the help text says so: "Config flags
+/// must appear before the command domain or structured subcommand to take
+/// effect". A claim that names one on `weaver definitions get` therefore names
+/// something the CLI would ignore there.
+///
+/// They are recorded here because the CLI's own help documents the ordering
+/// restriction, but they must *not* be passed as global options to the upstream
+/// validator: it adds every global to every command regardless of level, which
+/// would make a claim naming one on the pilot validate despite the CLI ignoring
+/// it there. The list is the single record of the restriction, asserted by the
+/// projection tests.
+pub(crate) const ROOT_ONLY_CONFIG_FLAGS: &[&str] = &[
     "config-path",
     "daemon-socket",
     "log-filter",

@@ -102,22 +102,17 @@ fn a_manifest_the_record_does_not_name_is_rejected() {
 }
 
 #[test]
-fn a_declared_global_resolves_without_being_written_onto_the_tree() {
+fn a_root_only_flag_on_the_pilot_is_rejected() {
+    // `config-path` is split off before parsing and honoured only ahead of the
+    // command tokens, so it is not an option the pilot accepts. Listing it as a
+    // global would have made this claim validate; the check must report it.
     let linked = linked_claiming(&["config-path"]);
-    let declared_on_a_command = linked.context().commands.iter().any(|command| {
-        command
-            .inputs
-            .iter()
-            .any(|input| input.long.as_deref() == Some("config-path"))
-    });
 
-    let report = check_skill_links(&linked, &[])
-        .expect("a declared global must resolve on the effective surface");
+    let message = validation_message(&linked);
 
-    assert_eq!(report.coverage.resolved_command_references, 1);
     assert!(
-        !declared_on_a_command,
-        "a root global must not reach a child"
+        message.contains("skill.unknown_flag"),
+        "a root-only flag on the pilot must be reported as unknown: {message}"
     );
 }
 

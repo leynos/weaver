@@ -1,9 +1,12 @@
 //! Failure types for the build-time compact-context consumer.
 //!
 //! Each variant names the boundary that refused the build: projection, the
-//! upstream bridge, pilot resolution, skill validation, or an artifact write.
-//! None of them is recoverable at build time, so they exist to produce a clear
-//! diagnostic rather than to be matched by a caller.
+//! upstream bridge, pilot resolution, serialization, or skill validation. None
+//! of them is recoverable at build time, so they exist to produce a clear
+//! diagnostic rather than to be matched by a caller. Writing the artefact is
+//! not a variant: it happens after this module's checks succeed, through the
+//! shared capability-based writer, and its I/O error propagates as the build
+//! script's own error.
 
 use cargo_orthohelp::skill_validation::CommandSurfaceError;
 use ortho_config::OrthoError;
