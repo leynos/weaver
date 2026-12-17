@@ -124,7 +124,12 @@ fn fluent_unknown_domain_guidance_has_single_error_prefix() {
 /// Disabling Fluent isolation must not rewrite the caller's value: isolation
 /// controls supplied in a domain stay in the rendered guidance.
 #[test]
-fn unknown_domain_guidance_preserves_isolation_controls_in_the_supplied_value() -> Result<()> {
+fn unknown_domain_guidance_neutralizes_isolation_controls_in_the_supplied_value() -> Result<()> {
+    // EP-M2 makes every human sink neutral. Fluent's FIRST STRONG ISOLATE and
+    // POP DIRECTIONAL ISOLATE are format scalars, so a value carrying them is
+    // shown as its code points rather than passed through. This supersedes the
+    // earlier verbatim-preservation contract: an invisible control must not
+    // reach a terminal, however it arrived.
     let localizer = fluent_localizer()?;
     let domain = "unknown\u{2068}domain\u{2069}";
     let mut buffer = Vec::new();
@@ -134,8 +139,12 @@ fn unknown_domain_guidance_preserves_isolation_controls_in_the_supplied_value() 
     ensure!(emitted, "unknown domain should emit guidance");
     let output = String::from_utf8(buffer)?;
     ensure!(
-        output.contains("error: unknown domain 'unknown\u{2068}domain\u{2069}'"),
-        "the supplied domain must be preserved verbatim: {output:?}"
+        output.contains("error: unknown domain 'unknown<U+2068>domain<U+2069>'"),
+        "the isolation controls must be neutralized into visible code points: {output:?}"
+    );
+    ensure!(
+        !output.contains('\u{2068}') && !output.contains('\u{2069}'),
+        "no isolation control may reach the terminal: {output:?}"
     );
     Ok(())
 }
