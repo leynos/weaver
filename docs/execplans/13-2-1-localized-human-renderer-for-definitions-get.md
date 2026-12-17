@@ -337,9 +337,23 @@ the main omissions in earlier estimates.
     host's load. Every attempt reported `0/291 tests run` and `setup script
     failed`. `cargo test --lib` exercises the same unit tests without the
     setup script, which is why it is the recorded evidence.
-- [ ] `EP-M3` localized labelled output and `--plain`. The `--plain` wiring,
-  `PresentationConfig`, catalogue entries, and the plain-mode layout are
-  designed and partly drafted, but out of the tree.
+- [ ] `EP-M3` localized labelled output and `--plain`, in progress. Landed:
+  `weaver_config::PresentationConfig`, a `plain`-only settings type with the
+  shared prefix and discovery order and a `skip_cli` flag, plus seven layer
+  tests that use an injected `MapEnv` and an explicit `--config-path`
+  (`cargo test -p weaver-config --test presentation_layers`: 7 passed; the
+  crate's own lib suite still passes at 58). **Not** landed: the `--plain` flag
+  itself, the `ConfigLoader::load_presentation` port, the messages module, the
+  catalogue entries, and the plain layout.
+
+  A deliberate non-landing is recorded here. A `--plain` flag was written and
+  then withdrawn before commit, because wiring it end to end needs the whole
+  `OutputMode` refactor: `read_daemon_messages` must collect, render, and
+  deliver; `OutputSettings.format` must become an `OutputMode` with a
+  `Definitions` variant; and the renderer needs the plain layout to consume the
+  setting. Landing the flag alone would accept `--plain` and change nothing,
+  which C16 forbids and which is worse than not accepting it. It returns with
+  the layout in the same commit.
 - [ ] `EP-M4` width-aware tables, blocks, and `--width`.
 - [ ] `EP-M5` colour and `--color`, with the PTY harness.
 - [ ] `EP-M6` terminal-sensitive progress.
