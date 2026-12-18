@@ -116,10 +116,10 @@ pub(crate) fn unique_pilot_record() -> Result<&'static CommandSurfaceRecord, Com
     // same key carries different capability or skill data, the compact claim
     // and runtime routing cannot diverge.
     let resolved = find_read_only_command(PILOT_COMMAND.resource_path, PILOT_COMMAND.verb);
-    if matching == 1 {
-        if let Some(record) = resolved {
-            return Ok(record);
-        }
+    if matching == 1
+        && let Some(record) = resolved
+    {
+        return Ok(record);
     }
     Err(CompactContextError::PilotRecord {
         resource: PILOT_COMMAND.resource_path.join(" "),
