@@ -152,7 +152,6 @@ fn ensure_complete(
     report: &SkillValidationReport,
     supplied: &SkillValidationInput,
 ) -> Result<(), CompactContextError> {
-    let coverage = report.coverage;
     let expected_references: usize = supplied
         .manifests
         .iter()
