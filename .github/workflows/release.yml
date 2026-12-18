@@ -51,13 +51,13 @@ jobs:
     # request, so it does meet forks. The continuation line sits at the SAME
     # indent as the line above it; a more-indented continuation in a folded
     # scalar keeps its line break and puts a newline inside the expression.
-    # Dependabot pull requests run on the hosted pool too (free on a public
-    # repository). The author is tested, not the actor, which changes when
-    # someone else pushes to the branch.
+    # Only a tag push, the real release, takes the paid runner. Every other
+    # trigger, which means each pull request's dry run and a manual dispatch,
+    # runs hosted: minutes are free on a public repository, and a fork's pull
+    # request has a runner to take.
     runs-on: >-
-      ${{ (github.event.pull_request.head.repo.fork
-      || github.event.pull_request.user.login == 'dependabot[bot]')
-      && 'ubuntu-latest' || 'ubicloud-standard-2' }}
+      ${{ github.event_name == 'push'
+      && 'ubicloud-standard-2' || 'ubuntu-latest' }}
     timeout-minutes: 10
     outputs:
       version: ${{ steps.ensure_version.outputs.crate-version }}
@@ -110,10 +110,12 @@ jobs:
       # `ubicloud-standard-2-arm` was measured on 5 December: warm, it finished
       # 38 s after the x86_64 leg (3m16s against 2m29s), so the aarch64 leg
       # keeps its cross build.
+      # A tag push builds on the paid runner; a dry run builds hosted, both
+      # legs on ubuntu-latest with the same cross build, so the dry run still
+      # rehearses the tag build.
       runner: >-
-        ${{ (github.event.pull_request.head.repo.fork
-        || github.event.pull_request.user.login == 'dependabot[bot]')
-        && 'ubuntu-latest' || 'ubicloud-standard-2' }}
+        ${{ github.event_name == 'push'
+        && 'ubicloud-standard-2' || 'ubuntu-latest' }}
       target: ${{ matrix.target }}
       version: ${{ needs.metadata.outputs.version }}
       artifact-name: ${{ needs.metadata.outputs.repo_name }}-${{ matrix.artefact }}

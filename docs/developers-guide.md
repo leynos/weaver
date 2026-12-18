@@ -488,23 +488,31 @@ than letting the breakage surface only in a scheduled run. Run it locally with
 ## 7 GitHub Actions runner placement
 
 Each lane sits where the kind of work decides. Every Linux lane runs on
-Ubicloud, at a size its own workload decides. What stays GitHub-hosted is the
-macOS build, which needs hardware Ubicloud do not offer, and the FreeBSD leg,
-which is switched off and so has nothing to measure; there, public-repository
-minutes are free.
+Ubicloud, at a size its own workload decides, with one exception: the release
+dry run, which runs the `metadata` job and both Linux legs on `ubuntu-latest`
+for every trigger except a tag push. What else stays GitHub-hosted is the macOS
+build, which needs hardware Ubicloud do not offer, and the FreeBSD leg, which
+is switched off and so has nothing to measure; there, public-repository minutes
+are free.
 
-| Workflow                | Job                 | Trigger                | Runner                | Ceiling  |
-| ----------------------- | ------------------- | ---------------------- | --------------------- | -------- |
-| `ci.yml`                | `build-test`        | pull request, dispatch | `ubicloud-standard-4` | 60 min   |
-| `coverage-main.yml`     | `coverage-upload`   | push, dispatch         | `ubuntu-latest`       | 60 min   |
-| `coverage-main.yml`     | `coverage-baseline` | push, dispatch         | `ubicloud-standard-2` | 15 min   |
-| `coverage-main.yml`     | `coverage-warmup`   | push, dispatch         | `ubicloud-standard-2` | 30 min   |
-| `release.yml`           | `metadata`          | tag push, dry run      | `ubicloud-standard-2` | 10 min   |
-| `release.yml`           | `release`           | tag push               | `ubicloud-standard-2` | 15 min   |
-| `release.yml`           | `build-linux`       | tag push, dry run      | `ubicloud-standard-2` | callee's |
-| `release.yml`           | `build-freebsd`     | tag push, dry run      | `ubuntu-latest`       | callee's |
-| `release.yml`           | `build-macos`       | tag push, dry run      | `macos-15`            | callee's |
-| `build-and-package.yml` | `build`             | called                 | caller's choice       | 30 min   |
+The dry run moved to hosted runners because this repository is public, so
+hosted minutes are free, and the queue tail risk is accepted. A tag push keeps
+`ubicloud-standard-2`, and both Linux legs keep the cross build, so the dry run
+still rehearses the tag build. The measurements in 7.1 are the basis for the
+earlier placement of those lanes on Ubicloud.
+
+| Workflow                | Job                 | Trigger                | Runner                                                    | Ceiling  |
+| ----------------------- | ------------------- | ---------------------- | --------------------------------------------------------- | -------- |
+| `ci.yml`                | `build-test`        | pull request, dispatch | `ubicloud-standard-4`                                     | 60 min   |
+| `coverage-main.yml`     | `coverage-upload`   | push, dispatch         | `ubuntu-latest`                                           | 60 min   |
+| `coverage-main.yml`     | `coverage-baseline` | push, dispatch         | `ubicloud-standard-2`                                     | 15 min   |
+| `coverage-main.yml`     | `coverage-warmup`   | push, dispatch         | `ubicloud-standard-2`                                     | 30 min   |
+| `release.yml`           | `metadata`          | tag push, dry run      | tag push: `ubicloud-standard-2`; dry run: `ubuntu-latest` | 10 min   |
+| `release.yml`           | `release`           | tag push               | `ubicloud-standard-2`                                     | 15 min   |
+| `release.yml`           | `build-linux`       | tag push, dry run      | tag push: `ubicloud-standard-2`; dry run: `ubuntu-latest` | callee's |
+| `release.yml`           | `build-freebsd`     | tag push, dry run      | `ubuntu-latest`                                           | callee's |
+| `release.yml`           | `build-macos`       | tag push, dry run      | `macos-15`                                                | callee's |
+| `build-and-package.yml` | `build`             | called                 | caller's choice                                           | 30 min   |
 
 *Table 1: Where each lane runs, and what bounds it.*
 
@@ -588,8 +596,10 @@ the main coverage lane, which is why a slower runner was acceptable there.
 
 A pull request from a fork cannot obtain an Ubicloud runner, so every lane that
 meets forks falls back to a GitHub-hosted runner for forks and for pull
-requests Dependabot opened, and for nothing else. Hosted minutes cost nothing
-on a public repository and Dependabot opens many pull requests, which therefore
+requests Dependabot opened, and for nothing else. The release dry run is the
+exception: it runs hosted for every trigger except a tag push, so it needs no
+fork guard (see the end of this section). Hosted minutes cost nothing on a
+public repository and Dependabot opens many pull requests, which therefore
 build cold on the hosted pool. The guard tests the pull request's author, not
 `github.actor`, because the actor is whoever triggered the run, so a person
 pushing to a Dependabot branch would flip the runner:
@@ -609,12 +619,16 @@ more-indented continuation in a folded scalar keeps its line break, putting a
 newline inside the expression; GitHub evaluates the broken value and the job
 runs, so a green run is not evidence that the scalar is well-formed.
 
-Three lanes carry it: `ci.yml`'s `build-test`, and `release.yml`'s `metadata`
-and `build-linux`. The two release jobs need it because the dry run puts them
-on pull requests. `release.yml`'s `release` job does not, because it is gated on
-`should_publish` and is skipped on every dry run, and `coverage-upload` does
-not, because neither push nor dispatch carries a pull request. A constant guard
-would read as a decision nobody made.
+One lane carries it: `ci.yml`'s `build-test`. `release.yml`'s `metadata` and
+`build-linux` used to carry it, because the dry run puts them on pull requests.
+They now choose on the event instead: a tag push, the real release, takes
+`ubicloud-standard-2`, and every other trigger runs hosted, both Linux legs on
+`ubuntu-latest` with the same cross build, so the dry run still rehearses the
+tag build. The dry-run jobs are not required checks. `release.yml`'s `release`
+job needs no guard, because it is gated on `should_publish` and is skipped on
+every dry run, and `coverage-upload` does not, because neither push nor
+dispatch carries a pull request. A constant guard would read as a decision
+nobody made.
 
 For `build-linux` the expression goes in the caller's `with:` block rather than
 on a `runs-on` line, because `build-and-package.yml` takes its runner as a
