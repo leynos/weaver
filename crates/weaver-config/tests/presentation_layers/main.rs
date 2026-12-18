@@ -22,10 +22,10 @@ use tempfile::TempDir;
 fn empty_explicit_selector_does_not_fall_back_to_the_ambient_candidate() {
     let directory = TempDir::new().expect("temporary directory");
     let xdg_root = directory.path().join("xdg-config");
-    create_dir(&xdg_root);
-    write_ambient_candidate(&xdg_root);
+    create_dir(&xdg_root).expect("create fixture directory");
+    write_ambient_candidate(&xdg_root).expect("write ambient candidate");
     let explicit = directory.path().join("empty.toml");
-    write_file(&explicit, "");
+    write_file(&explicit, "").expect("write fixture file");
 
     let env = Arc::new(MapEnv::new().with_var("XDG_CONFIG_HOME", xdg_root.as_os_str()));
     let arguments = selector_arguments(&explicit, false);
@@ -45,10 +45,10 @@ fn empty_explicit_selector_does_not_fall_back_to_the_ambient_candidate() {
 fn broken_explicit_selector_names_the_path_without_fallback(#[case] attached: bool) {
     let directory = TempDir::new().expect("temporary directory");
     let xdg_root = directory.path().join("xdg-config");
-    create_dir(&xdg_root);
-    write_ambient_candidate(&xdg_root);
+    create_dir(&xdg_root).expect("create fixture directory");
+    write_ambient_candidate(&xdg_root).expect("write ambient candidate");
     let explicit = directory.path().join("broken.toml");
-    write_file(&explicit, "plain = \"maybe\"\n");
+    write_file(&explicit, "plain = \"maybe\"\n").expect("write fixture file");
 
     let env = Arc::new(MapEnv::new().with_var("XDG_CONFIG_HOME", xdg_root.as_os_str()));
     let arguments = selector_arguments(&explicit, attached);
@@ -70,7 +70,7 @@ fn broken_explicit_selector_names_the_path_without_fallback(#[case] attached: bo
 fn invalid_environment_value_names_the_setting_and_layer() {
     let directory = TempDir::new().expect("temporary directory");
     let explicit = directory.path().join("empty.toml");
-    write_file(&explicit, "");
+    write_file(&explicit, "").expect("write fixture file");
     let env = Arc::new(MapEnv::new().with_var("WEAVER_PLAIN", "maybe"));
 
     let arguments = selector_arguments(&explicit, false);
@@ -103,7 +103,7 @@ fn plain_reads_the_environment(#[case] value: &str, #[case] expected: bool) {
 fn plain_reads_the_file(#[case] contents: &str, #[case] expected: bool) {
     let directory = TempDir::new().expect("temporary directory");
     let path = directory.path().join("weaver.toml");
-    write_file(&path, contents);
+    write_file(&path, contents).expect("write fixture file");
 
     let arguments = [
         String::from("weaver"),
@@ -131,7 +131,7 @@ fn plain_defaults_to_off() {
 fn environment_wins_over_the_file() {
     let directory = TempDir::new().expect("temporary directory");
     let path = directory.path().join("weaver.toml");
-    write_file(&path, "plain = false\n");
+    write_file(&path, "plain = false\n").expect("write fixture file");
 
     let arguments = [
         String::from("weaver"),

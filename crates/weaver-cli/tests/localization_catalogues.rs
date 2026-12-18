@@ -109,6 +109,7 @@ const PENDING_TRANSLATION: &[&str] = &[
     "weaver-render-source-empty",
     "weaver-command-definitions-get-width",
     "weaver-command-definitions-get-color",
+    "weaver-render-progress-waiting",
 ];
 
 /// Reports whether `id` is awaiting translation.

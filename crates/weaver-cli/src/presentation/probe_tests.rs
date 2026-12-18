@@ -58,8 +58,7 @@ impl StreamProbe for FixedStreams {
     fn is_terminal(&self, stream: StandardStream) -> bool {
         self.answers
             .get(Self::slot(stream))
-            .map(|(is_terminal, _)| *is_terminal)
-            .unwrap_or(false)
+            .is_some_and(|(is_terminal, _)| *is_terminal)
     }
 
     fn size(&self, stream: StandardStream) -> Option<(u16, u16)> {
@@ -92,6 +91,8 @@ fn non_interactive_reports_no_terminal_or_size() {
     assert!(facts.is_dumb());
     assert!(!facts.is_utf8());
     assert!(!facts.is_no_color());
+    assert!(!facts.stderr_is_terminal());
+    assert_eq!(facts.stderr_columns(), None);
 }
 
 #[test]
@@ -168,6 +169,40 @@ fn only_stdout_supplies_the_output_size() {
     let facts = HostFacts::probe(&environment, &streams);
     assert!(!facts.stdout_is_terminal());
     assert_eq!(facts.stdout_columns(), None);
+    assert!(facts.stderr_is_terminal());
+    assert_eq!(facts.stderr_columns(), Some(140));
+}
+
+#[test]
+fn only_stderr_supplies_the_error_columns() {
+    let environment = terminal_env(Some("100"));
+    let streams = FixedStreams::new(
+        (true, Some((120, 40))),
+        (true, Some((100, 30))),
+        (true, None),
+    );
+    let facts = HostFacts::probe(&environment, &streams);
+    assert!(facts.stderr_is_terminal());
+    assert_eq!(facts.stderr_columns(), None);
+    assert_eq!(facts.stdout_columns(), Some(100));
+}
+
+#[rstest]
+#[case::valid(Some((100, 30)), true, Some(100))]
+#[case::zero_columns(Some((0, 30)), true, None)]
+#[case::zero_rows(Some((100, 0)), true, None)]
+#[case::no_size(None, true, None)]
+#[case::not_a_terminal(None, false, None)]
+fn stderr_probe_rule(
+    #[case] size: Option<(u16, u16)>,
+    #[case] is_terminal: bool,
+    #[case] expected_columns: Option<u16>,
+) {
+    let environment = terminal_env(None);
+    let streams = FixedStreams::new((false, None), (false, None), (is_terminal, size));
+    let facts = HostFacts::probe(&environment, &streams);
+    assert_eq!(facts.stderr_is_terminal(), is_terminal);
+    assert_eq!(facts.stderr_columns(), expected_columns);
 }
 
 #[test]

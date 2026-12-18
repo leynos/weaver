@@ -95,10 +95,9 @@ pub(super) fn check_safe(output: &str, styled: bool) -> Verdict {
         }
         remainder = tail.get(sequence.len()..).unwrap_or_default();
     }
-    match unsafe_scalar(remainder) {
-        Some(character) => Err(format!("unsafe scalar U+{:04X}", u32::from(character))),
-        None => Ok(()),
-    }
+    unsafe_scalar(remainder).map_or(Ok(()), |character| {
+        Err(format!("unsafe scalar U+{:04X}", u32::from(character)))
+    })
 }
 
 /// Removes SGR sequences from `output` independently of the renderer.
@@ -108,16 +107,21 @@ pub(super) fn strip_sgr(output: &str) -> String {
     while let Some(character) = chars.next() {
         if character == '\u{1b}' && chars.peek() == Some(&'[') {
             chars.next();
-            for next in chars.by_ref() {
-                if next.is_ascii_alphabetic() {
-                    break;
-                }
-            }
+            skip_sgr_parameters(&mut chars);
             continue;
         }
         result.push(character);
     }
     result
+}
+
+/// Consumes one SGR parameter run up to and including its final letter.
+fn skip_sgr_parameters<I: Iterator<Item = char>>(chars: &mut std::iter::Peekable<I>) {
+    for next in &mut *chars {
+        if next.is_ascii_alphabetic() {
+            break;
+        }
+    }
 }
 
 /// `INV-ERASE`: removing SGR sequences yields the unstyled output.
@@ -134,13 +138,13 @@ pub(super) fn check_erase(styled: &str, unstyled: &str) -> Verdict {
 
 /// `INV-WIDTH`: under a bounded width every visible line fits that bound.
 pub(super) fn check_width(output: &str, limit: Option<usize>) -> Verdict {
-    let Some(limit) = limit else {
+    let Some(bound) = limit else {
         return Ok(());
     };
     for line in strip_sgr(output).lines() {
         let width = display_width(line);
-        if width > limit {
-            return Err(format!("line width {width} exceeds {limit}: {line:?}"));
+        if width > bound {
+            return Err(format!("line width {width} exceeds {bound}: {line:?}"));
         }
     }
     Ok(())

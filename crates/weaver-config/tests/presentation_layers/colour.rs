@@ -45,7 +45,7 @@ fn color_reads_the_environment(#[case] raw: &str, #[case] expected: ColorChoice)
 fn color_reads_the_file(#[case] contents: &str, #[case] expected: ColorChoice) {
     let directory = TempDir::new().expect("temporary directory");
     let path = directory.path().join("weaver.toml");
-    write_file(&path, contents);
+    write_file(&path, contents).expect("write fixture file");
     let config = load_with_env(file_arguments(&path), Arc::new(MapEnv::new()))
         .expect("colour loads from the file");
     assert_eq!(config.color(), expected, "file {contents:?}");
@@ -56,7 +56,7 @@ fn color_reads_the_file(#[case] contents: &str, #[case] expected: ColorChoice) {
 fn environment_wins_over_the_file_for_color() {
     let directory = TempDir::new().expect("temporary directory");
     let path = directory.path().join("weaver.toml");
-    write_file(&path, "color = \"never\"\n");
+    write_file(&path, "color = \"never\"\n").expect("write fixture file");
     let env = Arc::new(MapEnv::new().with_var("WEAVER_COLOR", "always"));
     let config = load_with_env(file_arguments(&path), env).expect("both layers compose");
     assert_eq!(config.color(), ColorChoice::Always);
@@ -67,7 +67,7 @@ fn environment_wins_over_the_file_for_color() {
 fn override_wins_over_file_and_environment_for_color() {
     let directory = TempDir::new().expect("temporary directory");
     let path = directory.path().join("weaver.toml");
-    write_file(&path, "color = \"always\"\n");
+    write_file(&path, "color = \"always\"\n").expect("write fixture file");
     let env = Arc::new(MapEnv::new().with_var("WEAVER_COLOR", "auto"));
     let overrides = PresentationOverrides {
         plain: None,
@@ -91,7 +91,7 @@ fn lower_layer_always_is_preserved_for_the_policy(
 ) {
     let directory = TempDir::new().expect("temporary directory");
     let path = directory.path().join("weaver.toml");
-    write_file(&path, contents);
+    write_file(&path, contents).expect("write fixture file");
     let mut env = MapEnv::new();
     if let Some(value) = env_value {
         env = env.with_var("WEAVER_COLOR", value);
@@ -106,7 +106,7 @@ fn lower_layer_always_is_preserved_for_the_policy(
 fn invalid_color_in_a_file_is_reported_even_when_overridden() {
     let directory = TempDir::new().expect("temporary directory");
     let path = directory.path().join("weaver.toml");
-    write_file(&path, "color = \"sometimes\"\n");
+    write_file(&path, "color = \"sometimes\"\n").expect("write fixture file");
     let overrides = PresentationOverrides {
         plain: None,
         width: None,

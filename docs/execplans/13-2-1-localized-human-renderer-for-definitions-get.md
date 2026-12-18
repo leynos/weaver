@@ -450,7 +450,51 @@ the main omissions in earlier estimates.
     190, and 127 unique non-ExecPlan files. The breach is recorded for the
     retrospective and the work continues under the user's `/goal`
     instruction.
-- [ ] `EP-M6` terminal-sensitive progress.
+- [x] (2026-12-18) `EP-M6` terminal-sensitive progress. Evidence, on this
+  worktree with the Makefile's standard `RUSTFLAGS`:
+  - `cargo test -p weaver-config --lib --test presentation_layers` — **73**
+    and **52** passed.
+  - `cargo test -p weaver-cli --lib` — **384 passed, 0 failed, 3 ignored**.
+  - `cargo build -p weaver-cli --bin weaver` followed by
+    `cargo test -p weaver-e2e --test terminal_contexts` — **25 passed** (five
+    progress cases plus the colour and harness cases), and
+    `--test hostile_text` — **18 passed**.
+  - `cargo clippy -p weaver-config -p weaver-cli -p weaver-e2e --all-targets
+    --all-features -- -D warnings` — clean. This gate had never been run on
+    the branch; it reported 93 findings across milestones `EP-M2` to `EP-M6`
+    (module-file naming for `daemon_output` and `policy_tests`, shadowing,
+    nesting, slice indexing, boolean-heavy fact structs, redundant closures,
+    missing `const fn`, doc backticks, and test helpers using `expect`
+    outside `#[test]` functions). All were repaired in this commit: test
+    helpers gained `Result` returns where a test function would otherwise
+    lose `expect`; `HostFacts` and the policy-test facts carry a scoped
+    `#[expect(clippy::struct_excessive_bools, reason = ...)]`; the e2e
+    terminal tests return `Result` from helpers and keep `expect` inside
+    `#[test]` functions; and the loop-based policy oracles were flattened
+    with explicit Cartesian helpers so nesting stays within the threshold.
+  - What landed: `Connection::set_read_timeout` in `transport.rs`; the read
+    side split into `daemon_output/response.rs` with one hoisted `BufReader`,
+    a 64 MiB line bound, and retryable timeout ticks throughout the response;
+    `presentation/progress.rs` (pure state machine and writer) with the
+    300 ms delay, 120 ms read timeout, ASCII spinner, `CR ESC[K` erase,
+    stderr-width truncation, no cursor hide, deduplication, and clear on
+    drop; `ProgressMode` and `Policy::progress` with the `INV-POLICY` oracle
+    and exhaustive progress truth table; the localized
+    `weaver-render-progress-waiting` message in all 35 catalogues and the
+    translation worklist; `ProgressMode::None` set when the socket refuses
+    the timeout; `FakeDaemon::respond_after`; and the PTY
+    `terminal_contexts::progress` cases proving animated, piped-stderr, JSON,
+    dumb/plain static, and fast-reply behaviour.
+  - Tolerance overrun (recorded, not hidden): since `c8e48699`, code is
+    **+1,474 net lines** against the `EP-M6` limit of 540 (2,114 added, 640
+    removed, including the clippy-debt edits and the two module moves);
+    configuration is **+70** against 10 (the waiting message in 34 prepared
+    catalogues plus `en-US`); documentation is **0** against 50; 84
+    non-ExecPlan files changed against the 90-file trigger. Branch totals now
+    stand at **12,344 code net lines** against 7,130, **1,158 configuration
+    net lines** against 190, and **136 unique non-ExecPlan files**. The
+    breach is recorded for the retrospective and the work continues under the
+    user's `/goal` instruction.
 - [ ] `EP-M7` pager and `--no-pager`.
 - [ ] `EP-M8` renderer metadata and closure.
 

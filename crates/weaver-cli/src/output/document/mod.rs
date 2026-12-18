@@ -80,6 +80,21 @@ impl Span {
     pub(crate) const fn new(role: Role, text: SafeText) -> Self { Self { role, text } }
 }
 
+/// Paints `span`, closing `open_role` and opening the span's role when they
+/// differ, and returns the role left open.
+fn paint_span(output: &mut String, open_role: Option<Role>, span: &Span) -> Option<Role> {
+    if open_role == Some(span.role) {
+        output.push_str(span.text.as_str());
+        return open_role;
+    }
+    if let Some(previous) = open_role {
+        output.push_str(previous.closing());
+    }
+    output.push_str(span.role.opening());
+    output.push_str(span.text.as_str());
+    Some(span.role)
+}
+
 /// One output line: the spans that compose it.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Line {
@@ -102,14 +117,7 @@ impl Line {
         }
         let mut open_role: Option<Role> = None;
         for span in &self.spans {
-            if open_role != Some(span.role) {
-                if let Some(previous) = open_role {
-                    output.push_str(previous.closing());
-                }
-                output.push_str(span.role.opening());
-                open_role = Some(span.role);
-            }
-            output.push_str(span.text.as_str());
+            open_role = paint_span(output, open_role, span);
         }
         if let Some(role) = open_role {
             output.push_str(role.closing());

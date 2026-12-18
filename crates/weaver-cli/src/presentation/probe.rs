@@ -28,6 +28,10 @@ const LOCALE_VARIABLES: [&str; 3] = ["LC_ALL", "LC_CTYPE", "LANG"];
 /// standard error when progress is rendered, and input, rows, and pager facts
 /// when paging arrives.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "probed host facts are independent booleans by nature"
+)]
 pub struct HostFacts {
     /// Whether standard output is attached to a terminal.
     pub(super) out_tty: bool,
@@ -41,6 +45,10 @@ pub struct HostFacts {
     pub(super) utf8: bool,
     /// Whether `NO_COLOR` is set to a non-empty value.
     pub(super) no_color: bool,
+    /// Whether standard error is attached to a terminal.
+    pub(super) err_tty: bool,
+    /// Columns reported by standard error's own descriptor, when valid.
+    pub(super) err_columns: Option<u16>,
 }
 
 impl HostFacts {
@@ -68,6 +76,11 @@ impl HostFacts {
             .string("COLUMNS")
             .and_then(|raw| raw.parse::<u16>().ok())
             .filter(|columns| *columns > 0);
+        let err_tty = streams.is_terminal(StandardStream::Error);
+        let err_columns = streams
+            .size(StandardStream::Error)
+            .filter(|(columns, rows)| *columns > 0 && *rows > 0)
+            .map(|(columns, _)| columns);
         Self {
             out_tty,
             out_columns,
@@ -75,6 +88,8 @@ impl HostFacts {
             dumb: term_is_dumb(environment.string("TERM").as_deref()),
             utf8: locale_is_utf8(environment),
             no_color: no_color_is_set(environment),
+            err_tty,
+            err_columns,
         }
     }
 
@@ -98,6 +113,8 @@ impl HostFacts {
             dumb: true,
             utf8: false,
             no_color: false,
+            err_tty: false,
+            err_columns: None,
         }
     }
 
@@ -118,6 +135,12 @@ impl HostFacts {
 
     /// Reports whether colour is disabled by a non-empty `NO_COLOR`.
     pub(crate) const fn is_no_color(&self) -> bool { self.no_color }
+
+    /// Reports whether standard error is attached to a terminal.
+    pub(crate) const fn stderr_is_terminal(&self) -> bool { self.err_tty }
+
+    /// Returns the terminal columns reported by standard error's descriptor.
+    pub(crate) const fn stderr_columns(&self) -> Option<u16> { self.err_columns }
 }
 
 /// Reports whether `term` marks a terminal that cannot handle control
@@ -127,15 +150,14 @@ impl HostFacts {
 /// treated as dumb rather than assuming a capable terminal.
 pub(super) fn term_is_dumb(term: Option<&str>) -> bool {
     match term {
-        None => true,
-        Some("") => true,
+        None | Some("") => true,
         Some(value) => value.eq_ignore_ascii_case("dumb"),
     }
 }
 
 /// Reports whether `NO_COLOR` is present and non-empty.
 ///
-/// The NO_COLOR convention states that an empty value counts as unset, so an
+/// The `NO_COLOR` convention states that an empty value counts as unset, so an
 /// empty `NO_COLOR` leaves colour available.
 fn no_color_is_set(environment: &impl Env) -> bool {
     environment

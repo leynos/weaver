@@ -1,6 +1,6 @@
 //! Property tests and non-vacuity checks for the definitions renderer.
 //!
-//! The properties here are the ExecPlan invariants `INV-SAFE`, `INV-ERASE`,
+//! The properties here are the `ExecPlan` invariants `INV-SAFE`, `INV-ERASE`,
 //! `INV-WIDTH`, `INV-CONSERVE`, `INV-CONTEXT`, `INV-SELECT`, and `INV-CARET`.
 //! Inputs are generated without `prop_assume!` so every case is rendered; the
 //! checkers in [`checkers`] recompute their verdicts independently, and the
@@ -37,7 +37,7 @@ use self::{
     },
 };
 use super::{RenderRequest, render};
-use crate::output::text::{neutralize, window};
+use crate::output::text::{Piece, neutralize, window};
 
 /// Converts a checker verdict into a proptest failure.
 fn ensure(verdict: Result<(), String>) -> Result<(), TestCaseError> {
@@ -111,7 +111,7 @@ proptest! {
 
         let safe = neutralize(&case.line);
         let cell = expected_caret_cell(&safe, case.column);
-        let widths: Vec<usize> = safe.pieces().iter().map(|piece| piece.width()).collect();
+        let widths: Vec<usize> = safe.pieces().iter().map(Piece::width).collect();
         let target = usize::try_from(case.column.saturating_sub(1)).unwrap_or(usize::MAX);
         let mut focus = widths.len();
         for (index, piece) in safe.pieces().iter().enumerate() {

@@ -124,8 +124,8 @@ fn accept_before_deadline(listener: &TcpListener) -> Option<TcpStream> {
 /// rest to `clap`, so a socket flag placed after `--output` is rejected. No
 /// `--config-path` is passed; an isolated `HOME` and XDG directory keep
 /// discovery away from the invoking user's real configuration.
-fn run_weaver(daemon: &OneShotDaemon, args: &[&str]) -> (String, String) {
-    let binary = weaver_binary_path();
+fn run_weaver(daemon: &OneShotDaemon, args: &[&str]) -> Result<(String, String), String> {
+    let binary = weaver_binary_path()?;
     let home = std::env::temp_dir().join(format!("weaver-hostile-{}", std::process::id()));
     let output = Command::new(binary)
         .args(["--daemon-socket", &daemon.endpoint()])
@@ -135,20 +135,17 @@ fn run_weaver(daemon: &OneShotDaemon, args: &[&str]) -> (String, String) {
         .env("HOME", &home)
         .env("XDG_CONFIG_HOME", home.join("xdg-config"))
         .env("XDG_CACHE_HOME", home.join("xdg-cache"))
-        .output();
-
-    match output {
-        Ok(output) => (
-            String::from_utf8_lossy(&output.stdout).into_owned(),
-            String::from_utf8_lossy(&output.stderr).into_owned(),
-        ),
-        Err(error) => panic!("failed to run weaver: {error}"),
-    }
+        .output()
+        .map_err(|error| format!("failed to run weaver: {error}"))?;
+    Ok((
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    ))
 }
 
 /// Returns the compiled `weaver` binary path.
-fn weaver_binary_path() -> &'static std::path::Path {
-    weaver_binary::resolve_or_build_weaver_binary_path().expect("resolve the weaver binary")
+fn weaver_binary_path() -> Result<&'static std::path::Path, String> {
+    weaver_binary::resolve_or_build_weaver_binary_path().map_err(str::to_owned)
 }
 
 /// Asserts that `text` carries no escape byte and shows the neutralized form.
@@ -184,7 +181,8 @@ fn a_hostile_source_line_is_shown_as_code_points() {
     let (stdout, _stderr) = run_weaver(
         &daemon,
         &["definitions", "get", "--uri", &uri, "--position", "1:1"],
-    );
+    )
+    .expect("run weaver");
 
     assert_neutralized(&stdout, "<U+001B>]", "stdout");
     assert_neutralized(&stdout, "<U+0007>", "stdout");
@@ -209,7 +207,8 @@ fn a_hostile_daemon_diagnostic_is_neutralized_on_stderr() {
             "--position",
             "1:1",
         ],
-    );
+    )
+    .expect("run weaver");
 
     assert!(stdout.is_empty() || !stdout.contains('\u{1b}'));
     assert_neutralized(&stderr, "<U+001B>[2J", "stderr");
@@ -233,7 +232,8 @@ fn a_hostile_unknown_operation_is_neutralized() {
     }])
     .expect("start fake daemon");
 
-    let (stdout, _stderr) = run_weaver(&daemon, &["observe", "\u{1b}[31mboom"]);
+    let (stdout, _stderr) =
+        run_weaver(&daemon, &["observe", "\u{1b}[31mboom"]).expect("run weaver");
 
     assert_neutralized(&stdout, "<U+001B>[31m", "unknown operation");
 }
@@ -257,7 +257,8 @@ fn a_malformed_response_is_neutralized_and_reported() {
             "--position",
             "1:1",
         ],
-    );
+    )
+    .expect("run weaver");
 
     assert!(
         !stdout.contains('\u{1b}'),

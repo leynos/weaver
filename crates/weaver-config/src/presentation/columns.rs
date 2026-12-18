@@ -52,7 +52,7 @@ impl OutputColumns {
         }
         NonZeroU16::new(columns)
             .map(Self)
-            .ok_or(OutputColumnsError::OutOfRange(u64::from(columns)))
+            .ok_or_else(|| OutputColumnsError::OutOfRange(u64::from(columns)))
     }
 
     /// Returns the width in terminal columns.
@@ -130,7 +130,7 @@ impl clap::builder::ValueParserFactory for OutputColumns {
     type Parser = clap::builder::ValueParser;
 
     fn value_parser() -> Self::Parser {
-        clap::builder::ValueParser::new(|raw: &str| raw.parse::<OutputColumns>())
+        clap::builder::ValueParser::new(|raw: &str| raw.parse::<Self>())
     }
 }
 

@@ -11,6 +11,8 @@
 mod fake_daemon;
 #[path = "support/fixture_io.rs"]
 mod fixture_io;
+#[path = "terminal_contexts/progress.rs"]
+mod progress;
 #[path = "support/pty.rs"]
 mod pty;
 #[path = "support/weaver_binary.rs"]
@@ -48,27 +50,29 @@ struct Fixture {
 
 impl Fixture {
     /// Writes `source.rs` and starts the one-shot daemon.
-    fn start() -> Self {
-        let directory = TempDir::new().expect("temporary directory");
+    fn start() -> std::io::Result<Self> { Self::start_after(Duration::ZERO) }
+
+    /// Writes `source.rs` and starts a daemon that answers after `delay`.
+    fn start_after(delay: Duration) -> std::io::Result<Self> {
+        let directory = TempDir::new()?;
         let path = write_fixture_path(
             &directory,
             "source.rs",
             "pub fn load() -> Settings {\n    Settings::default()\n}\n",
-        )
-        .expect("write fixture source");
+        )?;
         let uri = format!("file://{}", path.display());
         let payload = serde_json::json!([{"uri": uri, "line": 1, "column": 1}]).to_string();
         let daemon = FakeDaemon::start(vec![Reply {
             stream: "stdout",
             data: payload.clone(),
             status: 0,
-        }])
-        .expect("start fake daemon");
-        Self {
+        }])?;
+        daemon.respond_after(delay);
+        Ok(Self {
             directory,
             payload,
             daemon,
-        }
+        })
     }
 
     /// Returns the fixture directory path.
@@ -88,29 +92,53 @@ enum Context {
     Terminal,
     /// All three streams are pipes.
     Piped,
+    /// Standard output is a terminal while standard error is a pipe.
+    PipedStderr,
+    /// Standard error is a terminal while standard output is a pipe.
+    TerminalStderr,
+}
+
+/// Options for one CLI invocation beyond its terminal context.
+#[derive(Clone, Copy)]
+struct RunOptions<'a> {
+    /// Value passed to `--output`.
+    output: &'a str,
+    /// Extra command-line arguments after the position.
+    arguments: &'a [&'a str],
+    /// Extra environment entries for the child.
+    environment: &'a [(&'a str, &'a str)],
+}
+
+impl Default for RunOptions<'_> {
+    fn default() -> Self {
+        Self {
+            output: "human",
+            arguments: &[],
+            environment: &[],
+        }
+    }
 }
 
 /// Runs one CLI invocation with a freshly prepared fixture.
-fn run(context: Context, extra_arguments: &[&str], extra_environment: &[(&str, &str)]) -> Outcome {
-    let fixture = Fixture::start();
-    run_against(&fixture, context, extra_arguments, extra_environment)
+fn run(context: Context, options: RunOptions<'_>) -> std::io::Result<Outcome> {
+    let fixture = Fixture::start()?;
+    run_command(&fixture, context, options)
 }
 
-/// Runs the CLI against `fixture` in the requested stream context.
-fn run_against(
+/// Runs the CLI against `fixture` with the requested output format.
+fn run_command(
     fixture: &Fixture,
     context: Context,
-    extra_arguments: &[&str],
-    extra_environment: &[(&str, &str)],
-) -> Outcome {
+    options: RunOptions<'_>,
+) -> std::io::Result<Outcome> {
     let binary =
-        weaver_binary::resolve_or_build_weaver_binary_path().expect("resolve the weaver binary");
+        weaver_binary::resolve_or_build_weaver_binary_path().map_err(std::io::Error::other)?;
     let endpoint = fixture.daemon.endpoint();
     let mut arguments: Vec<OsString> = vec![
         OsString::from("--daemon-socket"),
         OsString::from(endpoint),
         OsString::from("--output"),
-        OsString::from("human"),
+        OsString::from(options.output),
         OsString::from("definitions"),
         OsString::from("get"),
         OsString::from("--uri"),
@@ -118,29 +146,35 @@ fn run_against(
         OsString::from("--position"),
         OsString::from("1:1"),
     ];
-    for extra in extra_arguments {
+    for extra in options.arguments {
         arguments.push(OsString::from(*extra));
     }
     let home = fixture.directory().to_path_buf();
     let mut environment = base_environment(&home);
-    for (key, value) in extra_environment {
+    for (key, value) in options.environment {
         environment.push((OsString::from(*key), OsString::from(*value)));
     }
     let mut spec = LaunchSpec::piped(binary, &arguments, &environment);
     spec.columns = 100;
     spec.rows = 30;
-    if matches!(context, Context::Terminal) {
-        spec.stdin = StreamMode::Terminal;
-        spec.stdout = StreamMode::Terminal;
-        spec.stderr = StreamMode::Terminal;
+    match context {
+        Context::Terminal => {
+            spec.stdin = StreamMode::Terminal;
+            spec.stdout = StreamMode::Terminal;
+            spec.stderr = StreamMode::Terminal;
+        }
+        Context::Piped => {}
+        Context::PipedStderr => spec.stdout = StreamMode::Terminal,
+        Context::TerminalStderr => spec.stderr = StreamMode::Terminal,
     }
-    let mut session = Session::spawn(&spec).expect("spawn weaver in the requested context");
-    let outcome = session.wait(RUN_TIMEOUT).expect("wait for weaver");
-    assert!(
-        !outcome.timed_out,
-        "weaver did not finish before the deadline"
-    );
-    outcome
+    let mut session = Session::spawn(&spec)?;
+    let outcome = session.wait(RUN_TIMEOUT)?;
+    if outcome.timed_out {
+        return Err(std::io::Error::other(
+            "weaver did not finish before the deadline",
+        ));
+    }
+    Ok(outcome)
 }
 
 /// Builds the isolated environment shared by every child.
@@ -192,7 +226,7 @@ fn assert_unstyled(text: &str, context: &str) {
 
 #[test]
 fn colour_follows_the_output_terminal() {
-    let outcome = run(Context::Terminal, &[], &[]);
+    let outcome = run(Context::Terminal, RunOptions::default()).expect("run weaver");
     assert!(
         outcome.status.success(),
         "weaver must succeed: {:?}",
@@ -208,7 +242,14 @@ fn colour_follows_the_output_terminal() {
 
 #[test]
 fn colour_is_forced_on_piped_output_only_with_color_always() {
-    let forced = run(Context::Piped, &["--color", "always"], &[]);
+    let forced = run(
+        Context::Piped,
+        RunOptions {
+            arguments: &["--color", "always"],
+            ..RunOptions::default()
+        },
+    )
+    .expect("run weaver");
     assert!(
         forced.status.success(),
         "weaver must succeed: {:?}",
@@ -216,7 +257,7 @@ fn colour_is_forced_on_piped_output_only_with_color_always() {
     );
     assert_styled(&forced.stdout_text(), "piped --color always stdout");
 
-    let unforced = run(Context::Piped, &[], &[]);
+    let unforced = run(Context::Piped, RunOptions::default()).expect("run weaver");
     assert!(
         unforced.status.success(),
         "weaver must succeed: {:?}",
@@ -227,7 +268,14 @@ fn colour_is_forced_on_piped_output_only_with_color_always() {
 
 #[test]
 fn no_color_and_never_disable_colour_on_a_terminal() {
-    let no_color = run(Context::Terminal, &[], &[("NO_COLOR", "1")]);
+    let no_color = run(
+        Context::Terminal,
+        RunOptions {
+            environment: &[("NO_COLOR", "1")],
+            ..RunOptions::default()
+        },
+    )
+    .expect("run weaver");
     assert!(
         no_color.status.success(),
         "weaver must succeed: {:?}",
@@ -235,7 +283,14 @@ fn no_color_and_never_disable_colour_on_a_terminal() {
     );
     assert_unstyled(&no_color.terminal_text(), "PTY with NO_COLOR");
 
-    let never = run(Context::Terminal, &["--color", "never"], &[]);
+    let never = run(
+        Context::Terminal,
+        RunOptions {
+            arguments: &["--color", "never"],
+            ..RunOptions::default()
+        },
+    )
+    .expect("run weaver");
     assert!(
         never.status.success(),
         "weaver must succeed: {:?}",
@@ -246,7 +301,14 @@ fn no_color_and_never_disable_colour_on_a_terminal() {
 
 #[test]
 fn plain_removes_colour_even_when_forced() {
-    let outcome = run(Context::Terminal, &["--plain", "--color", "always"], &[]);
+    let outcome = run(
+        Context::Terminal,
+        RunOptions {
+            arguments: &["--plain", "--color", "always"],
+            ..RunOptions::default()
+        },
+    )
+    .expect("run weaver");
     assert!(
         outcome.status.success(),
         "weaver must succeed: {:?}",
@@ -257,7 +319,14 @@ fn plain_removes_colour_even_when_forced() {
 
 #[test]
 fn lower_layer_always_behaves_as_auto() {
-    let forced_lower = run(Context::Piped, &[], &[("WEAVER_COLOR", "always")]);
+    let forced_lower = run(
+        Context::Piped,
+        RunOptions {
+            environment: &[("WEAVER_COLOR", "always")],
+            ..RunOptions::default()
+        },
+    )
+    .expect("run weaver");
     assert!(
         forced_lower.status.success(),
         "weaver must succeed: {:?}",
@@ -268,7 +337,14 @@ fn lower_layer_always_behaves_as_auto() {
         "piped with WEAVER_COLOR=always",
     );
 
-    let never_lower = run(Context::Terminal, &[], &[("WEAVER_COLOR", "never")]);
+    let never_lower = run(
+        Context::Terminal,
+        RunOptions {
+            environment: &[("WEAVER_COLOR", "never")],
+            ..RunOptions::default()
+        },
+    )
+    .expect("run weaver");
     assert!(
         never_lower.status.success(),
         "weaver must succeed: {:?}",
@@ -279,7 +355,7 @@ fn lower_layer_always_behaves_as_auto() {
 
 #[test]
 fn json_output_ignores_presentation_settings() {
-    let fixture = Fixture::start();
+    let fixture = Fixture::start().expect("start fixture");
     let binary =
         weaver_binary::resolve_or_build_weaver_binary_path().expect("resolve the weaver binary");
     let endpoint = fixture.daemon.endpoint();

@@ -195,8 +195,9 @@ impl TestWorld {
         } else {
             english
                 .as_ref()
-                .map(|built| built as &dyn ortho_config::Localizer)
-                .unwrap_or(&ortho_config::NoOpLocalizer)
+                .map_or(&ortho_config::NoOpLocalizer, |built| {
+                    built as &dyn ortho_config::Localizer
+                })
         };
         let exit = run_with_daemon_binary(
             args,

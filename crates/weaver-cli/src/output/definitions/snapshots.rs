@@ -7,7 +7,7 @@
 use super::tests::{plan_definitions, plan_sources, policy, render_with};
 
 /// Asserts a named layout snapshot.
-fn assert_layout(suffix: &str, output: String) {
+fn assert_layout(suffix: &str, output: &str) {
     insta::with_settings!({ snapshot_suffix => suffix }, {
         insta::assert_snapshot!("layout", output);
     });
@@ -22,7 +22,7 @@ fn decorated_layouts_snapshot_at_each_width_and_glyph_set() {
                 policy(false, unicode, Some(width)),
                 &plan_sources(),
             );
-            assert_layout(&format!("{glyphs}_{width}"), output);
+            assert_layout(&format!("{glyphs}_{width}"), &output);
         }
     }
 }
@@ -34,5 +34,5 @@ fn plain_layout_snapshots_once() {
         policy(true, false, None),
         &plan_sources(),
     );
-    assert_layout("plain", output);
+    assert_layout("plain", &output);
 }

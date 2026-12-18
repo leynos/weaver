@@ -96,17 +96,23 @@ fn next_range_end(widths: &[usize], start: usize, limit: usize) -> usize {
 /// ```
 pub(crate) fn window(widths: &[usize], focus: usize, limit: usize) -> Range<usize> {
     let len = widths.len();
-    let focus = focus.min(len);
+    let focus_index = focus.min(len);
     let total_all: usize = widths.iter().sum();
-    let before_all: usize = widths.get(..focus).map_or(0, |slice| slice.iter().sum());
+    let before_all: usize = widths
+        .get(..focus_index)
+        .map_or(0, |slice| slice.iter().sum());
     if total_all <= limit && before_all.saturating_add(1) <= limit {
         return 0..len;
     }
 
-    let mut start = focus;
-    let mut end = if focus < len { focus + 1 } else { focus };
-    let mut total: usize = if focus < len {
-        widths.get(focus).copied().unwrap_or(0)
+    let mut start = focus_index;
+    let mut end = if focus_index < len {
+        focus_index + 1
+    } else {
+        focus_index
+    };
+    let mut total: usize = if focus_index < len {
+        widths.get(focus_index).copied().unwrap_or(0)
     } else {
         0
     };

@@ -9,7 +9,7 @@
 //! progress, keeping every decision in one place.
 //!
 //! ```text
-//! let policy = resolve(&settings, &facts, ResolvedOutputFormat::Human);
+//! let policy = resolve(settings, &facts, ResolvedOutputFormat::Human);
 //! assert_eq!(policy.width, Width::Bounded(100));
 //! ```
 
@@ -67,6 +67,17 @@ pub(crate) enum ColorMode {
     Never,
 }
 
+/// How progress appears on standard error while waiting for the daemon.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(crate) enum ProgressMode {
+    /// No progress is shown: machine output or standard error not a terminal.
+    None,
+    /// One static line, when animation would be unsafe or invisible.
+    Static,
+    /// A redrawn spinner line on a capable, known-width terminal.
+    Animated,
+}
+
 /// Layered presentation settings with command-line overrides applied.
 ///
 /// Built from a loaded [`PresentationConfig`] and the flag overrides, so a
@@ -88,10 +99,10 @@ impl RenderSettings {
     /// # Examples
     ///
     /// ```text
-    /// let settings = RenderSettings::new(&config, &overrides);
+    /// let settings = RenderSettings::new(&config, overrides);
     /// assert!(settings.is_plain() || !settings.is_plain());
     /// ```
-    pub(crate) fn new(config: &PresentationConfig, overrides: &PresentationOverrides) -> Self {
+    pub(crate) fn new(config: &PresentationConfig, overrides: PresentationOverrides) -> Self {
         Self {
             plain: overrides.plain.unwrap_or(config.plain),
             width: overrides.width.or(config.width),
@@ -101,15 +112,15 @@ impl RenderSettings {
 
     /// Reports whether plain output was selected.
     #[cfg(test)]
-    pub(crate) const fn is_plain(&self) -> bool { self.plain }
+    pub(crate) const fn is_plain(self) -> bool { self.plain }
 
     /// Returns the explicit width, when one was selected.
     #[cfg(test)]
-    pub(crate) const fn width(&self) -> Option<OutputColumns> { self.width }
+    pub(crate) const fn width(self) -> Option<OutputColumns> { self.width }
 
     /// Returns the resolved colour mode.
     #[cfg(test)]
-    pub(crate) const fn color(&self) -> ColorMode { self.color }
+    pub(crate) const fn color(self) -> ColorMode { self.color }
 }
 
 /// Resolves the colour mode from the loaded configuration and flag overrides.
@@ -117,7 +128,10 @@ impl RenderSettings {
 /// Only a command-line `--color always` forces colour; an `always` from a file
 /// or the environment behaves as `auto`, and `auto` from the command line
 /// clears a lower layer's `never`.
-fn resolve_color_mode(config: &PresentationConfig, overrides: &PresentationOverrides) -> ColorMode {
+const fn resolve_color_mode(
+    config: &PresentationConfig,
+    overrides: PresentationOverrides,
+) -> ColorMode {
     match overrides.color {
         Some(ColorChoice::Always) => ColorMode::Forced,
         Some(ColorChoice::Never) => ColorMode::Never,
@@ -143,11 +157,13 @@ pub(crate) struct Policy {
     pub(crate) width: Width,
     /// Whether SGR styling is emitted.
     pub(crate) styled: bool,
+    /// How progress is shown on standard error while waiting.
+    pub(crate) progress: ProgressMode,
 }
 
 /// Resolves the presentation policy from settings, host facts, and format.
 ///
-/// The rules are the ones stated in the ExecPlan: plain wins over glyphs and
+/// The rules are the ones stated in the `ExecPlan`: plain wins over glyphs and
 /// width selection; Unicode glyphs require a non-dumb UTF-8 terminal; and an
 /// explicit width wins over a detected one, while plain or redirected output
 /// is unbounded unless a width was given explicitly.
@@ -155,14 +171,14 @@ pub(crate) struct Policy {
 /// # Examples
 ///
 /// ```text
-/// let policy = resolve(&settings, &HostFacts::non_interactive(), format);
+/// let policy = resolve(settings, &HostFacts::non_interactive(), format);
 /// assert!(!policy.unicode);
 /// assert_eq!(policy.width, Width::Unbounded);
 /// ```
 pub(crate) fn resolve(
-    settings: &RenderSettings,
+    settings: RenderSettings,
     facts: &HostFacts,
-    _format: ResolvedOutputFormat,
+    format: ResolvedOutputFormat,
 ) -> Policy {
     let unicode =
         !settings.plain && facts.stdout_is_terminal() && facts.is_utf8() && !facts.is_dumb();
@@ -172,6 +188,27 @@ pub(crate) fn resolve(
         unicode,
         width: resolve_width(settings, facts),
         styled,
+        progress: resolve_progress(settings, facts, format),
+    }
+}
+
+/// Resolves the progress clause of `INV-POLICY`.
+///
+/// Progress needs a terminal on standard error and is suppressed in machine
+/// mode. Animation additionally needs a capable terminal, non-plain output, and
+/// a known width; anything else falls back to one static line.
+fn resolve_progress(
+    settings: RenderSettings,
+    facts: &HostFacts,
+    format: ResolvedOutputFormat,
+) -> ProgressMode {
+    if format == ResolvedOutputFormat::Json || !facts.stderr_is_terminal() {
+        return ProgressMode::None;
+    }
+    if !settings.plain && !facts.is_dumb() && facts.stderr_columns().is_some() {
+        ProgressMode::Animated
+    } else {
+        ProgressMode::Static
     }
 }
 
@@ -179,7 +216,7 @@ pub(crate) fn resolve(
 ///
 /// Forced styling ignores the terminal, `NO_COLOR`, and `TERM`; automatic
 /// styling needs all three (`out_tty`, no `NO_COLOR`, usable `TERM`).
-fn resolve_styled(settings: &RenderSettings, facts: &HostFacts) -> bool {
+const fn resolve_styled(settings: RenderSettings, facts: &HostFacts) -> bool {
     match settings.color {
         ColorMode::Forced => true,
         ColorMode::Never => false,
@@ -188,7 +225,7 @@ fn resolve_styled(settings: &RenderSettings, facts: &HostFacts) -> bool {
 }
 
 /// Resolves the output width according to `INV-SIZE`.
-fn resolve_width(settings: &RenderSettings, facts: &HostFacts) -> Width {
+fn resolve_width(settings: RenderSettings, facts: &HostFacts) -> Width {
     if let Some(explicit) = settings.width {
         return Width::Bounded(explicit.get());
     }
@@ -196,8 +233,5 @@ fn resolve_width(settings: &RenderSettings, facts: &HostFacts) -> Width {
         return Width::Unbounded;
     }
     let detected = facts.stdout_columns().or_else(|| facts.columns_from_env());
-    match detected {
-        Some(columns) => Width::Bounded(columns.max(MIN_OUTPUT_COLUMNS)),
-        None => Width::Bounded(DEFAULT_COLUMNS),
-    }
+    Width::Bounded(detected.map_or(DEFAULT_COLUMNS, |columns| columns.max(MIN_OUTPUT_COLUMNS)))
 }

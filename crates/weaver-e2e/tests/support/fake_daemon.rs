@@ -8,6 +8,10 @@
 use std::{
     io::{BufRead, BufReader, Write},
     net::{SocketAddr, TcpListener, TcpStream},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -32,6 +36,8 @@ pub(crate) struct FakeDaemon {
     address: SocketAddr,
     /// Thread serving the single connection.
     handle: Option<thread::JoinHandle<()>>,
+    /// Delay in milliseconds before the first reply is written.
+    delay: Arc<AtomicU64>,
 }
 
 impl FakeDaemon {
@@ -44,11 +50,23 @@ impl FakeDaemon {
         let listener = TcpListener::bind(("127.0.0.1", 0))?;
         listener.set_nonblocking(true)?;
         let address = listener.local_addr()?;
-        let handle = thread::spawn(move || serve(&listener, &replies));
+        let delay = Arc::new(AtomicU64::new(0));
+        let served_delay = Arc::clone(&delay);
+        let handle = thread::spawn(move || serve(&listener, &replies, &served_delay));
         Ok(Self {
             address,
             handle: Some(handle),
+            delay,
         })
+    }
+
+    /// Waits `delay` after reading the request before writing any reply.
+    ///
+    /// Tests call this before spawning the CLI, so the response wait is
+    /// deterministic and long enough for progress to appear.
+    pub(crate) fn respond_after(&self, delay: Duration) {
+        let millis = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX);
+        self.delay.store(millis, Ordering::Release);
     }
 
     /// Returns the `tcp://` endpoint the CLI should use.
@@ -64,7 +82,7 @@ impl Drop for FakeDaemon {
 }
 
 /// Serves one connection, writing each reply as a JSON line.
-fn serve(listener: &TcpListener, replies: &[Reply]) {
+fn serve(listener: &TcpListener, replies: &[Reply], delay: &AtomicU64) {
     let Some(mut stream) = accept_before_deadline(listener) else {
         return;
     };
@@ -75,6 +93,10 @@ fn serve(listener: &TcpListener, replies: &[Reply]) {
     });
     let mut request = String::new();
     reader.read_line(&mut request).ok();
+    let millis = delay.load(Ordering::Acquire);
+    if millis > 0 {
+        thread::sleep(Duration::from_millis(millis));
+    }
 
     for reply in replies {
         let line = serde_json::json!({

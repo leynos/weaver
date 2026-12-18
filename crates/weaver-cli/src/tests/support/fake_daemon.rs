@@ -97,10 +97,10 @@ impl FakeDaemon {
             match Self::accept_client(listener, deadline)? {
                 AcceptOutcome::Accepted(stream) => {
                     Self::record_request(&stream, requests)?;
-                    return match lines {
-                        Some(lines) => Self::stream_responses(stream, lines),
-                        None => Ok(()),
-                    };
+                    return lines.map_or_else(
+                        || Ok(()),
+                        |response_lines| Self::stream_responses(stream, response_lines),
+                    );
                 }
                 AcceptOutcome::Retry => {}
                 AcceptOutcome::TimedOut if lines.is_none() => return Ok(()),
