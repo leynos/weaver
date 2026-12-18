@@ -3393,6 +3393,7 @@ dependencies = [
  "clap",
  "clap_mangen",
  "fluent-syntax",
+ "googletest",
  "insta",
  "libc",
  "mockable",

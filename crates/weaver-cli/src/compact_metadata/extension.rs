@@ -9,7 +9,7 @@ use ortho_config::AgentContext;
 #[cfg(test)]
 use ortho_config::SkillManifest;
 
-use super::CompactContextError;
+use super::{CompactContextError, PACKAGE_NAME};
 use crate::command_surface::CommandSurfaceRecord;
 
 /// Upstream compact document paired with Weaver's pilot capability record.
@@ -63,12 +63,12 @@ impl<'a> WeaverCommandExtension<'a> {
     /// one does. First-match lookup is rejected here so a duplicated path fails
     /// the build rather than silently binding the pilot to one of them.
     pub(crate) fn pilot_path(&self) -> Result<Vec<String>, CompactContextError> {
-        let suffix = self.pilot_suffix();
+        let expected = self.pilot_path_key();
         let mut matches = self
             .context
             .commands
             .iter()
-            .filter(|command| path_ends_with(&command.path, &suffix));
+            .filter(|command| command.path == expected);
         let Some(command) = matches.next() else {
             return Err(self.path_problem());
         };
@@ -79,12 +79,20 @@ impl<'a> WeaverCommandExtension<'a> {
         Ok(command.path.clone())
     }
 
-    /// Returns the path segments that identify the pilot command.
-    fn pilot_suffix(&self) -> Vec<String> {
-        self.record
-            .resource_path
-            .iter()
-            .map(|segment| (*segment).to_owned())
+    /// Returns the exact path the pilot record must occupy.
+    ///
+    /// The binary name is part of the key. Matching only the resource-and-verb
+    /// suffix would accept `weaver daemon definitions get` as the pilot when
+    /// the root `weaver definitions get` was missing, binding the capability to
+    /// a command the caller never invokes that way.
+    fn pilot_path_key(&self) -> Vec<String> {
+        std::iter::once(PACKAGE_NAME.to_owned())
+            .chain(
+                self.record
+                    .resource_path
+                    .iter()
+                    .map(|segment| (*segment).to_owned()),
+            )
             .chain(std::iter::once(self.record.verb.to_owned()))
             .collect()
     }
@@ -118,9 +126,27 @@ impl<'a> WeaverCommandExtension<'a> {
         self.context.skill_manifests = manifests;
         self
     }
-}
 
-/// Reports whether `path` ends with every segment in `suffix`.
-pub(super) fn path_ends_with(path: &[String], suffix: &[String]) -> bool {
-    path.len() >= suffix.len() && path.ends_with(suffix)
+    /// Duplicates the pilot's command entry, simulating an ambiguous surface.
+    ///
+    /// Production builds a tree with unique paths, so this control is the only
+    /// way to prove the ambiguity guard fires: without it, the count check
+    /// could be dropped and every real test would still pass.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_duplicated_pilot_command(mut self) -> Self {
+        // Resolve the key and the clone before the push. Holding the iterator
+        // across the mutation would borrow `self.context` both ways.
+        let key = self.pilot_path_key();
+        let pilot = self
+            .context
+            .commands
+            .iter()
+            .find(|command| command.path == key)
+            .cloned();
+        if let Some(duplicate) = pilot {
+            self.context.commands.push(duplicate);
+        }
+        self
+    }
 }

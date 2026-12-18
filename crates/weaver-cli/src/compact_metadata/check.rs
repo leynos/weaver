@@ -64,7 +64,7 @@ pub(crate) fn check_skill_links(
         exceptions: Vec::new(),
     };
     let report = validate(&input, &surface, &policy)?;
-    ensure_complete(&report)?;
+    ensure_complete(&report, &input)?;
     Ok(report)
 }
 
@@ -143,33 +143,62 @@ fn surface_offers_root_only_flags(surface: &EffectiveCommandSurface) -> bool {
 }
 
 /// Fails unless the report carries no findings and complete coverage.
-fn ensure_complete(report: &SkillValidationReport) -> Result<(), CompactContextError> {
-    if report.findings.is_empty() && report.status == ValidationStatus::Complete {
+///
+/// The status alone is not enough. A report can read `Complete` while the
+/// counts disagree — for example if a future validator stopped counting a
+/// reference it silently skipped — so the supplied claim count is compared
+/// with the resolved and bound totals independently.
+fn ensure_complete(
+    report: &SkillValidationReport,
+    supplied: &SkillValidationInput,
+) -> Result<(), CompactContextError> {
+    let coverage = report.coverage;
+    let expected_references: usize = supplied
+        .manifests
+        .iter()
+        .map(|manifest| manifest.commands.len())
+        .sum();
+    let counts_agree = coverage.command_references == expected_references
+        && coverage.resolved_command_references == coverage.command_references
+        && coverage.examples_bound == supplied.examples.len();
+    if report.findings.is_empty() && report.status == ValidationStatus::Complete && counts_agree {
         return Ok(());
     }
     Err(CompactContextError::SkillValidation {
-        message: summarize_report(report),
+        message: summarize_report(report, expected_references, supplied.examples.len()),
     })
 }
 
 /// Summarizes a report without quoting argument values or filesystem paths.
-fn summarize_report(report: &SkillValidationReport) -> String {
-    let codes = report
+///
+/// Each finding is named by its manifest ID, source ordinal and stable code, so
+/// a broken claim can be located without the argument value or file path that
+/// produced it.
+fn summarize_report(
+    report: &SkillValidationReport,
+    expected_references: usize,
+    supplied_examples: usize,
+) -> String {
+    let findings = report
         .findings
         .iter()
-        .map(|finding| finding.code.as_str())
+        .map(|finding| {
+            format!(
+                "{}#{}:{}",
+                finding.manifest_id, finding.source_ordinal, finding.code
+            )
+        })
         .collect::<Vec<_>>();
     let coverage = report.coverage;
     format!(
-        "status={:?} codes=[{}] references={}/{} examples={}/{} bound={}",
+        "status={:?} findings=[{}] references={}/{} examples={}/{} bound={}/{}",
         report.status,
-        codes.join(", "),
+        findings.join(", "),
         coverage.resolved_command_references,
-        coverage.command_references,
+        expected_references,
         coverage.examples_checked,
-        coverage
-            .examples_checked
-            .saturating_add(coverage.examples_unchecked),
+        supplied_examples,
         coverage.examples_bound,
+        supplied_examples,
     )
 }

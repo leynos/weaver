@@ -5,6 +5,7 @@
 //! linked case proves the populated route resolves with positive coverage.
 
 use cargo_orthohelp::skill_validation::{ExampleExtraction, NormalizedExample, ValidationStatus};
+use googletest::prelude::*;
 use ortho_config::SkillManifest;
 use rstest::rstest;
 
@@ -32,13 +33,15 @@ fn a_linked_manifest_resolves_with_positive_coverage() {
 
     let report = check_skill_links(&linked, &[]).expect("a correct pilot claim must validate");
 
-    assert!(report.findings.is_empty(), "{:?}", report.findings);
-    assert_eq!(report.coverage.command_references, 1);
-    assert_eq!(
-        report.coverage.resolved_command_references, 1,
-        "the claim must resolve, not merely be accepted"
+    // The plan requires matcher-based assertions for findings and coverage:
+    // they name the property that failed rather than only the observed value.
+    assert_that!(report.findings, is_empty());
+    assert_that!(report.coverage.command_references, eq(1));
+    assert_that!(
+        report.coverage.resolved_command_references,
+        eq(1) // the claim must resolve, not merely be accepted
     );
-    assert_eq!(report.status, ValidationStatus::Complete);
+    assert_that!(report.status, eq(ValidationStatus::Complete));
 }
 
 #[test]
@@ -152,9 +155,9 @@ fn an_unsupported_example_marks_the_report_partial() {
     };
 
     assert!(message.contains("status=Partial"), "{message}");
-    assert!(message.contains("codes=[]"), "not a finding: {message}");
+    assert!(message.contains("findings=[]"), "not a finding: {message}");
     assert!(
-        message.contains("examples=0/1") && message.contains("bound=0"),
+        message.contains("examples=0/1") && message.contains("bound=0/1"),
         "an unsupported example is unchecked, never checked: {message}"
     );
 }

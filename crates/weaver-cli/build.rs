@@ -1,5 +1,10 @@
-//! Build script: generate the CLI manual page into target/generated-man/<target>/<profile> for
-//! release packaging.
+//! Build script: generate the CLI manual page for release packaging and the
+//! checked compact agent context for the build and its tests.
+//!
+//! The manual page is written to `target/generated-man/<target>/<profile>`.
+//! The compact context is validated first and written privately under
+//! `OUT_DIR`; its path reaches tests through `cargo:rustc-env`, never the
+//! shipped binary.
 
 use camino::Utf8PathBuf;
 use clap_mangen::Man;
@@ -99,22 +104,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .path_buf("OUT_DIR")
         .and_then(|path| Utf8PathBuf::from_path_buf(path).ok());
     let out_dir = out_dir_for_target_profile(&target, &profile, out_dir_env.as_deref());
-    write_man_page(&buf, &out_dir, &page_name)?;
 
-    // Generate and check the compact agent context before the manual page is
-    // published, so a broken skill claim fails the build rather than shipping
-    // metadata the commands do not honour. The bytes are built and validated
-    // first, so a failed check leaves no artefact behind.
+    // Validate the compact agent context *before* publishing anything. A
+    // broken skill claim must fail the build without leaving a refreshed
+    // manual page or context artefact behind: a failed build's outputs would
+    // otherwise be mistaken for the one the checks approved.
     //
     // The artefact is written with the same capability-based writer as the
-    // manual page: build scripts may not call `std::fs` directly. It stays
-    // inside the build output and is published to tests only through a
+    // manual page, because build scripts may not call `std::fs` directly. It
+    // stays inside the build output and is published to tests only through a
     // `cargo:rustc-env` path, never embedded in the shipped binary.
     let build_out_dir = out_dir_env
         .as_deref()
         .ok_or("OUT_DIR must be set by Cargo; cannot write the compact agent context.")?;
-    let bytes = compact_metadata::build()?;
-    let context_path = write_man_page(&bytes, build_out_dir, AGENT_CONTEXT_FILE)?;
+    let context_bytes = compact_metadata::build()?;
+
+    write_man_page(&buf, &out_dir, &page_name)?;
+    let context_path = write_man_page(&context_bytes, build_out_dir, AGENT_CONTEXT_FILE)?;
     println!("cargo:rustc-env={AGENT_CONTEXT_ENV}={context_path}");
 
     Ok(())

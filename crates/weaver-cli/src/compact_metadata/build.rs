@@ -110,11 +110,16 @@ pub(crate) fn unique_pilot_record() -> Result<&'static CommandSurfaceRecord, Com
             record.resource_path == PILOT_COMMAND.resource_path && record.verb == PILOT_COMMAND.verb
         })
         .count();
-    // `find_read_only_command` is the runtime lookup; agreeing with it proves
-    // the build's pilot and the runtime adapter resolve the same record.
+    // `find_read_only_command` is the runtime lookup. Returning *its* record,
+    // not the `PILOT_COMMAND` constant, keeps the build bound to whatever the
+    // runtime adapter actually resolves: if a future registry entry for the
+    // same key carries different capability or skill data, the compact claim
+    // and runtime routing cannot diverge.
     let resolved = find_read_only_command(PILOT_COMMAND.resource_path, PILOT_COMMAND.verb);
-    if matching == 1 && resolved.is_some() {
-        return Ok(PILOT_COMMAND);
+    if matching == 1 {
+        if let Some(record) = resolved {
+            return Ok(record);
+        }
     }
     Err(CompactContextError::PilotRecord {
         resource: PILOT_COMMAND.resource_path.join(" "),

@@ -34,6 +34,7 @@ pub(crate) use build::{
     build_extension,
     declared_manifests,
     pilot_capability,
+    serialize_context,
     unique_pilot_record,
 };
 #[cfg(test)]
@@ -94,3 +95,7 @@ mod property_tests;
 #[cfg(test)]
 #[path = "behaviour_tests.rs"]
 mod behaviour_tests;
+
+#[cfg(test)]
+#[path = "control_tests.rs"]
+mod control_tests;
