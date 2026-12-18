@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use unicode_width::UnicodeWidthStr;
 
-use self::helpers::{RecordingSources, definition};
+use self::helpers::{RecordingSources, definition, first_definition};
 pub(in crate::output::definitions) use self::helpers::{
     plan_definitions,
     plan_sources,
@@ -165,7 +165,7 @@ fn plain_mode_without_a_width_never_wraps_a_path() {
 #[test]
 fn a_value_moves_to_the_next_line_when_the_label_leaves_too_few_cells() {
     let output = render_with(
-        &plan_definitions()[..1],
+        &first_definition(),
         policy(true, false, Some(12)),
         &plan_sources(),
     );
@@ -184,14 +184,14 @@ fn a_value_moves_to_the_next_line_when_the_label_leaves_too_few_cells() {
 #[test]
 fn table_is_selected_exactly_when_it_fits() {
     let fits = render_with(
-        &plan_definitions()[..1],
+        &first_definition(),
         policy(false, false, Some(47)),
         &plan_sources(),
     );
     assert!(fits.contains("No.  File"), "47 columns fits the table");
 
     let does_not_fit = render_with(
-        &plan_definitions()[..1],
+        &first_definition(),
         policy(false, false, Some(46)),
         &plan_sources(),
     );
@@ -255,11 +255,11 @@ fn an_empty_source_and_an_out_of_range_line_each_get_a_note() {
     );
     assert!(empty.contains("note: the source file is empty"), "{empty}");
 
-    let sources = RecordingSources::new(&[("/work/small.rs", Ok("one\n"))]);
+    let small_sources = RecordingSources::new(&[("/work/small.rs", Ok("one\n"))]);
     let out_of_range = render_with(
         &[definition("file:///work/small.rs", 5, 1)],
         policy(true, false, None),
-        &sources,
+        &small_sources,
     );
     assert!(
         out_of_range.contains("note: the target line is outside the file"),
@@ -339,7 +339,8 @@ fn caret_column(output: &str) -> usize {
         .find(|line| line.contains('^'))
         .expect("a caret line");
     let byte = line.find('^').expect("caret byte");
-    UnicodeWidthStr::width(&line[..byte])
+    let prefix = line.get(..byte).unwrap_or_default();
+    UnicodeWidthStr::width(prefix)
 }
 
 #[test]

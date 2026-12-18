@@ -152,7 +152,7 @@ impl SafeText {
             });
         }
         let text = first_byte
-            .and_then(|start| self.text.get(start..last_byte))
+            .and_then(|offset| self.text.get(offset..last_byte))
             .unwrap_or_default()
             .to_owned();
         Self { text, pieces }

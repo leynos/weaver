@@ -139,7 +139,7 @@ fn assert_argument_parity(command: &clap::Command, node: &CommandNode) {
     let clap_arguments: Vec<(&str, &clap::Arg)> = command
         .get_arguments()
         .filter(|argument| !argument.is_global_set())
-        .filter(|argument| !is_builtin_help_action(&argument.get_action()))
+        .filter(|argument| !is_builtin_help_action(argument.get_action()))
         .filter_map(|argument| argument.get_long().map(|long| (long, argument)))
         .collect();
 
@@ -190,7 +190,7 @@ fn assert_argument_parity(command: &clap::Command, node: &CommandNode) {
             let possible_values = clap_argument.get_possible_values();
             let actual_variants: Vec<&str> = possible_values
                 .iter()
-                .map(|value| value.get_name())
+                .map(clap::builder::PossibleValue::get_name)
                 .collect();
             assert_eq!(
                 actual_variants,

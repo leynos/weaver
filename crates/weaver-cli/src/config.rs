@@ -41,13 +41,13 @@ pub(crate) trait ConfigLoader {
     fn load_presentation(
         &self,
         _args: &[OsString],
-        overrides: &PresentationOverrides,
+        overrides: PresentationOverrides,
     ) -> Result<PresentationConfig, AppError> {
         // A loader that has no presentation sources reports the default plus
         // any command-line override, which keeps every existing test loader
         // compiling without a stub. The production loader overrides this.
         let mut config = PresentationConfig::default();
-        config.apply_overrides(overrides);
+        config.apply_overrides(&overrides);
         Ok(config)
     }
 }
@@ -75,7 +75,7 @@ impl ConfigLoader for OrthoConfigLoader {
     fn load_presentation(
         &self,
         args: &[OsString],
-        overrides: &PresentationOverrides,
+        overrides: PresentationOverrides,
     ) -> Result<PresentationConfig, AppError> {
         // The derived loader owns file and environment discovery, but it must
         // see only the arguments its own parser accepts. The program name and
@@ -89,7 +89,7 @@ impl ConfigLoader for OrthoConfigLoader {
         PresentationConfig::load_layered(
             presentation_arguments,
             Arc::new(ortho_config::ProcessEnv),
-            overrides,
+            &overrides,
         )
         .map_err(AppError::LoadPresentation)
     }

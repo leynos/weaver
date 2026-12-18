@@ -80,3 +80,5 @@ weaver-render-source-line-out-of-range = the target line is outside the file
 weaver-render-source-empty = the source file is empty
 weaver-command-definitions-get-width = Fix the render width in terminal columns
 weaver-command-definitions-get-color = When colour is used for human output: auto, always, or never
+
+weaver-render-progress-waiting = Waiting for the daemon response...

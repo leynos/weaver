@@ -61,6 +61,8 @@ pub(crate) enum Message {
     SourceLineOutOfRange,
     /// The note shown when the source file contains no lines.
     SourceEmpty,
+    /// The progress line shown while waiting for the daemon response.
+    ProgressWaiting,
 }
 
 impl Message {
@@ -88,6 +90,7 @@ impl Message {
             Self::NoteLabel => "weaver-render-note-label",
             Self::SourceLineOutOfRange => "weaver-render-source-line-out-of-range",
             Self::SourceEmpty => "weaver-render-source-empty",
+            Self::ProgressWaiting => "weaver-render-progress-waiting",
         }
     }
 
@@ -115,6 +118,7 @@ impl Message {
             Self::NoteLabel => "note:",
             Self::SourceLineOutOfRange => "the target line is outside the file",
             Self::SourceEmpty => "the source file is empty",
+            Self::ProgressWaiting => "Waiting for the daemon response...",
         }
     }
 

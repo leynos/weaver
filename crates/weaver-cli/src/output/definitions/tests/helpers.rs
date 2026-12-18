@@ -13,7 +13,7 @@ use super::super::{
 };
 use crate::{
     output::models::DefinitionLocation,
-    presentation::{Policy, Width},
+    presentation::{Policy, ProgressMode, Width},
 };
 
 /// A source provider returning fixed text and recording every read.
@@ -66,6 +66,7 @@ pub(in crate::output::definitions) fn policy(
         unicode,
         width: width.map_or(Width::Unbounded, Width::Bounded),
         styled: false,
+        progress: ProgressMode::None,
     }
 }
 
@@ -102,7 +103,7 @@ pub(in crate::output::definitions) fn definition(
     }
 }
 
-/// The example file whose context the ExecPlan's wide and plain examples use.
+/// The example file whose context the `ExecPlan`'s wide and plain examples use.
 fn config_source() -> String {
     let mut lines: Vec<String> = (1..=39).map(|number| format!("// line {number}")).collect();
     lines.extend(
@@ -140,4 +141,11 @@ pub(in crate::output::definitions) fn plan_sources() -> RecordingSources {
         ("/work/src/settings/config.rs", Ok(&config_source())),
         ("/work/src/settings/legacy.rs", Ok(LEGACY_SOURCE)),
     ])
+}
+
+/// The first example definition, for tests that need a single entry.
+pub(in crate::output::definitions) fn first_definition() -> Vec<DefinitionLocation> {
+    let mut definitions = plan_definitions();
+    definitions.truncate(1);
+    definitions
 }

@@ -119,23 +119,23 @@ fn when_width_through_source(
     width: String,
     source: String,
 ) -> Result<()> {
-    let width = width.trim_matches('"');
-    let source = source.trim_matches('"');
+    let width_value = width.trim_matches('"');
+    let source_value = source.trim_matches('"');
     let uri = world.borrow().source_uri()?.to_owned();
     let base = format!("--output human definitions get --uri {uri} --position 10:5");
     let config_dir = tempfile::tempdir()?;
-    let command = match source {
-        "--width" => format!("{base} --width {width}"),
+    let command = match source_value {
+        "--width" => format!("{base} --width {width_value}"),
         "WEAVER_WIDTH" => {
             world
                 .borrow_mut()
                 .environment
-                .insert(String::from("WEAVER_WIDTH"), width.to_owned());
+                .insert(String::from("WEAVER_WIDTH"), width_value.to_owned());
             base
         }
         "the file's path" => {
             let path = config_dir.path().join("weaver.toml");
-            write_test_file(&path, format!("width = {width}\n").as_bytes())?;
+            write_test_file(&path, format!("width = {width_value}\n").as_bytes())?;
             {
                 let mut state = world.borrow_mut();
                 state.last_config_file = Some(path.display().to_string());
@@ -227,18 +227,23 @@ fn strip_sgr(text: &str) -> String {
             output.push(character);
             continue;
         }
-        if characters.peek() == Some(&'[') {
-            characters.next();
-            for next in characters.by_ref() {
-                if next == 'm' {
-                    break;
-                }
-            }
-        } else {
+        if characters.peek() != Some(&'[') {
             output.push(character);
+            continue;
         }
+        characters.next();
+        skip_until_terminator(&mut characters);
     }
     output
+}
+
+/// Consumes SGR parameters up to and including their `m` terminator.
+fn skip_until_terminator<I: Iterator<Item = char>>(characters: &mut std::iter::Peekable<I>) {
+    for next in characters.by_ref() {
+        if next == 'm' {
+            break;
+        }
+    }
 }
 
 #[then("stdout contains no escape character")]
@@ -266,7 +271,7 @@ fn then_colour_sequence(world: &RefCell<TestWorld>) -> Result<()> {
 fn then_payload_unchanged(world: &RefCell<TestWorld>) -> Result<()> {
     let state = world.borrow();
     let uri = state.source_uri()?;
-    let expected = definitions_payload(&[(&uri, 2, 5), (&uri, 3, 1)])?;
+    let expected = definitions_payload(&[(uri, 2, 5), (uri, 3, 1)])?;
     let stdout = state.stdout_text()?;
     ensure!(
         stdout == expected,
@@ -291,8 +296,8 @@ fn then_width_bound(world: &RefCell<TestWorld>, columns: String) -> Result<()> {
 
 #[then("stderr names {source} and the accepted range")]
 fn then_stderr_names_source(world: &RefCell<TestWorld>, source: String) -> Result<()> {
-    let source = source.trim_matches('"');
-    let expected = match source {
+    let source_value = source.trim_matches('"');
+    let expected = match source_value {
         "--width" => String::from("--width"),
         "WEAVER_WIDTH" => String::from("WEAVER_WIDTH"),
         "the file's path" => world

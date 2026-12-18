@@ -73,7 +73,7 @@ pub enum PresentationError {
         /// Layer or file that supplied the value.
         origin: String,
     },
-    /// OrthoConfig could not compose or merge the layers.
+    /// `OrthoConfig` could not compose or merge the layers.
     #[error("{0}")]
     Composition(Arc<OrthoError>),
 }
@@ -176,7 +176,7 @@ impl PresentationConfig {
     }
 
     /// Applies command-line overrides above the loaded layers.
-    pub fn apply_overrides(&mut self, overrides: &PresentationOverrides) {
+    pub const fn apply_overrides(&mut self, overrides: &PresentationOverrides) {
         if let Some(plain) = overrides.plain {
             self.plain = plain;
         }
@@ -283,10 +283,7 @@ fn describe_layer(layer: &MergeLayer<'_>, setting: &str) -> String {
 
 /// Formats a file layer description, appending the path when one is known.
 fn describe_file(kind: &str, path: Option<&camino::Utf8Path>) -> String {
-    match path {
-        Some(path) => format!("{kind} '{path}'"),
-        None => String::from(kind),
-    }
+    path.map_or_else(|| String::from(kind), |known| format!("{kind} '{known}'"))
 }
 
 /// Renders a rejected JSON value for an error message.
@@ -366,16 +363,16 @@ mod tests {
         assert!(message.contains("WEAVER_PLAIN"));
         assert!(message.contains("true, false, 1, or 0"));
 
-        let layer = MergeLayer::file(
+        let width_layer = MergeLayer::file(
             Cow::Owned(json!({"width": 5})),
             Some(camino::Utf8PathBuf::from("/tmp/weaver.toml")),
         );
-        let message = validate_layer(&layer)
+        let width_message = validate_layer(&width_layer)
             .expect_err("invalid width must fail")
             .to_string();
-        assert!(message.contains("/tmp/weaver.toml"));
-        assert!(message.contains("width"));
-        assert!(message.contains("20 and 65535"));
+        assert!(width_message.contains("/tmp/weaver.toml"));
+        assert!(width_message.contains("width"));
+        assert!(width_message.contains("20 and 65535"));
     }
 
     #[test]

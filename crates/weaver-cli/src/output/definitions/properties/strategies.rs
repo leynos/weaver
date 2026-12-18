@@ -19,7 +19,7 @@ use crate::{
         models::DefinitionLocation,
         text::neutralize,
     },
-    presentation::{Policy, Width},
+    presentation::{Policy, ProgressMode, Width},
 };
 
 /// A generated URI and how the renderer should see it.
@@ -103,17 +103,15 @@ impl CasePolicy {
     /// Panics if a generated width lies outside the accepted range; the
     /// strategy never produces one.
     pub(super) fn to_policy(self) -> Policy {
-        let width = match self.width {
-            Some(columns) => {
-                Width::Bounded(u16::try_from(columns).expect("generated width fits in u16"))
-            }
-            None => Width::Unbounded,
-        };
+        let width = self.width.map_or(Width::Unbounded, |columns| {
+            Width::Bounded(u16::try_from(columns).expect("generated width fits in u16"))
+        });
         Policy {
             plain: self.plain,
             unicode: self.unicode,
             width,
             styled: !self.plain && self.styled,
+            progress: ProgressMode::None,
         }
     }
 }
@@ -255,12 +253,12 @@ pub(super) fn materialise(policy: CasePolicy, case: Vec<CaseDef>) -> Materialise
     let mut entries = Vec::with_capacity(case.len());
     for definition in &case {
         let display = match &definition.uri {
-            Uri::File(path) => {
-                let path = PathBuf::from(path);
+            Uri::File(raw) => {
+                let file = PathBuf::from(raw);
                 files
-                    .entry(path.clone())
+                    .entry(file.clone())
                     .or_insert_with(|| definition.source.result());
-                path.display().to_string()
+                file.display().to_string()
             }
             Uri::Unresolved(text) => text.clone(),
         };
@@ -363,16 +361,14 @@ pub(super) fn caret_strategy() -> impl Strategy<Value = CaretCase> {
 
 /// Converts a caret case into its production policy.
 pub(super) fn caret_policy(case: &CaretCase) -> Policy {
-    let width = match case.width {
-        Some(columns) => {
-            Width::Bounded(u16::try_from(columns).expect("generated width fits in u16"))
-        }
-        None => Width::Unbounded,
-    };
+    let width = case.width.map_or(Width::Unbounded, |columns| {
+        Width::Bounded(u16::try_from(columns).expect("generated width fits in u16"))
+    });
     Policy {
         plain: false,
         unicode: case.unicode,
         width,
         styled: false,
+        progress: ProgressMode::None,
     }
 }

@@ -37,7 +37,7 @@ struct Witness {
     pinned_caret: Option<usize>,
 }
 
-/// Every hostile class from the ExecPlan's generators.
+/// Every hostile class from the `ExecPlan`'s generators.
 const WITNESSES: [Witness; 8] = [
     Witness {
         name: "escape",
@@ -139,15 +139,15 @@ fn witness_unavailable_sources_get_notes() {
         "{empty:?}"
     );
 
-    let single = SingleCase::new("/work/short.rs", Some("one\n"), 5, 1);
-    let short = render_one(single, decorated(None, true));
+    let short_case = SingleCase::new("/work/short.rs", Some("one\n"), 5, 1);
+    let short = render_one(short_case, decorated(None, true));
     assert!(
         short.contains("note: the target line is outside the file"),
         "{short:?}"
     );
 
-    let single = SingleCase::new("/work/missing.rs", None, 1, 1);
-    let missing = render_one(single, decorated(None, true));
+    let missing_case = SingleCase::new("/work/missing.rs", None, 1, 1);
+    let missing = render_one(missing_case, decorated(None, true));
     assert!(
         missing.contains("note: the source file could not be read"),
         "{missing:?}"

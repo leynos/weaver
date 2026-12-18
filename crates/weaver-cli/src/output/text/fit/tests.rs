@@ -144,7 +144,7 @@ fn assert_window_contract(widths: &[usize], focus: usize, limit: usize) {
         "window {range:?} must stay inside {widths:?}"
     );
     assert!(
-        sum(widths, &(range.start..focus)) + 1 <= limit,
+        sum(widths, &(range.start..focus)) < limit,
         "pieces before focus plus the caret must fit {limit}: {range:?}"
     );
     assert!(
@@ -167,7 +167,7 @@ fn assert_window_contract(widths: &[usize], focus: usize, limit: usize) {
 
     let total_all: usize = widths.iter().sum();
     let before_all: usize = widths.get(..focus).map_or(0, |slice| slice.iter().sum());
-    if total_all <= limit && before_all + 1 <= limit {
+    if total_all <= limit && before_all < limit {
         assert_eq!(
             range,
             0..widths.len(),

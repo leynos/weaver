@@ -24,7 +24,7 @@ use crate::{
     exit_code_from_status,
     lifecycle::{LifecycleContext, try_auto_start_daemon},
     output::{RenderPlan, definitions::source::FileSourceProvider},
-    presentation::{RenderSettings, resolve},
+    presentation::{ProgressMode, READ_TIMEOUT, RenderSettings, resolve},
     transport::{self, Connection, connect, connect_with_retry},
 };
 
@@ -67,7 +67,7 @@ where
         let overrides = weaver_config::PresentationOverrides::from(invocation.render);
         match output
             .loader
-            .load_presentation(output.config_arguments, &overrides)
+            .load_presentation(output.config_arguments, overrides)
         {
             Ok(settings) => Some(settings),
             Err(error) => return write_error_and_fail(&mut *io.stderr, error),
@@ -76,11 +76,11 @@ where
         None
     };
     let host_facts = io.host_facts();
-    let definitions_renderer = presentation.as_ref().map(|config| {
+    let mut definitions_renderer = presentation.as_ref().map(|config| {
         let overrides = weaver_config::PresentationOverrides::from(invocation.render);
-        let settings = RenderSettings::new(config, &overrides);
+        let settings = RenderSettings::new(config, overrides);
         DefinitionsRenderer {
-            policy: resolve(&settings, &host_facts, output_format),
+            policy: resolve(settings, &host_facts, output_format),
             localizer: output.localizer,
             sources: &FileSourceProvider,
         }
@@ -100,6 +100,15 @@ where
         Err(exit_code) => return exit_code,
     };
     tracing::debug!("connected to daemon socket");
+    // D19: the read timeout is set before the request is sent, never cleared,
+    // and omitted entirely when progress cannot appear (including machine mode).
+    // When the socket refuses the option, Weaver waits without progress.
+    if let Some(renderer) = definitions_renderer.as_mut()
+        && renderer.policy.progress != ProgressMode::None
+        && connection.set_read_timeout(Some(READ_TIMEOUT)).is_err()
+    {
+        renderer.policy.progress = ProgressMode::None;
+    }
     let request = match build_request(invocation, &mut *io.stdin) {
         Ok(request) => request,
         Err(error) => return write_error_and_fail(&mut *io.stderr, error),

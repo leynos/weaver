@@ -5,15 +5,20 @@
 //! definitions result is collected until the exit message, rendered once, and
 //! delivered, because a layout that wraps and fits needs the whole answer
 //! (D17); other human operations and diagnostics stream as they arrive.
+//!
+//! The reading half lives in [`response`], which owns the buffered reader and
+//! timeout-driven progress; this module owns the output modes and rendering.
 
-use std::io::{self, BufRead, Read, Write};
-
-use serde::Deserialize;
+use std::io::{Read, Write};
 
 use crate::{AppError, EMPTY_LINE_LIMIT, IoStreams, OutputContext, render_human_output};
 
-/// Largest single response line accepted, sized for JSON escaping.
-const MAX_RESPONSE_LINE_BYTES: usize = 64 * 1024 * 1024;
+mod response;
+
+pub(crate) use self::response::read_daemon_messages;
+
+#[cfg(test)]
+mod tests;
 
 /// Largest standard-output payload held for one definitions render (D17).
 const MAX_COLLECTED_BYTES: usize = 16 * 1024 * 1024;
@@ -98,10 +103,18 @@ impl HeldOutput {
     }
 }
 
+/// One stream chunk from the daemon, paired with its destination.
+#[derive(Clone, Copy)]
+pub(super) struct StreamChunk<'a> {
+    /// Stream named by the daemon message.
+    pub(super) stream: &'a StreamTarget,
+    /// Payload text carried by the message.
+    pub(super) data: &'a str,
+}
+
 /// Processes a single daemon message, writing output to the appropriate stream.
 fn process_stream<W, E, S>(
-    stream: &StreamTarget,
-    data: &str,
+    chunk: StreamChunk<'_>,
     io: &mut IoStreams<'_, S, W, E>,
     settings: OutputSettings<'_>,
     held: &mut HeldOutput,
@@ -111,6 +124,7 @@ where
     W: Write,
     E: Write,
 {
+    let StreamChunk { stream, data } = chunk;
     if matches!(stream, StreamTarget::Stderr) {
         return if matches!(settings.mode, OutputMode::Json) {
             write_stderr(io, data)
@@ -216,144 +230,10 @@ where
     Ok(false)
 }
 
-/// Reads one daemon line through the response-line bound.
-fn read_bounded_line<R: BufRead>(reader: &mut R, line: &mut String) -> io::Result<usize> {
-    let mut limited = Read::take(&mut *reader, MAX_RESPONSE_LINE_BYTES as u64 + 1);
-    let read = limited.read_line(line)?;
-    if read > MAX_RESPONSE_LINE_BYTES {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "daemon response line exceeds the 64 MiB limit",
-        ));
-    }
-    Ok(read)
-}
-
-/// Reads messages until the exit message or end of stream.
-fn read_messages<R, W, E, S>(
-    reader: &mut io::BufReader<R>,
-    io: &mut IoStreams<'_, S, W, E>,
-    settings: OutputSettings<'_>,
-    held: &mut HeldOutput,
-) -> Result<Option<i32>, AppError>
-where
-    R: io::Read,
-    S: Read,
-    W: Write,
-    E: Write,
-{
-    let mut line = String::new();
-    let mut exit_status = None;
-    let mut consecutive_empty_lines = 0;
-
-    loop {
-        line.clear();
-        if read_bounded_line(reader, &mut line).map_err(AppError::ReadResponse)? == 0 {
-            break;
-        }
-        if line.trim().is_empty() {
-            consecutive_empty_lines += 1;
-            if check_empty_line_limit(consecutive_empty_lines, io)? {
-                break;
-            }
-            continue;
-        }
-        consecutive_empty_lines = 0;
-        let message: DaemonMessage = serde_json::from_str(&line).map_err(AppError::ParseMessage)?;
-        match message {
-            DaemonMessage::Exit { status } => {
-                exit_status = Some(status);
-                break;
-            }
-            DaemonMessage::Stream { stream, data } => {
-                process_stream(&stream, &data, io, settings, held)?;
-            }
-        }
-    }
-
-    Ok(exit_status)
-}
-
-/// Delivers any held output and flushes both streams.
-fn deliver<W, E, S>(
-    io: &mut IoStreams<'_, S, W, E>,
-    settings: OutputSettings<'_>,
-    held: &mut HeldOutput,
-) -> Result<(), AppError>
-where
-    S: Read,
-    W: Write,
-    E: Write,
-{
-    if let OutputMode::Definitions(renderer) = settings.mode
-        && let Some(data) = held.take()
-    {
-        let rendered = render_definitions(settings.context, renderer, &data);
-        write_stdout(io, &rendered)?;
-    }
-    io.stdout.flush().map_err(AppError::ForwardResponse)?;
-    io.stderr.flush().map_err(AppError::ForwardResponse)?;
-    Ok(())
-}
-
-/// Reads JSON Lines daemon messages until the exit message arrives.
-///
-/// Payloads are rendered or forwarded as they arrive; definitions output is
-/// collected and rendered once the exit message is read. The daemon's exit
-/// status is returned once the stream ends. Text already collected is
-/// delivered even when the stream ends in failure, so nothing is dropped.
-///
-/// # Errors
-///
-/// Returns [`AppError::ReadResponse`] when reading from the connection fails or
-/// a response line exceeds the 64 MiB bound, [`AppError::ParseMessage`] when a
-/// line is not a valid message, [`AppError::ForwardResponse`] when writing or
-/// flushing output fails, and [`AppError::MissingExit`] when the stream ends
-/// without an exit message.
-pub(crate) fn read_daemon_messages<R, W, E, S>(
-    connection: &mut R,
-    io: &mut IoStreams<'_, S, W, E>,
-    settings: OutputSettings<'_>,
-) -> Result<i32, AppError>
-where
-    R: io::Read,
-    S: Read,
-    W: Write,
-    E: Write,
-{
-    let mut reader = io::BufReader::new(connection);
-    let mut held = HeldOutput::default();
-    let outcome = read_messages(&mut reader, io, settings, &mut held);
-
-    match (outcome, deliver(io, settings, &mut held)) {
-        (Ok(exit_status), Ok(())) => exit_status.ok_or(AppError::MissingExit),
-        (Err(error), _) => Err(error),
-        (Ok(_), Err(error)) => Err(error),
-    }
-}
-
-/// One JSON Lines message emitted by the daemon.
-#[derive(Debug, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-enum DaemonMessage {
-    /// A chunk of output that belongs on a stream.
-    Stream {
-        /// Destination stream for `data`.
-        stream: StreamTarget,
-        /// Payload text forwarded or rendered before writing.
-        data: String,
-    },
-    /// The daemon's final exit status.
-    Exit {
-        /// Process exit status reported by the daemon.
-        status: i32,
-    },
-}
-
 /// Destination stream named by a daemon stream message.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum StreamTarget {
+pub(super) enum StreamTarget {
     /// Standard output of the CLI process.
     Stdout,
     /// Standard error of the CLI process.

@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use weaver_config::ColorChoice;
 
-use super::{FactInput, color_settings, oracle_styled};
+use super::{FactInput, color_settings, oracle_styled, pairs, triples};
 use crate::{
     ResolvedOutputFormat,
     presentation::policy::{ColorMode, resolve},
@@ -24,51 +24,35 @@ fn colour_truth_table_matches_d4_for_every_layer_and_terminal_state() {
         (ColorChoice::Never, Some(ColorChoice::Auto)),
         (ColorChoice::Never, Some(ColorChoice::Always)),
     ];
+    let plain_layers = pairs(&[false, true], &layers);
+    let terminal_states = triples(&[false, true], &[false, true], &[false, true]);
     let mut seen = HashSet::new();
-    for plain in [false, true] {
-        for (config_color, override_color) in layers {
-            for out_tty in [false, true] {
-                for dumb in [false, true] {
-                    for no_color in [false, true] {
-                        let settings = color_settings(plain, config_color, override_color);
-                        let fact_input = FactInput {
-                            out_tty,
-                            out_columns: Some(100),
-                            env_columns: None,
-                            dumb,
-                            utf8: true,
-                            no_color,
-                        };
-                        let policy =
-                            resolve(&settings, &fact_input.facts(), ResolvedOutputFormat::Human);
-                        let expected =
-                            oracle_styled(plain, config_color, override_color, fact_input);
-                        assert_eq!(
-                            policy.styled, expected,
-                            "plain={plain} config={config_color:?} override={override_color:?} \
-                             out_tty={out_tty} dumb={dumb} no_color={no_color}"
-                        );
-                        assert_eq!(
-                            settings.color(),
-                            {
-                                if override_color == Some(ColorChoice::Always) {
-                                    ColorMode::Forced
-                                } else if override_color == Some(ColorChoice::Never) {
-                                    ColorMode::Never
-                                } else if override_color == Some(ColorChoice::Auto) {
-                                    ColorMode::Auto
-                                } else if config_color == ColorChoice::Never {
-                                    ColorMode::Never
-                                } else {
-                                    ColorMode::Auto
-                                }
-                            },
-                            "colour mode"
-                        );
-                        seen.insert(policy.styled);
-                    }
-                }
-            }
+    for &(plain, (config_color, override_color)) in &plain_layers {
+        for &(out_tty, dumb, no_color) in &terminal_states {
+            let settings = color_settings(plain, config_color, override_color);
+            let fact_input = FactInput {
+                out_tty,
+                out_columns: Some(100),
+                env_columns: None,
+                dumb,
+                utf8: true,
+                no_color,
+                err_tty: false,
+                err_columns: None,
+            };
+            let policy = resolve(settings, &fact_input, ResolvedOutputFormat::Human);
+            let expected = oracle_styled(plain, config_color, override_color, fact_input);
+            assert_eq!(
+                policy.styled, expected,
+                "plain={plain} config={config_color:?} override={override_color:?} \
+                 out_tty={out_tty} dumb={dumb} no_color={no_color}"
+            );
+            assert_eq!(
+                settings.color(),
+                expected_color_mode(config_color, override_color),
+                "colour mode"
+            );
+            seen.insert(policy.styled);
         }
     }
     assert!(
@@ -77,12 +61,25 @@ fn colour_truth_table_matches_d4_for_every_layer_and_terminal_state() {
     );
 }
 
+/// Oracle for the layered colour mode before terminal facts apply.
+const fn expected_color_mode(
+    config_color: ColorChoice,
+    override_color: Option<ColorChoice>,
+) -> ColorMode {
+    match override_color {
+        Some(ColorChoice::Always) => ColorMode::Forced,
+        Some(ColorChoice::Never) => ColorMode::Never,
+        None if matches!(config_color, ColorChoice::Never) => ColorMode::Never,
+        Some(ColorChoice::Auto) | None => ColorMode::Auto,
+    }
+}
+
 #[test]
 fn lower_layer_always_behaves_as_auto_on_a_piped_standard_output() {
     let settings = color_settings(false, ColorChoice::Always, None);
     assert_eq!(settings.color(), ColorMode::Auto);
     let policy = resolve(
-        &settings,
+        settings,
         &FactInput {
             out_tty: false,
             out_columns: None,
@@ -90,14 +87,15 @@ fn lower_layer_always_behaves_as_auto_on_a_piped_standard_output() {
             dumb: false,
             utf8: true,
             no_color: false,
-        }
-        .facts(),
+            err_tty: false,
+            err_columns: None,
+        },
         ResolvedOutputFormat::Human,
     );
     assert!(!policy.styled, "a lower-layer always must not force colour");
 
     let forced = resolve(
-        &color_settings(false, ColorChoice::Auto, Some(ColorChoice::Always)),
+        color_settings(false, ColorChoice::Auto, Some(ColorChoice::Always)),
         &FactInput {
             out_tty: false,
             out_columns: None,
@@ -105,8 +103,9 @@ fn lower_layer_always_behaves_as_auto_on_a_piped_standard_output() {
             dumb: true,
             utf8: false,
             no_color: false,
-        }
-        .facts(),
+            err_tty: false,
+            err_columns: None,
+        },
         ResolvedOutputFormat::Human,
     );
     assert!(

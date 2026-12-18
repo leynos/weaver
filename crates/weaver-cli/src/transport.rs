@@ -35,6 +35,27 @@ pub(super) enum Connection {
     Unix(UnixStream),
 }
 
+impl Connection {
+    /// Sets the read timeout on the underlying socket.
+    ///
+    /// The timeout is set before the request is sent and is never cleared, so
+    /// the response reader sees `WouldBlock` or `TimedOut` as a periodic tick
+    /// and can decide whether a complete response has arrived (D19).
+    ///
+    /// # Errors
+    ///
+    /// Returns the socket's own error when the option cannot be set, for
+    /// example when the stream has already closed; the caller then waits
+    /// without progress rather than failing the request.
+    pub(super) fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
+        match self {
+            Self::Tcp(stream) => stream.set_read_timeout(timeout),
+            #[cfg(unix)]
+            Self::Unix(stream) => stream.set_read_timeout(timeout),
+        }
+    }
+}
+
 impl Read for Connection {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         match self {

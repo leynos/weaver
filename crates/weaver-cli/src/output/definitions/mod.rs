@@ -210,7 +210,7 @@ pub(super) fn window_lines(text: &str, start: u32, end: u32) -> Vec<(u32, &str)>
 /// A definition whose source cannot be read still appears, with a localized
 /// note saying why, so the operator can see that the definition exists.
 pub(crate) fn render(definitions: &[DefinitionLocation], request: &RenderRequest<'_>) -> String {
-    let layout = Layout::new(request.localizer, &request.policy);
+    let layout = Layout::new(request.localizer, request.policy);
     let mut document = Document::default();
     if definitions.is_empty() {
         let message = messages::render(layout.localizer, Message::NoneFound);

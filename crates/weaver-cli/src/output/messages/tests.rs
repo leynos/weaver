@@ -40,6 +40,7 @@ const ALL: &[Message] = &[
     Message::NoteLabel,
     Message::SourceLineOutOfRange,
     Message::SourceEmpty,
+    Message::ProgressWaiting,
 ];
 
 /// A localizer that rewrites every identifier it is given.

@@ -96,7 +96,7 @@ pub(super) struct Frame<'a, 'b> {
 
 impl<'a, 'b> Frame<'a, 'b> {
     /// Builds the frame for `layout` and `gutter`.
-    pub(super) fn new(layout: &'a Layout<'b>, gutter: Gutter) -> Self {
+    pub(super) const fn new(layout: &'a Layout<'b>, gutter: Gutter) -> Self {
         Self {
             layout,
             gutter,
@@ -167,17 +167,14 @@ fn group_entries(entries: &[Entry]) -> Vec<Vec<&Entry>> {
     let mut groups: Vec<Vec<&Entry>> = Vec::new();
     let mut index_by_key: HashMap<&str, usize> = HashMap::new();
     for entry in entries {
-        match index_by_key.get(entry.raw_key.as_str()) {
-            Some(index) => {
-                if let Some(group) = groups.get_mut(*index) {
-                    group.push(entry);
-                }
+        if let Some(index) = index_by_key.get(entry.raw_key.as_str()) {
+            if let Some(group) = groups.get_mut(*index) {
+                group.push(entry);
             }
-            None => {
-                let index = groups.len();
-                index_by_key.insert(entry.raw_key.as_str(), index);
-                groups.push(vec![entry]);
-            }
+        } else {
+            let index = groups.len();
+            index_by_key.insert(entry.raw_key.as_str(), index);
+            groups.push(vec![entry]);
         }
     }
     groups

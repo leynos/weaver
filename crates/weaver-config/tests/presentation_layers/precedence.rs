@@ -5,7 +5,7 @@ use std::sync::Arc;
 use ortho_config::MapEnv;
 use rstest::rstest;
 use tempfile::TempDir;
-use weaver_config::{PresentationConfig, PresentationOverrides};
+use weaver_config::{OutputColumns, PresentationConfig, PresentationOverrides};
 
 use super::helpers::{load_with_env, write_file};
 
@@ -20,7 +20,7 @@ use super::helpers::{load_with_env, write_file};
 fn plain_accepts_all_boolean_spellings_in_a_file(#[case] raw: &str, #[case] expected: bool) {
     let directory = TempDir::new().expect("temporary directory");
     let path = directory.path().join("weaver.toml");
-    write_file(&path, &format!("plain = {raw}\n"));
+    write_file(&path, &format!("plain = {raw}\n")).expect("write fixture file");
 
     let arguments = [
         String::from("weaver"),
@@ -48,7 +48,7 @@ fn plain_accepts_digit_spellings_in_the_environment(#[case] raw: &str, #[case] e
 fn width_reads_the_environment() {
     let env = Arc::new(MapEnv::new().with_var("WEAVER_WIDTH", "100"));
     let config = load_with_env(["weaver"], env).expect("width loads from the environment");
-    assert_eq!(config.width().map(|width| width.get()), Some(100));
+    assert_eq!(config.width().map(OutputColumns::get), Some(100));
 }
 
 /// The width comes from a configuration file as a number or a string.
@@ -58,7 +58,7 @@ fn width_reads_the_environment() {
 fn width_reads_the_file(#[case] contents: &str, #[case] expected: u16) {
     let directory = TempDir::new().expect("temporary directory");
     let path = directory.path().join("weaver.toml");
-    write_file(&path, contents);
+    write_file(&path, contents).expect("write fixture file");
 
     let arguments = [
         String::from("weaver"),
@@ -67,7 +67,7 @@ fn width_reads_the_file(#[case] contents: &str, #[case] expected: u16) {
     ];
     let config =
         load_with_env(arguments, Arc::new(MapEnv::new())).expect("width loads from the file");
-    assert_eq!(config.width().map(|width| width.get()), Some(expected));
+    assert_eq!(config.width().map(OutputColumns::get), Some(expected));
 }
 
 /// The environment wins over the file for width, and an override wins over both.
@@ -75,7 +75,7 @@ fn width_reads_the_file(#[case] contents: &str, #[case] expected: u16) {
 fn width_follows_layer_precedence() {
     let directory = TempDir::new().expect("temporary directory");
     let path = directory.path().join("weaver.toml");
-    write_file(&path, "width = 40\n");
+    write_file(&path, "width = 40\n").expect("write fixture file");
     let arguments = [
         String::from("weaver"),
         String::from("--config-path"),
@@ -87,7 +87,7 @@ fn width_follows_layer_precedence() {
         Arc::new(MapEnv::new().with_var("WEAVER_WIDTH", "60")),
     )
     .expect("layers compose");
-    assert_eq!(from_env.width().map(|width| width.get()), Some(60));
+    assert_eq!(from_env.width().map(OutputColumns::get), Some(60));
 
     let override_width = "80".parse().expect("valid override width");
     let overrides = PresentationOverrides {
@@ -101,29 +101,24 @@ fn width_follows_layer_precedence() {
         &overrides,
     )
     .expect("override wins");
-    assert_eq!(from_override.width().map(|width| width.get()), Some(80));
+    assert_eq!(from_override.width().map(OutputColumns::get), Some(80));
 }
 
 /// Every presence subset of file, environment, and override resolves in
 /// order, including both polarities of `plain` and `width`.
+type LayerCase = (bool, bool, bool, bool, bool, Option<u16>, bool);
+
 #[rstest]
-#[case::defaults(false, false, false, false, false, None, false)]
-#[case::file_plain(true, false, false, false, true, None, true)]
-#[case::env_plain(false, true, false, false, false, Some(50), false)]
-#[case::all_plain(true, true, false, false, true, Some(60), true)]
-#[case::override_plain(false, false, true, true, false, Some(80), false)]
-#[case::file_and_override(true, false, true, false, false, Some(80), false)]
-#[case::env_and_override(false, true, true, false, false, Some(50), true)]
-#[case::all_three(true, true, true, false, true, Some(60), false)]
-fn layer_presence_subsets_resolve_in_order(
-    #[case] file: bool,
-    #[case] environment: bool,
-    #[case] has_override: bool,
-    #[case] file_plain: bool,
-    #[case] env_plain: bool,
-    #[case] env_width: Option<u16>,
-    #[case] override_plain: bool,
-) {
+#[case::defaults((false, false, false, false, false, None, false))]
+#[case::file_plain((true, false, false, false, true, None, true))]
+#[case::env_plain((false, true, false, false, false, Some(50), false))]
+#[case::all_plain((true, true, false, false, true, Some(60), true))]
+#[case::override_plain((false, false, true, true, false, Some(80), false))]
+#[case::file_and_override((true, false, true, false, false, Some(80), false))]
+#[case::env_and_override((false, true, true, false, false, Some(50), true))]
+#[case::all_three((true, true, true, false, true, Some(60), false))]
+fn layer_presence_subsets_resolve_in_order(#[case] case: LayerCase) {
+    let (file, environment, has_override, file_plain, env_plain, env_width, override_plain) = case;
     let directory = TempDir::new().expect("temporary directory");
     let path = directory.path().join("weaver.toml");
     let contents = if file {
@@ -131,7 +126,7 @@ fn layer_presence_subsets_resolve_in_order(
     } else {
         String::new()
     };
-    write_file(&path, &contents);
+    write_file(&path, &contents).expect("write fixture file");
 
     let mut env = MapEnv::new();
     if environment {
@@ -161,10 +156,8 @@ fn layer_presence_subsets_resolve_in_order(
         override_plain
     } else if environment {
         env_plain
-    } else if file {
-        file_plain
     } else {
-        false
+        file && file_plain
     };
     let expected_width = if has_override {
         Some(80)
@@ -177,7 +170,7 @@ fn layer_presence_subsets_resolve_in_order(
     };
     assert_eq!(config.is_plain(), expected_plain, "plain");
     assert_eq!(
-        config.width().map(|width| width.get()),
+        config.width().map(OutputColumns::get),
         expected_width,
         "width"
     );
@@ -195,7 +188,7 @@ fn invalid_lower_file_layer_is_reported_even_when_overridden(
 ) {
     let directory = TempDir::new().expect("temporary directory");
     let path = directory.path().join("weaver.toml");
-    write_file(&path, contents);
+    write_file(&path, contents).expect("write fixture file");
     let arguments = [
         String::from("weaver"),
         String::from("--config-path"),
@@ -237,7 +230,7 @@ fn invalid_environment_layer_is_reported_with_provenance(
 ) {
     let directory = TempDir::new().expect("temporary directory");
     let path = directory.path().join("empty.toml");
-    write_file(&path, "");
+    write_file(&path, "").expect("write fixture file");
     let arguments = [
         String::from("weaver"),
         String::from("--config-path"),
@@ -268,7 +261,7 @@ fn invalid_environment_layer_is_reported_with_provenance(
 fn invalid_width_names_the_accepted_range() {
     let directory = TempDir::new().expect("temporary directory");
     let path = directory.path().join("weaver.toml");
-    write_file(&path, "width = 5\n");
+    write_file(&path, "width = 5\n").expect("write fixture file");
     let arguments = [
         String::from("weaver"),
         String::from("--config-path"),

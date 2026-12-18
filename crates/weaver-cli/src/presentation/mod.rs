@@ -7,19 +7,25 @@
 //!
 //! ```text
 //! let facts = HostFacts::non_interactive();
-//! let policy = resolve(&settings, &facts, ResolvedOutputFormat::Human);
+//! let policy = resolve(settings, &facts, ResolvedOutputFormat::Human);
 //! assert!(!policy.unicode);
 //! ```
 
 mod policy;
 mod probe;
+pub(crate) mod progress;
 
 #[cfg(test)]
 mod policy_tests;
 #[cfg(test)]
 mod probe_tests;
+#[cfg(test)]
+mod progress_tests;
 
 #[cfg(test)]
 pub(crate) use self::policy::Width;
-pub(crate) use self::policy::{Policy, RenderSettings, resolve};
 pub use self::probe::HostFacts;
+pub(crate) use self::{
+    policy::{Policy, ProgressMode, RenderSettings, resolve},
+    progress::READ_TIMEOUT,
+};

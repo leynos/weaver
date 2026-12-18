@@ -60,7 +60,7 @@ pub(super) struct Layout<'a> {
 
 impl<'a> Layout<'a> {
     /// Builds the layout from the localizer and resolved policy.
-    pub(super) fn new(localizer: &'a dyn Localizer, policy: &Policy) -> Self {
+    pub(super) fn new(localizer: &'a dyn Localizer, policy: Policy) -> Self {
         Self {
             localizer,
             width: policy.width.limit(),
@@ -87,6 +87,7 @@ impl Labelled {
 }
 
 /// A fixed prefix, such as a context gutter, followed by wrappable content.
+#[derive(Clone, Copy)]
 pub(super) struct Prefixed<'a> {
     /// Role applied to prefix and content.
     pub(super) role: Role,

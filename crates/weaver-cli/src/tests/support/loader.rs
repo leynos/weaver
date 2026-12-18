@@ -32,12 +32,12 @@ impl ConfigLoader for StaticConfigLoader {
     fn load_presentation(
         &self,
         args: &[OsString],
-        overrides: &PresentationOverrides,
+        overrides: PresentationOverrides,
     ) -> Result<PresentationConfig, AppError> {
         PresentationConfig::load_layered(
             args.iter().cloned(),
             Arc::clone(&self.presentation_env),
-            overrides,
+            &overrides,
         )
         .map_err(AppError::LoadPresentation)
     }

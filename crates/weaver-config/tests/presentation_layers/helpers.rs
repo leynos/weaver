@@ -6,16 +6,17 @@ use ortho_config::MapEnv;
 use weaver_config::{PresentationConfig, PresentationOverrides};
 
 /// Writes an ambient automatic candidate that enables plain output.
-pub(super) fn write_ambient_candidate(root: &std::path::Path) {
-    let directory = cap_std::fs::Dir::open_ambient_dir(root, cap_std::ambient_authority())
-        .expect("open ambient XDG root");
-    directory
-        .create_dir_all("weaver")
-        .expect("create ambient weaver directory");
-    let weaver_dir = directory.open_dir("weaver").expect("open weaver directory");
-    weaver_dir
-        .write("config.toml", b"plain = true\n")
-        .expect("write ambient candidate");
+///
+/// # Errors
+///
+/// Returns an I/O error when the ambient directory tree or the candidate file
+/// cannot be created.
+pub(super) fn write_ambient_candidate(root: &std::path::Path) -> std::io::Result<()> {
+    let directory = cap_std::fs::Dir::open_ambient_dir(root, cap_std::ambient_authority())?;
+    directory.create_dir_all("weaver")?;
+    let weaver_dir = directory.open_dir("weaver")?;
+    weaver_dir.write("config.toml", b"plain = true\n")?;
+    Ok(())
 }
 
 /// Builds arguments selecting `path` with the requested `--config-path`
@@ -48,31 +49,50 @@ where
 }
 
 /// Creates `path` as a directory through a capability handle.
-pub(super) fn create_dir(path: &std::path::Path) {
-    let (parent, name) = parent_and_name(path);
-    let directory = cap_std::fs::Dir::open_ambient_dir(parent, cap_std::ambient_authority())
-        .expect("open parent directory");
-    directory
-        .create_dir(name)
-        .expect("create fixture directory");
+///
+/// # Errors
+///
+/// Returns an I/O error when the parent cannot be opened or the directory
+/// cannot be created.
+pub(super) fn create_dir(path: &std::path::Path) -> std::io::Result<()> {
+    let (parent, name) = parent_and_name(path)?;
+    let directory = cap_std::fs::Dir::open_ambient_dir(parent, cap_std::ambient_authority())?;
+    directory.create_dir(name)
 }
 
 /// Splits a fixture path into its parent directory and final component.
-pub(super) fn parent_and_name(path: &std::path::Path) -> (&std::path::Path, &str) {
-    let parent = path.parent().expect("the fixture has a parent");
+///
+/// # Errors
+///
+/// Returns an invalid-input error when the path has no parent or no UTF-8 file
+/// name.
+pub(super) fn parent_and_name(path: &std::path::Path) -> std::io::Result<(&std::path::Path, &str)> {
+    let parent = path.parent().ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "fixture path has no parent",
+        )
+    })?;
     let name = path
         .file_name()
         .and_then(|name| name.to_str())
-        .expect("the fixture has a name");
-    (parent, name)
+        .ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "fixture path has no UTF-8 file name",
+            )
+        })?;
+    Ok((parent, name))
 }
 
 /// Writes `contents` to `path` through a capability handle.
-pub(super) fn write_file(path: &std::path::Path, contents: &str) {
-    let (parent, name) = parent_and_name(path);
-    let directory = cap_std::fs::Dir::open_ambient_dir(parent, cap_std::ambient_authority())
-        .expect("open the fixture directory");
-    directory
-        .write(name, contents)
-        .expect("write the fixture file");
+///
+/// # Errors
+///
+/// Returns an I/O error when the parent directory cannot be opened or the file
+/// cannot be written.
+pub(super) fn write_file(path: &std::path::Path, contents: &str) -> std::io::Result<()> {
+    let (parent, name) = parent_and_name(path)?;
+    let directory = cap_std::fs::Dir::open_ambient_dir(parent, cap_std::ambient_authority())?;
+    directory.write(name, contents)
 }
