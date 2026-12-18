@@ -46,9 +46,11 @@ request or a green check alone does not authorize implementation.
     build interface, ownership and re-use boundary.
   - Roadmap item 12.1.3 is checked.
   - `make lint`, `make test`, `make check-fmt`, `make markdownlint` and
-    `make nixie` pass locally against the milestone tree, and hosted CI is
-    green for it: `build-test` and every `release / …` job passed at
-    `9646f030`, whose tree differs from this document only in this file.
+    `make nixie` pass locally against the repaired tree. Hosted CI passed at
+    `9646f030`; the 2026-12-17 hosted completeness assessment then found six
+    defects, repaired in `4ab0cf7f`, `4ee9b1b9`, `886982f0`, `b63eba5c`,
+    `baa03ef5` and `bb52cd75`, whose gates are recorded in the pull request
+    body.
   - Two CodeRabbit CLI rounds closed with no unresolved finding: five findings
     fixed in `a20957c1`; two of three round-2 findings fixed in `cef89f98`,
     the third dispositioned with the `expect`-in-`#[cfg(test)]` policy reason.
