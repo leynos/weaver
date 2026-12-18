@@ -30,8 +30,10 @@ mod lifecycle;
 mod localizer;
 pub mod output;
 mod preflight;
+mod presentation;
 mod runner_glue;
 mod runtime_utils;
+mod terminal;
 mod transport;
 /// Shared configuration flag renderings expected in clap help output.
 ///
@@ -58,7 +60,7 @@ pub use command_tree::{DomainOperations, domain_operations};
 use config::prepare_cli_arguments;
 pub(crate) use config::{ConfigLoader, OrthoConfigLoader, split_config_arguments};
 #[cfg(test)]
-pub(crate) use daemon_output::{OutputSettings, read_daemon_messages};
+pub(crate) use daemon_output::{OutputMode, OutputSettings, read_daemon_messages};
 pub(crate) use errors::{AppError, is_daemon_not_running};
 use lifecycle::{
     LifecycleContext,
@@ -68,13 +70,14 @@ use lifecycle::{
     SystemLifecycle,
 };
 use localizer::build_localizer;
-pub use output::{OutputContext, ResolvedOutputFormat};
-pub(crate) use output::{RenderPlan, render_human_output};
+pub(crate) use output::{OutputContext, RenderPlan, ResolvedOutputFormat, render_human_output};
 pub(crate) use preflight::handle_preflight;
+pub use presentation::HostFacts;
 #[cfg(test)]
 pub(crate) use runner_glue::build_request;
 pub(crate) use runner_glue::execute_daemon_command;
 pub(crate) use runtime_utils::{exit_code_from_status, handle_capabilities_mode};
+pub use terminal::{ProcessStreams, StandardStream, StreamProbe};
 #[cfg(test)]
 pub(crate) use transport::connect;
 
@@ -106,43 +109,48 @@ pub struct IoStreams<'a, R: Read, W: Write, E: Write> {
     pub(crate) stdout: &'a mut W,
     /// Writer receiving diagnostics and guidance.
     pub(crate) stderr: &'a mut E,
-    /// Whether standard output is attached to a terminal.
-    stdout_is_terminal: bool,
+    /// Terminal facts probed for this invocation.
+    host_facts: HostFacts,
 }
 impl<'a, R: Read, W: Write, E: Write> IoStreams<'a, R, W, E> {
-    /// Bundles the standard streams.
+    /// Bundles the standard streams with the facts probed for the process.
     ///
-    /// `stdout_is_terminal` records whether standard output is attached to a
-    /// terminal, which callers use to decide how to render output.
+    /// The facts are opaque to callers outside this crate; production code
+    /// obtains them from [`HostFacts::probe`], and tests that need no terminal
+    /// use [`HostFacts::non_interactive`].
     ///
     /// # Examples
     ///
     /// ```
     /// use std::io::Cursor;
     ///
-    /// use weaver_cli::IoStreams;
+    /// use weaver_cli::{HostFacts, IoStreams};
     ///
     /// let mut stdin = Cursor::new(Vec::<u8>::new());
     /// let mut stdout = Vec::new();
     /// let mut stderr = Vec::new();
-    /// let _streams = IoStreams::new(&mut stdin, &mut stdout, &mut stderr, false);
+    /// let facts = HostFacts::non_interactive();
+    /// let _streams = IoStreams::new(&mut stdin, &mut stdout, &mut stderr, facts);
     /// ```
     pub const fn new(
         stdin: &'a mut R,
         stdout: &'a mut W,
         stderr: &'a mut E,
-        stdout_is_terminal: bool,
+        host_facts: HostFacts,
     ) -> Self {
         Self {
             stdin,
             stdout,
             stderr,
-            stdout_is_terminal,
+            host_facts,
         }
     }
 
+    /// Returns the terminal facts for this invocation.
+    pub(crate) const fn host_facts(&self) -> HostFacts { self.host_facts }
+
     /// Reports whether standard output is attached to a terminal.
-    pub(crate) const fn stdout_is_terminal(&self) -> bool { self.stdout_is_terminal }
+    pub(crate) const fn stdout_is_terminal(&self) -> bool { self.host_facts.stdout_is_terminal() }
 }
 impl Cli {
     /// Returns true when no domain, subcommand, or probe flag was supplied,

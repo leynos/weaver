@@ -2,6 +2,7 @@
 
 use ortho_config::docs::{
     CliMetadata,
+    DefaultValue,
     DocMetadata,
     FieldMetadata,
     HeadingIds,
@@ -10,7 +11,7 @@ use ortho_config::docs::{
     ValueType,
 };
 
-use crate::command_tree::{CommandArgument, CommandNode, CommandSemantics};
+use crate::command_tree::{CommandArgument, CommandNode, CommandSemantics, ValueKind};
 
 /// Maximum supported command-tree depth.
 pub(crate) const MAX_COMMAND_DEPTH: usize = 8;
@@ -80,22 +81,66 @@ fn project_children(node: &CommandNode, depth: usize) -> Result<Vec<DocMetadata>
 
 /// Projects one command-tree argument into `OrthoConfig` field metadata.
 fn field_metadata(argument: &CommandArgument) -> FieldMetadata {
+    let (value, value_name, takes_value, value_optional, possible_values) =
+        match argument.value_kind {
+            ValueKind::String => (
+                argument.value_name.map(|_| ValueType::String),
+                argument.value_name.map(str::to_owned),
+                argument.value_name.is_some(),
+                false,
+                Vec::new(),
+            ),
+            ValueKind::OptionalBool => (
+                Some(ValueType::Bool),
+                Some(String::from("BOOL")),
+                true,
+                true,
+                vec![String::from("true"), String::from("false")],
+            ),
+            ValueKind::Integer => (
+                Some(ValueType::Integer {
+                    bits: 16,
+                    signed: false,
+                }),
+                argument.value_name.map(str::to_owned),
+                argument.value_name.is_some(),
+                false,
+                Vec::new(),
+            ),
+            ValueKind::Enum { variants } => (
+                Some(ValueType::Enum {
+                    variants: variants
+                        .iter()
+                        .map(|variant| (*variant).to_owned())
+                        .collect(),
+                }),
+                argument.value_name.map(str::to_owned),
+                argument.value_name.is_some(),
+                false,
+                variants
+                    .iter()
+                    .map(|variant| (*variant).to_owned())
+                    .collect(),
+            ),
+        };
     FieldMetadata {
         name: argument.long.to_owned(),
         help_id: argument.help_id.to_owned(),
         long_help_id: None,
-        value: argument.value_name.map(|_| ValueType::String),
-        default: None,
+        value,
+        default: argument.default.map(|display| DefaultValue {
+            display: display.to_owned(),
+        }),
         required: argument.required,
         deprecated: None,
         cli: Some(CliMetadata {
             long: Some(argument.long.to_owned()),
             short: None,
-            value_name: argument.value_name.map(str::to_owned),
+            value_name,
             multiple: false,
-            takes_value: argument.value_name.is_some(),
-            value_optional: false,
-            possible_values: Vec::new(),
+            takes_value,
+            value_optional,
+            possible_values,
             hide_in_help: false,
         }),
         env: None,

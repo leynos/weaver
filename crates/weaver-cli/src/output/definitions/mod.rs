@@ -1,15 +1,16 @@
 //! Human layouts for `definitions get`.
 //!
 //! A definitions payload is a JSON array of `{uri, line, column}`. This module
-//! turns it into either a labelled plain layout or the decorated context
-//! layout, and reports why a definition's source could not be shown rather than
-//! failing the whole render.
+//! turns it into a summary (a headed table when it fits, labelled blocks when
+//! it does not) followed by source-context or spoken source lines, and reports
+//! why a definition's source could not be shown rather than failing the whole
+//! render.
 //!
-//! The plain layout is the accessible one: every value is labelled in words and
+//! Plain output is the accessible form: every value is labelled in words and
 //! every displayed source line carries a spoken prefix, so nothing depends on
-//! colour, alignment, or a caret glyph. The decorated layout reuses the
-//! existing location renderer, so both paths agree about which line is the
-//! definition.
+//! colour, alignment, or a caret glyph. The decorated layout fits every line to
+//! the resolved width and uses box-drawing glyphs only when the policy permits
+//! them, falling back to ASCII otherwise.
 //!
 //! ```text
 //! 1 definition
@@ -21,44 +22,187 @@
 //! Source line 42 (definition): pub fn load() -> Settings {
 //! ```
 
+mod compose;
+mod context;
+mod plain;
 pub(crate) mod source;
+mod summary;
 
-use ortho_config::{LocalizationArgs, Localizer};
+use std::{collections::HashMap, path::PathBuf};
 
-use crate::output::{
-    document::{Document, Role},
-    messages::{self, Message},
-    models::DefinitionLocation,
-    source::from_uri,
-    text::{SafeText, neutralize},
+use ortho_config::Localizer;
+
+use self::{
+    compose::{Layout, push_wrapped_line},
+    source::{SourceProvider, Unavailable},
+    summary::push_count,
 };
-
-/// Width of the indentation that continues a wrapped labelled value.
-const CONTINUATION_INDENT: &str = "  ";
-
-/// Column budget used before the presentation policy supplies one.
-///
-/// `EP-M4` replaces this with the resolved width. The fixed budget keeps a long
-/// path from producing one unbounded line in the meantime.
-const BUDGET: usize = 80;
-
-/// How the definitions renderer presents its result.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Layout {
-    /// Labelled text with no decoration, suitable for a screen reader.
-    Plain,
-    /// The decorated context-block layout.
-    Decorated,
-}
+use crate::{
+    output::{
+        document::{Document, Role},
+        messages::{self, Message},
+        models::DefinitionLocation,
+        source::{SourceReference, from_uri},
+        text::{SafeText, neutralize},
+    },
+    presentation::Policy,
+};
 
 /// Everything the renderer needs besides the payload itself.
 pub(crate) struct RenderRequest<'a> {
-    /// The plain or decorated layout.
-    pub(crate) layout: Layout,
+    /// The resolved presentation policy.
+    pub(crate) policy: Policy,
     /// Resolves the renderer's prose.
     pub(crate) localizer: &'a dyn Localizer,
     /// Reads source files for context.
-    pub(crate) sources: &'a dyn source::SourceProvider,
+    pub(crate) sources: &'a dyn SourceProvider,
+}
+
+/// One definition with its resolved display path.
+pub(super) struct Entry {
+    /// 1-indexed position of the definition in the payload.
+    pub(super) ordinal: usize,
+    /// Raw URI string, used as the grouping key.
+    pub(super) raw_key: String,
+    /// Neutralized path or unresolved URI shown to the operator.
+    pub(super) display: SafeText,
+    /// Resolved source path, when the URI mapped to one.
+    pub(super) path: Option<PathBuf>,
+    /// The resolution failure reason, when the URI did not map to a path.
+    pub(super) unresolved: Option<String>,
+    /// 1-indexed line number.
+    pub(super) line: u32,
+    /// 1-indexed column number.
+    pub(super) column: u32,
+}
+
+impl Entry {
+    /// Resolves one definition's URI into a display path and optional path.
+    fn resolve(ordinal: usize, definition: &DefinitionLocation) -> Self {
+        let location = from_uri(
+            &definition.uri,
+            Some(definition.line),
+            Some(definition.column),
+            "",
+        );
+
+        let (display, path, unresolved) = match &location.source {
+            SourceReference::Path(path) => {
+                let text = path.display().to_string();
+                (neutralize(text.as_str()), Some(path.clone()), None)
+            }
+            SourceReference::Unresolved { display, reason } => {
+                (neutralize(display.as_str()), None, Some(reason.clone()))
+            }
+        };
+        Self {
+            ordinal,
+            raw_key: definition.uri.clone(),
+            display,
+            path,
+            unresolved,
+            line: definition.line,
+            column: definition.column,
+        }
+    }
+}
+
+/// What a layout may display for one entry.
+pub(super) enum SourceView<'a> {
+    /// Readable source text, retained unneutralized until display, with the
+    /// 1-indexed context window to show.
+    Text {
+        /// Whole source text.
+        text: &'a str,
+        /// First 1-indexed line of the context window.
+        start: u32,
+        /// Last 1-indexed line of the context window.
+        end: u32,
+    },
+    /// A localized or neutralized note explaining why text is absent.
+    Note(SafeText),
+}
+
+/// The payload after URI resolution and one read per distinct path (D20).
+pub(super) struct Prepared {
+    /// Definitions in payload order.
+    pub(super) entries: Vec<Entry>,
+    /// Source text per distinct resolved path, read at most once.
+    pub(super) sources: HashMap<PathBuf, Result<String, Unavailable>>,
+}
+
+impl Prepared {
+    /// Resolves each definition and reads every distinct source path once.
+    fn build(definitions: &[DefinitionLocation], provider: &dyn SourceProvider) -> Self {
+        let mut cache: HashMap<PathBuf, Result<String, Unavailable>> = HashMap::new();
+        let entries = definitions
+            .iter()
+            .enumerate()
+            .map(|(index, definition)| {
+                let entry = Entry::resolve(index.saturating_add(1), definition);
+                if let Some(path) = &entry.path
+                    && !cache.contains_key(path)
+                {
+                    cache.insert(path.clone(), provider.read(path));
+                }
+                entry
+            })
+            .collect();
+        Self {
+            entries,
+            sources: cache,
+        }
+    }
+
+    /// Returns what a layout may show for `entry`.
+    pub(super) fn view<'a>(
+        &'a self,
+        entry: &'a Entry,
+        localizer: &dyn Localizer,
+    ) -> SourceView<'a> {
+        let Some(path) = &entry.path else {
+            let reason = entry.unresolved.as_deref().unwrap_or("source unavailable");
+            return SourceView::Note(neutralize(reason));
+        };
+        match self.sources.get(path) {
+            Some(Ok(text)) => text_view(text, entry.line, localizer),
+            Some(Err(unavailable)) => SourceView::Note(unavailable.describe(localizer)),
+            None => SourceView::Note(Unavailable::Unreadable.describe(localizer)),
+        }
+    }
+}
+
+/// Number of context lines shown on each side of the target line.
+const CONTEXT_SIDES: u32 = 2;
+
+/// Builds a view for readable text, or the matching note.
+fn text_view<'a>(text: &'a str, line: u32, localizer: &dyn Localizer) -> SourceView<'a> {
+    let total = u32::try_from(text.lines().count()).unwrap_or(u32::MAX);
+    if total == 0 {
+        return SourceView::Note(messages::render(localizer, Message::SourceEmpty));
+    }
+    if line == 0 || line > total {
+        return SourceView::Note(messages::render(localizer, Message::SourceLineOutOfRange));
+    }
+    let start = line.saturating_sub(CONTEXT_SIDES).max(1);
+    let end = line.saturating_add(CONTEXT_SIDES).min(total);
+    SourceView::Text { text, start, end }
+}
+
+/// Returns the 1-indexed `(number, text)` pairs of `text` in `start..=end`.
+///
+/// The caller's window is clamped to the file, so a target on the first or
+/// last line never asks for a line that does not exist. Text is returned
+/// unneutralized; each layout neutralizes only the lines it displays (D20).
+pub(super) fn window_lines(text: &str, start: u32, end: u32) -> Vec<(u32, &str)> {
+    let mut lines = Vec::new();
+    let first = usize::try_from(start.saturating_sub(1)).unwrap_or(usize::MAX);
+    let count = usize::try_from(end.saturating_sub(start).saturating_add(1)).unwrap_or(0);
+    for (offset, line) in text.lines().skip(first).take(count).enumerate() {
+        let number = start.saturating_add(u32::try_from(offset).unwrap_or(u32::MAX));
+        lines.push((number, line));
+    }
+    lines
 }
 
 /// Renders `definitions` into finished text.
@@ -66,201 +210,29 @@ pub(crate) struct RenderRequest<'a> {
 /// A definition whose source cannot be read still appears, with a localized
 /// note saying why, so the operator can see that the definition exists.
 pub(crate) fn render(definitions: &[DefinitionLocation], request: &RenderRequest<'_>) -> String {
-    if definitions.is_empty() {
-        let mut rendered = messages::render(request.localizer, Message::NoneFound)
-            .as_str()
-            .to_owned();
-        rendered.push('\n');
-        return rendered;
-    }
-
+    let layout = Layout::new(request.localizer, &request.policy);
     let mut document = Document::default();
-    push_count(&mut document, definitions.len(), request.localizer);
-    document.end_line();
-
-    match request.layout {
-        Layout::Plain => render_plain(&mut document, definitions, request),
-        Layout::Decorated => render_decorated(&mut document, definitions, request),
+    if definitions.is_empty() {
+        let message = messages::render(layout.localizer, Message::NoneFound);
+        push_wrapped_line(&mut document, Role::Plain, &message, &layout);
+        return document.paint(request.policy.styled);
     }
-
-    document.paint(false)
-}
-
-/// Appends the definition count heading.
-fn push_count(document: &mut Document, count: usize, localizer: &dyn Localizer) {
-    let message = if count == 1 {
-        messages::render(localizer, Message::CountOne)
+    let prepared = Prepared::build(definitions, request.sources);
+    push_count(&mut document, prepared.entries.len(), &layout);
+    document.end_line();
+    if request.policy.plain {
+        plain::push_plain(&mut document, &prepared, &layout);
     } else {
-        let mut arguments = LocalizationArgs::new();
-        let text = count.to_string();
-        arguments.insert("count", text.as_str().into());
-        messages::render_with(localizer, Message::CountMany, &arguments)
-    };
-    document.push_text(Role::Plain, message);
-}
-
-/// Renders the labelled plain layout.
-fn render_plain(
-    document: &mut Document,
-    definitions: &[DefinitionLocation],
-    request: &RenderRequest<'_>,
-) {
-    for (index, definition) in definitions.iter().enumerate() {
+        summary::push_summary(&mut document, &prepared.entries, &layout);
         document.end_line();
-        push_ordinal(document, index, definitions.len(), request.localizer);
-        document.end_line();
-        push_labelled_value(
-            document,
-            messages::render(request.localizer, Message::FileLabel),
-            &definition.uri,
-        );
-        push_labelled_value(
-            document,
-            messages::render(request.localizer, Message::LineLabel),
-            &definition.line.to_string(),
-        );
-        push_labelled_value(
-            document,
-            messages::render(request.localizer, Message::ColumnLabel),
-            &definition.column.to_string(),
-        );
-        push_plain_source(document, definition, request);
+        context::push_context(&mut document, &prepared, &layout);
     }
+    document.paint(request.policy.styled)
 }
 
-/// Appends `label value`, wrapping the value under a continuation indent.
-fn push_labelled_value(document: &mut Document, label: SafeText, value: &str) {
-    document.push_text(Role::Plain, label);
-    document.push_text(Role::Plain, SafeText::literal(" "));
-    push_wrapped(document, &neutralize(value), CONTINUATION_INDENT);
-    document.end_line();
-}
-
-/// Appends the definition's source lines in plain, spoken form.
-///
-/// Only the target line and a small window around it are shown, matching the
-/// decorated layout's context, so plain output does not dump a whole file.
-fn push_plain_source(
-    document: &mut Document,
-    definition: &DefinitionLocation,
-    request: &RenderRequest<'_>,
-) {
-    let location = from_uri(
-        &definition.uri,
-        Some(definition.line),
-        Some(definition.column),
-        String::new(),
-    );
-    let Some(path) = location.source.as_path() else {
-        return;
-    };
-    let text = match request.sources.read(path) {
-        Ok(text) => text,
-        Err(unavailable) => {
-            document.push_text(Role::Note, SafeText::literal(" "));
-            document.push_text(Role::Note, unavailable.describe(request.localizer));
-            document.end_line();
-            return;
-        }
-    };
-
-    let prefix = messages::render(request.localizer, Message::SourceLine);
-    let marker = messages::render(request.localizer, Message::TargetMarker);
-    let window = context_window(&text, definition.line);
-    for number in window {
-        let index = usize::try_from(number.saturating_sub(1)).unwrap_or(usize::MAX);
-        let Some(line) = text.lines().nth(index) else {
-            continue;
-        };
-        let is_target = number == definition.line;
-        let mut header = prefix.as_str().to_owned();
-        header.push(' ');
-        header.push_str(&number.to_string());
-        if is_target {
-            header.push(' ');
-            header.push_str(marker.as_str());
-        }
-        header.push_str(": ");
-        document.push_text(Role::Plain, SafeText::literal(header));
-        document.push_text(Role::Plain, neutralize(line));
-        document.end_line();
-    }
-}
-
-/// Returns the 1-indexed lines to display around `target`.
-///
-/// The window is clamped to the file, so a definition on the first or last line
-/// does not ask for a line that does not exist.
-fn context_window(text: &str, target: u32) -> Vec<u32> {
-    const CONTEXT: u32 = 2;
-    let total = u32::try_from(text.lines().count()).unwrap_or(u32::MAX);
-    if target == 0 || target > total {
-        return Vec::new();
-    }
-    let start = target.saturating_sub(CONTEXT).max(1);
-    let end = (target + CONTEXT).min(total);
-    (start..=end).collect()
-}
-
-/// Renders the decorated context layout, one block per definition.
-fn render_decorated(
-    document: &mut Document,
-    definitions: &[DefinitionLocation],
-    request: &RenderRequest<'_>,
-) {
-    let locations: Vec<crate::output::source::SourceLocation> = definitions
-        .iter()
-        .map(|definition| {
-            let caret = messages::render(request.localizer, Message::CaretLabel);
-            from_uri(
-                &definition.uri,
-                Some(definition.line),
-                Some(definition.column),
-                caret.as_str(),
-            )
-        })
-        .collect();
-    // The decorated layout reuses the location renderer so both paths share one
-    // caret implementation; its finished text is appended line by line.
-    for line in crate::output::render_locations(&locations).lines() {
-        document.push_text(Role::Plain, SafeText::literal(line));
-        document.end_line();
-    }
-}
-
-/// Appends a labelled block heading for `index`.
-fn push_ordinal(document: &mut Document, index: usize, count: usize, localizer: &dyn Localizer) {
-    let mut arguments = LocalizationArgs::new();
-    let index_text = (index + 1).to_string();
-    let count_text = count.to_string();
-    arguments.insert("index", index_text.as_str().into());
-    arguments.insert("count", count_text.as_str().into());
-    document.push_text(
-        Role::Plain,
-        messages::render_with(localizer, Message::Ordinal, &arguments),
-    );
-}
-
-/// Appends `text` to the current line, wrapping it under `indent`.
-///
-/// The wrap is measured in cells rather than bytes, so a value containing wide
-/// or combining scalars still fits the budget.
-fn push_wrapped(document: &mut Document, text: &SafeText, indent: &str) {
-    let widths: Vec<usize> = text
-        .pieces()
-        .iter()
-        .map(crate::output::text::Piece::width)
-        .collect();
-    let ranges = crate::output::text::wrap(&widths, BUDGET, BUDGET);
-    for (index, range) in ranges.iter().enumerate() {
-        if index > 0 {
-            document.end_line();
-            document.push_text(Role::Plain, SafeText::literal(indent));
-        }
-        let mut segment = String::new();
-        for piece in text.pieces().get(range.clone()).unwrap_or_default() {
-            segment.push_str(text.piece_text(piece));
-        }
-        document.push_text(Role::Plain, SafeText::literal(segment));
-    }
-}
+#[cfg(test)]
+mod properties;
+#[cfg(test)]
+mod snapshots;
+#[cfg(test)]
+mod tests;

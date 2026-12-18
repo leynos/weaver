@@ -47,6 +47,20 @@ pub(crate) enum Message {
     SourceTooLarge,
     /// The note shown when the source path is not a regular file.
     SourceNotRegular,
+    /// The heading over the definition-number column of the summary table.
+    TableNumber,
+    /// The heading over the file column of the summary table.
+    TableFile,
+    /// The heading over the line column of the summary table.
+    TableLine,
+    /// The heading over the column column of the summary table.
+    TableColumn,
+    /// The label preceding a note explaining why source could not be shown.
+    NoteLabel,
+    /// The note shown when the target line is outside the source file.
+    SourceLineOutOfRange,
+    /// The note shown when the source file contains no lines.
+    SourceEmpty,
 }
 
 impl Message {
@@ -67,6 +81,13 @@ impl Message {
             Self::SourceNotUtf8 => "weaver-render-source-not-utf8",
             Self::SourceTooLarge => "weaver-render-source-too-large",
             Self::SourceNotRegular => "weaver-render-source-not-regular",
+            Self::TableNumber => "weaver-render-table-number",
+            Self::TableFile => "weaver-render-table-file",
+            Self::TableLine => "weaver-render-table-line",
+            Self::TableColumn => "weaver-render-table-column",
+            Self::NoteLabel => "weaver-render-note-label",
+            Self::SourceLineOutOfRange => "weaver-render-source-line-out-of-range",
+            Self::SourceEmpty => "weaver-render-source-empty",
         }
     }
 
@@ -87,6 +108,13 @@ impl Message {
             Self::SourceNotUtf8 => "the source file is not valid UTF-8",
             Self::SourceTooLarge => "the source file is larger than the renderer reads",
             Self::SourceNotRegular => "the source path is not a regular file",
+            Self::TableNumber => "No.",
+            Self::TableFile => "File",
+            Self::TableLine => "Line",
+            Self::TableColumn => "Column",
+            Self::NoteLabel => "note:",
+            Self::SourceLineOutOfRange => "the target line is outside the file",
+            Self::SourceEmpty => "the source file is empty",
         }
     }
 

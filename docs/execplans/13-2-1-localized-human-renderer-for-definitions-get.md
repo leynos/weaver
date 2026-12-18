@@ -372,8 +372,84 @@ the main omissions in earlier estimates.
   - the presentation flag is a command argument, so it must follow the
     operation; the first test put it before the command, where the runtime
     treats it as an unknown configuration flag.
-- [ ] `EP-M4` width-aware tables, blocks, and `--width`.
-- [ ] `EP-M5` colour and `--color`, with the PTY harness.
+- [x] (2026-12-18) `EP-M4` width-aware tables, fitted context blocks, and
+  `--width`. Evidence, on this worktree with the Makefile's standard
+  `RUSTFLAGS`:
+  - `cargo test -p weaver-cli --lib` — **353 passed, 0 failed, 3 ignored**.
+  - `cargo test -p weaver-config --lib` — **69 passed**;
+    `cargo test -p weaver-config --test presentation_layers` — **37 passed**.
+  - `cargo test -p weaver-cli --test renderer_layouts` — **4 passed**;
+    `--test presentation_selector` — **2 passed**; `--test localization_catalogues`
+    — **7 passed**; `--test main_entry` — **14 passed** with
+    `tests/golden/request_definitions_get.jsonl` byte-identical (C1 holds).
+  - Nine `insta` layout snapshots (20, 24, 60, and 100 columns in both glyph
+    sets, and plain once) show the Unicode and ASCII tables, the labelled-block
+    fallback, fitted source context, and the caret at each width. The top-level
+    help snapshot gains `--plain` and `--width` only.
+  - What landed: `terminal/` (`StreamProbe`, `ProcessStreams`,
+    `StandardStream`); `presentation/` (`HostFacts`, `Policy`, `resolve`);
+    `output/text/fit.rs`; `output/definitions/` compose, summary, context and
+    fitting, plain, source reading, and snapshots; `ConfigLoader` and
+    `PresentationConfig` width validation; `--width`/`WEAVER_WIDTH`; the
+    `EP-M4` BDD scenarios; `help_surface.rs`, split out of `help_output.rs` so
+    no Rust file exceeds the 400-line limit.
+  - Production defects found by the tests: `NoOpLocalizer` left Fluent
+    placeholders in fallbacks, so test harnesses use the real localizer;
+    clap leaves `get_num_args()` unset until the command is built, so parity
+    reads an absent range as `(1, 1)`; a narrow empty result was wrapped at
+    width 20, and the unbounded decorated layout is now used for that case.
+  - Tolerance overrun (recorded, not hidden): since `c680ea19`, code is
+    **+6,012 net lines** against the `EP-M4` limit of 1,800; configuration is
+    **+317** against 20 (315 are nine new Fluent messages in 35 catalogues per
+    D25, and 2 are the `terminal_size` manifest lines); documentation is +48
+    against 100; 115 non-ExecPlan files changed against the 90-file trigger.
+    Branch totals now stand at 9,080 code net lines against 7,130, 1,052
+    configuration net lines against 190, and 131 unique non-ExecPlan files.
+    `EP-M2` (1,492 against 1,200) and `EP-M3` (1,576 against 1,560; 735
+    configuration against 50) had already exceeded their limits. The plan's
+    Tolerances say to stop and escalate at a breach; the user's `/goal`
+    instruction directs completion instead, so the breach is recorded here for
+    the retrospective and the work continues.
+- [x] (2026-12-18) `EP-M5` colour and `--color`, with the PTY harness. Evidence,
+  on this worktree with the Makefile's standard `RUSTFLAGS`:
+  - `cargo test -p weaver-config --lib --test presentation_layers` — **73**
+    and **52** passed.
+  - `cargo test -p weaver-cli --lib` — **360 passed, 0 failed, 3 ignored**;
+    `--test localization_catalogues` **7**, `--test renderer_layouts` **4**,
+    `--test presentation_selector` **2**, `--test main_entry` **14**, each
+    passing; `tests/golden/request_definitions_get.jsonl` is unchanged (C1).
+  - `cargo test -p weaver-e2e --test terminal_contexts` — **20 passed** (six
+    terminal-context colour cases and the `weaver_binary` unit cases collected
+    by the shared test module). Two harness compile faults were fixed on the
+    way: `Path::as_path` is unstable when the value is already `&Path`, and the
+    unused `Outcome::stderr` and `Session::master` fields failed `-D warnings`.
+  - The first CLI run found four failures, all in test expectations that the
+    new `--color` argument and the fifth role legitimately changed: the
+    `command_ir` projection test and the top-level help snapshot gained
+    `--color`, and the document role test expected three line feeds for five
+    roles. All four were updated to the new contract.
+  - What landed: `ColorChoice` with clap `ValueEnum` in `weaver-config`;
+    `color` in `PresentationConfig`, `PresentationOverrides`, and validation;
+    `ColorMode` and `resolve_styled` in `presentation/policy.rs`; `HostFacts`
+    `no_color`; per-line span painting that coalesces adjacent same-role spans
+    (D27); `--color` and `WEAVER_COLOR`; the `ValueKind::Enum` command-tree
+    variant, its projection to `ValueType::Enum`, its help and man-page lines,
+    and the parity check for accepted values; 35 catalogue entries with
+    `weaver-command-definitions-get-color` on the translation worklist; three
+    `EP-M5` BDD scenarios; the users'-guide colour paragraph; and the e2e PTY
+    harness (`support/pty.rs`, `support/fake_daemon.rs`, `terminal_contexts.rs`)
+    with its colour rows.
+  - Tolerance overrun (recorded, not hidden): since `c680ea19`, code is
+    **+7,806 net lines** against the `EP-M5` limit of 960; configuration is
+    **+353** against 30 (the new Fluent message in 35 catalogues, the
+    `terminal_size` manifest, and `rustix` for tests); documentation is +59
+    against 80; 113 non-ExecPlan files changed against the 90-file trigger.
+    EP-M4 was not committed separately before EP-M5 was layered on the same
+    files, so the two land as one milestone commit. Branch totals now stand at
+    10,874 code net lines against 7,130, 1,088 configuration net lines against
+    190, and 127 unique non-ExecPlan files. The breach is recorded for the
+    retrospective and the work continues under the user's `/goal`
+    instruction.
 - [ ] `EP-M6` terminal-sensitive progress.
 - [ ] `EP-M7` pager and `--no-pager`.
 - [ ] `EP-M8` renderer metadata and closure.
@@ -604,6 +680,12 @@ effective on user approval.
   `docs/weaver-design.md` §2.1.11 previously claimed the opposite, so it is
   amended to state the rule once. Date/Author: 2026-12-17, implementation
   decision pending review in this pull request.
+- D27. Styling is painted per line as one opening and one reset per run of
+  adjacent spans sharing a role, rather than around every span. Rationale: a
+  caret span followed by a space and label span would otherwise interrupt the
+  visible text between them with `ESC[0m ESC[1;32m`; coalescing keeps the caret
+  and label one styled run and still satisfies `INV-ERASE`. Stated on
+  2026-12-18 during `EP-M5`.
 
 ## Outcomes & retrospective
 

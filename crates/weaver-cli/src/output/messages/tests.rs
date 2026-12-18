@@ -29,6 +29,17 @@ const ALL: &[Message] = &[
     Message::SourceLine,
     Message::NoneFound,
     Message::CaretLabel,
+    Message::SourceUnreadable,
+    Message::SourceNotUtf8,
+    Message::SourceTooLarge,
+    Message::SourceNotRegular,
+    Message::TableNumber,
+    Message::TableFile,
+    Message::TableLine,
+    Message::TableColumn,
+    Message::NoteLabel,
+    Message::SourceLineOutOfRange,
+    Message::SourceEmpty,
 ];
 
 /// A localizer that rewrites every identifier it is given.

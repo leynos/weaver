@@ -66,21 +66,24 @@ const SENTINEL_PREFIX: &str = "sentinel-";
 
 /// The fewest messages that must differ from `en-US` in a prepared catalogue.
 ///
-/// Every source message has a translated value except the three man-page
-/// headings (`weaver-doc-heading-name`, `-description`, and `-options`) that
-/// some locales share with English; the source has 38 messages, so 35 is the
-/// measured floor. Lower it only with a recorded reason.
+/// Every source message translated before roadmap 13.2.1 has a translated
+/// value except the three man-page headings (`weaver-doc-heading-name`,
+/// `-description`, and `-options`) that some locales share with English; the
+/// pre-13.2.1 source had 38 messages, so 35 is the measured floor. Messages
+/// listed in [`PENDING_TRANSLATION`] are excluded from the count. Lower it
+/// only with a recorded reason.
 const MINIMUM_TRANSLATED_MESSAGES: usize = 35;
 
 /// Source message IDs carried untranslated in every catalogue.
 ///
-/// Roadmap 13.2.1 added the `weaver-render-*` renderer messages. They are
-/// carried in English so the catalogue contract — ID and placeable parity —
-/// holds, and they are excluded from the right-to-left leading-character rule
-/// and from the copy-ratio ratchet until a translator supplies them. Removing
-/// an ID from this list is how a translation is declared complete, so the list
-/// is a worklist, not a permanent exemption. Every entry must name a real
-/// source message; the test below asserts that.
+/// Roadmap 13.2.1 added the `weaver-render-*` renderer messages and the
+/// `--plain` command-help message. They are carried in English so the
+/// catalogue contract — ID and placeable parity — holds, and they are excluded
+/// from the right-to-left leading-character rule and from the copy-ratio
+/// ratchet until a translator supplies them. Removing an ID from this list is
+/// how a translation is declared complete, so the list is a worklist, not a
+/// permanent exemption. Every entry must name a real source message; the test
+/// below asserts that.
 const PENDING_TRANSLATION: &[&str] = &[
     "weaver-render-count-one",
     "weaver-render-count-many",
@@ -96,6 +99,16 @@ const PENDING_TRANSLATION: &[&str] = &[
     "weaver-render-source-not-utf8",
     "weaver-render-source-too-large",
     "weaver-render-source-not-regular",
+    "weaver-command-definitions-get-plain",
+    "weaver-render-table-number",
+    "weaver-render-table-file",
+    "weaver-render-table-line",
+    "weaver-render-table-column",
+    "weaver-render-note-label",
+    "weaver-render-source-line-out-of-range",
+    "weaver-render-source-empty",
+    "weaver-command-definitions-get-width",
+    "weaver-command-definitions-get-color",
 ];
 
 /// Reports whether `id` is awaiting translation.

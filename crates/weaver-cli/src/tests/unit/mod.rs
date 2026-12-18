@@ -33,8 +33,8 @@ use crate::{
     IoStreams,
     OutputContext,
     OutputFormat,
+    OutputMode,
     OutputSettings,
-    ResolvedOutputFormat,
     build_request,
     cli::HumanRenderArgs,
     connect,
@@ -181,15 +181,19 @@ fn test_read_daemon_messages(input: Vec<u8>) -> (Result<i32, AppError>, Vec<u8>,
     let mut stdin = Cursor::new(Vec::new());
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
-    let mut io = IoStreams::new(&mut stdin, &mut stdout, &mut stderr, false);
+    let mut io = IoStreams::new(
+        &mut stdin,
+        &mut stdout,
+        &mut stderr,
+        crate::HostFacts::non_interactive(),
+    );
     let context = OutputContext::new("observe", "get-definition", Vec::new());
     let result = read_daemon_messages(
         &mut cursor,
         &mut io,
         OutputSettings {
-            format: ResolvedOutputFormat::Json,
+            mode: OutputMode::Json,
             context: &context,
-            definitions: None,
         },
     );
     (result, stdout, stderr)
@@ -250,7 +254,12 @@ fn run_with_loader_filters_configuration_arguments() {
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
     let mut stdin = Cursor::new(Vec::new());
-    let mut io = IoStreams::new(&mut stdin, &mut stdout, &mut stderr, false);
+    let mut io = IoStreams::new(
+        &mut stdin,
+        &mut stdout,
+        &mut stderr,
+        crate::HostFacts::non_interactive(),
+    );
     let exit = run_with_loader(
         vec![
             OsString::from("weaver"),
@@ -310,15 +319,19 @@ where
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
     let mut stdin = Cursor::new(Vec::new());
-    let mut io = IoStreams::new(&mut stdin, &mut stdout, &mut stderr, false);
+    let mut io = IoStreams::new(
+        &mut stdin,
+        &mut stdout,
+        &mut stderr,
+        crate::HostFacts::non_interactive(),
+    );
     let context = OutputContext::new("observe", "noop", Vec::new());
     let status = read_daemon_messages(
         &mut connection,
         &mut io,
         OutputSettings {
-            format: ResolvedOutputFormat::Json,
+            mode: OutputMode::Json,
             context: &context,
-            definitions: None,
         },
     )?;
     ensure!(status == 17, "daemon exit status was {status}, expected 17");
@@ -398,5 +411,6 @@ mod bare_invocation;
 mod command_surface;
 mod discoverability;
 mod help_output;
+mod help_surface;
 mod missing_operation_guidance;
 mod version_output;

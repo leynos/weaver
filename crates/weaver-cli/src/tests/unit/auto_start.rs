@@ -61,7 +61,12 @@ fn auto_start_failure_paths(#[case] daemon_binary: &str, #[case] expected_substr
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
     let mut stdin = Cursor::new(Vec::new());
-    let mut io = IoStreams::new(&mut stdin, &mut stdout, &mut stderr, false);
+    let mut io = IoStreams::new(
+        &mut stdin,
+        &mut stdout,
+        &mut stderr,
+        crate::HostFacts::non_interactive(),
+    );
 
     let plan = RenderPlan {
         format: ResolvedOutputFormat::Json,
@@ -118,7 +123,12 @@ fn auto_start_missing_binary_shows_actionable_guidance() {
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
     let mut stdin = Cursor::new(Vec::new());
-    let mut io = IoStreams::new(&mut stdin, &mut stdout, &mut stderr, false);
+    let mut io = IoStreams::new(
+        &mut stdin,
+        &mut stdout,
+        &mut stderr,
+        crate::HostFacts::non_interactive(),
+    );
 
     let plan = RenderPlan {
         format: ResolvedOutputFormat::Json,
@@ -266,7 +276,12 @@ fn auto_start_succeeds_and_proceeds() {
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
     let mut stdin = Cursor::new(Vec::new());
-    let mut io = IoStreams::new(&mut stdin, &mut stdout, &mut stderr, false);
+    let mut io = IoStreams::new(
+        &mut stdin,
+        &mut stdout,
+        &mut stderr,
+        crate::HostFacts::non_interactive(),
+    );
 
     let plan = RenderPlan {
         format: ResolvedOutputFormat::Json,
@@ -314,7 +329,12 @@ fn auto_start_times_out_when_daemon_slow() {
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
     let mut stdin = Cursor::new(Vec::new());
-    let mut io = IoStreams::new(&mut stdin, &mut stdout, &mut stderr, false);
+    let mut io = IoStreams::new(
+        &mut stdin,
+        &mut stdout,
+        &mut stderr,
+        crate::HostFacts::non_interactive(),
+    );
 
     let plan = RenderPlan {
         format: ResolvedOutputFormat::Json,

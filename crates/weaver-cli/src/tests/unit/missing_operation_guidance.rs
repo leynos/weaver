@@ -279,7 +279,12 @@ fn complete_command_still_reports_configuration_failures() {
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
     let mut stdin = Cursor::new(Vec::new());
-    let mut io = IoStreams::new(&mut stdin, &mut stdout, &mut stderr, false);
+    let mut io = IoStreams::new(
+        &mut stdin,
+        &mut stdout,
+        &mut stderr,
+        crate::HostFacts::non_interactive(),
+    );
     let exit = run_with_loader(
         vec![
             OsString::from("weaver"),

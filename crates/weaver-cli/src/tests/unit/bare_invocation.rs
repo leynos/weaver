@@ -168,7 +168,12 @@ fn config_only_invocation_emits_bare_help() {
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
     let mut stdin = Cursor::new(Vec::new());
-    let mut io = IoStreams::new(&mut stdin, &mut stdout, &mut stderr, false);
+    let mut io = IoStreams::new(
+        &mut stdin,
+        &mut stdout,
+        &mut stderr,
+        crate::HostFacts::non_interactive(),
+    );
     let args = vec![
         OsString::from("weaver"),
         OsString::from("--config-path"),

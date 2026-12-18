@@ -7,6 +7,7 @@
 use std::io::Write;
 
 use serde::Serialize;
+use weaver_config::PresentationOverrides;
 
 use crate::{
     AppError,
@@ -32,6 +33,16 @@ pub(crate) struct CommandInvocation {
     /// `operation`, and `arguments` alone, so a presentation flag cannot change
     /// what the daemon is asked to do.
     pub(crate) render: HumanRenderArgs,
+}
+
+impl From<HumanRenderArgs> for PresentationOverrides {
+    fn from(args: HumanRenderArgs) -> Self {
+        Self {
+            plain: args.plain,
+            width: args.width,
+            color: args.color,
+        }
+    }
 }
 
 impl TryFrom<Cli> for CommandInvocation {

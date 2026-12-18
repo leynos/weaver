@@ -6,6 +6,30 @@
 //! command paths, arguments, and localisation identifiers agree across every
 //! rendered documentation surface.
 
+/// The kind of value a command argument accepts.
+///
+/// Each variant is added by the milestone that first gives it a consumer, so
+/// no kind exists before a flag uses it. `EP-M4` adds an integer width and
+/// `EP-M5` an enumeration with possible values.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum ValueKind {
+    /// A required string value, written `--flag <PLACEHOLDER>`.
+    #[default]
+    String,
+    /// A boolean whose value may be omitted, written `--flag[=<BOOL>]`.
+    ///
+    /// A bare flag means `true`; an attached `=false` overrides a lower layer
+    /// that enabled the setting.
+    OptionalBool,
+    /// A bounded unsigned integer, written `--flag <PLACEHOLDER>`.
+    Integer,
+    /// A closed set of values, written `--flag <PLACEHOLDER>`.
+    Enum {
+        /// The accepted spellings, in display order.
+        variants: &'static [&'static str],
+    },
+}
+
 /// One argument accepted by a command-surface node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct CommandArgument {
@@ -13,6 +37,10 @@ pub(crate) struct CommandArgument {
     pub(crate) long: &'static str,
     /// Placeholder displayed for a value-taking flag.
     pub(crate) value_name: Option<&'static str>,
+    /// The kind of value the flag accepts.
+    pub(crate) value_kind: ValueKind,
+    /// Default value, when the flag has one.
+    pub(crate) default: Option<&'static str>,
     /// Whether the runtime parser requires this flag.
     pub(crate) required: bool,
     /// Fluent identifier describing the argument.
@@ -70,6 +98,8 @@ const DEFINITIONS_GET_ARGUMENTS: &[CommandArgument] = &[
     CommandArgument {
         long: "uri",
         value_name: Some("URI"),
+        value_kind: ValueKind::String,
+        default: None,
         required: true,
         help_id: "weaver-command-definitions-get-uri",
         help: "The document URI containing the reference position",
@@ -77,9 +107,40 @@ const DEFINITIONS_GET_ARGUMENTS: &[CommandArgument] = &[
     CommandArgument {
         long: "position",
         value_name: Some("LINE:COLUMN"),
+        value_kind: ValueKind::String,
+        default: None,
         required: true,
         help_id: "weaver-command-definitions-get-position",
         help: "The 1-indexed line:column position to resolve",
+    },
+    CommandArgument {
+        long: "plain",
+        value_name: Some("BOOL"),
+        value_kind: ValueKind::OptionalBool,
+        default: None,
+        required: false,
+        help_id: "weaver-command-definitions-get-plain",
+        help: "Emit labelled plain text with no decoration, colour, or pager",
+    },
+    CommandArgument {
+        long: "width",
+        value_name: Some("COLUMNS"),
+        value_kind: ValueKind::Integer,
+        default: None,
+        required: false,
+        help_id: "weaver-command-definitions-get-width",
+        help: "Fix the render width in terminal columns",
+    },
+    CommandArgument {
+        long: "color",
+        value_name: Some("WHEN"),
+        value_kind: ValueKind::Enum {
+            variants: &["auto", "always", "never"],
+        },
+        default: None,
+        required: false,
+        help_id: "weaver-command-definitions-get-color",
+        help: "When colour is used for human output",
     },
 ];
 

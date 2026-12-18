@@ -56,7 +56,19 @@ use ortho_config::{
     PostMergeContext,
     PostMergeHook,
 };
-pub use presentation::PresentationConfig;
+pub use presentation::{
+    BooleanSettingError,
+    ColorChoice,
+    ColorChoiceError,
+    MAX_OUTPUT_COLUMNS,
+    MIN_OUTPUT_COLUMNS,
+    OutputColumns,
+    OutputColumnsError,
+    PresentationConfig,
+    PresentationError,
+    PresentationOverrides,
+    parse_boolean_setting,
+};
 pub use runtime::{RuntimePaths, RuntimePathsError};
 use serde::{Deserialize, Serialize};
 pub use socket::{SocketEndpoint, SocketParseError, SocketPreparationError};

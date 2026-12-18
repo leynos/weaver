@@ -20,7 +20,6 @@ pub(crate) mod render;
 pub(crate) mod source;
 pub(crate) mod text;
 
-pub(crate) use render::render_locations;
 use weaver_daemon_types::UnknownOperationDetails;
 
 #[cfg(test)]
@@ -46,7 +45,7 @@ use crate::output::{
 
 /// Output format after resolving `auto` based on TTY detection.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ResolvedOutputFormat {
+pub(crate) enum ResolvedOutputFormat {
     /// Human-readable output with source context.
     Human,
     /// Raw JSON payloads.
@@ -56,7 +55,7 @@ pub enum ResolvedOutputFormat {
 impl OutputFormat {
     /// Resolves the output format based on whether stdout is a terminal.
     #[must_use]
-    pub const fn resolve(self, stdout_is_terminal: bool) -> ResolvedOutputFormat {
+    pub(crate) const fn resolve(self, stdout_is_terminal: bool) -> ResolvedOutputFormat {
         match self {
             Self::Auto => {
                 if stdout_is_terminal {
@@ -73,19 +72,19 @@ impl OutputFormat {
 
 /// Context about the command whose output is being rendered.
 #[derive(Clone, Debug)]
-pub struct OutputContext {
+pub(crate) struct OutputContext {
     /// The command domain (for example `observe`).
-    pub domain: String,
+    pub(crate) domain: String,
     /// The operation within the domain.
-    pub operation: String,
+    pub(crate) operation: String,
     /// Raw CLI arguments supplied to the command.
-    pub arguments: Vec<String>,
+    pub(crate) arguments: Vec<String>,
 }
 
 impl OutputContext {
     /// Creates a new output context from command metadata.
     #[must_use]
-    pub fn new(
+    pub(crate) fn new(
         domain: impl Into<String>,
         operation: impl Into<String>,
         arguments: Vec<String>,
