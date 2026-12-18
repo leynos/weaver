@@ -158,15 +158,38 @@ fn ensure_complete(
         .iter()
         .map(|manifest| manifest.commands.len())
         .sum();
-    let counts_agree = coverage.command_references == expected_references
-        && coverage.resolved_command_references == coverage.command_references
-        && coverage.examples_bound == supplied.examples.len();
-    if report.findings.is_empty() && report.status == ValidationStatus::Complete && counts_agree {
+    if is_complete_report(report, expected_references, supplied.examples.len()) {
         return Ok(());
     }
     Err(CompactContextError::SkillValidation {
         message: summarize_report(report, expected_references, supplied.examples.len()),
     })
+}
+
+/// Reports whether a report is clean and its counts agree with the claims.
+///
+/// Early-return guards keep each condition within the lint's branch limit
+/// while naming every check it performs: no findings, complete status,
+/// matching reference counts, and every supplied example bound.
+fn is_complete_report(
+    report: &SkillValidationReport,
+    expected_references: usize,
+    supplied_examples: usize,
+) -> bool {
+    if !report.findings.is_empty() {
+        return false;
+    }
+    if report.status != ValidationStatus::Complete {
+        return false;
+    }
+    let coverage = report.coverage;
+    if coverage.command_references != expected_references {
+        return false;
+    }
+    if coverage.resolved_command_references != coverage.command_references {
+        return false;
+    }
+    coverage.examples_bound == supplied_examples
 }
 
 /// Summarizes a report without quoting argument values or filesystem paths.
