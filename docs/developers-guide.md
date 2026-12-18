@@ -488,10 +488,18 @@ than letting the breakage surface only in a scheduled run. Run it locally with
 ## 7 GitHub Actions runner placement
 
 Each lane sits where the kind of work decides. Every Linux lane runs on
-Ubicloud, at a size its own workload decides. What stays GitHub-hosted is the
-macOS build, which needs hardware Ubicloud do not offer, and the FreeBSD leg,
-which is switched off and so has nothing to measure; there, public-repository
-minutes are free.
+Ubicloud, at a size its own workload decides, with one exception: the release
+dry run, which runs the `metadata` job and both Linux legs on `ubuntu-latest`
+for every trigger except a tag push. What else stays GitHub-hosted is the macOS
+build, which needs hardware Ubicloud do not offer, and the FreeBSD leg, which
+is switched off and so has nothing to measure; there, public-repository minutes
+are free.
+
+The dry run moved to hosted runners because this repository is public, so
+hosted minutes are free, and the queue tail risk is accepted. A tag push keeps
+`ubicloud-standard-2`, and both Linux legs keep the cross build, so the dry run
+still rehearses the tag build. The measurements in 7.1 are the basis for the
+earlier placement of those lanes on Ubicloud.
 
 | Workflow                | Job                 | Trigger                | Runner                                                    | Ceiling  |
 | ----------------------- | ------------------- | ---------------------- | --------------------------------------------------------- | -------- |
