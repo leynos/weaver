@@ -402,8 +402,7 @@ lines over ten files: `projection_tests`, `claim_tests`, `property_tests`,
 `command_ir/tests/invocation_style.rs`, the integration test, and the feature
 file. `control_tests` exists only because the hosted completeness assessment
 found verification obligations the plan names and the first implementation had
-omitted; removing it would restore its 385 lines by dropping required
-coverage.
+omitted; removing it would restore its 385 lines by dropping required coverage.
 
 The plan mandates `rstest`, `proptest`, matcher-based findings assertions and
 `insta` coverage for this milestone; repository policy adds `rstest-bdd`
@@ -454,18 +453,18 @@ current source before repair:
   `weaver daemon definitions get` would have satisfied the pilot key. The key
   now includes the binary segment and is compared exactly.
 - `unique_pilot_record` returned the `PILOT_COMMAND` constant after merely
-  checking that the runtime lookup found *something*, so a future registry entry
-  under the same key could have bound the claim to different capability or skill
-  data. It now returns the resolved record.
+  checking that the runtime lookup found *something*, so a future registry
+  entry under the same key could have bound the claim to different capability
+  or skill data. It now returns the resolved record.
 - The build script published the manual page before validating the compact
-  context, despite a comment claiming the opposite. A failed check could leave a
-  refreshed page behind. Validation now precedes every write.
+  context, despite a comment claiming the opposite. A failed check could leave
+  a refreshed page behind. Validation now precedes every write.
 - The plan named `proptest`, a `Deny` case, capability isolation and duplicate
   and absent pilot controls; the implemented suite had none of them. They are
   now covered by `control_tests.rs` and two `proptest` properties.
 - Coverage was judged by status alone, and diagnostics named only finding codes.
-  Counts are now compared against the supplied claims, and each finding is named
-  by manifest ID, ordinal and code.
+  Counts are now compared against the supplied claims, and each finding is
+  named by manifest ID, ordinal and code.
 
 The v0.12.0 bridge derives child paths from whole application names. The
 canonical Weaver fixture deliberately includes spaces in those names.
