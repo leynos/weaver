@@ -491,7 +491,7 @@ projected tree through
 `cargo_orthohelp::agent_context::bridge_ir_to_agent_context` and checks the
 pilot capability record and its skill claims with
 `cargo_orthohelp::skill_validation::validate`. The module is compiled into the
-build script and its tests only, never into the runtime library.
+build script and its test targets only, never into the runtime library.
 
 Two invariants hold that the display projection alone cannot supply:
 
@@ -499,8 +499,10 @@ Two invariants hold that the display projection alone cannot supply:
   to the inherited path, so a node that carries the display label
   (`definitions get`) would produce one segment where a caller types two. The
   projection therefore takes a private `CommandNameStyle`: human help and the
-  manual page keep `Display`, while the compact consumer selects `Invocation`
-  and gets `weaver definitions get` as three segments.
+  manual page keep the display label (`CommandNameStyle::new(false)`), while
+  the compact consumer selects invocation tokens
+  (`CommandNameStyle::new(true)`) and gets `weaver definitions get` as three
+  segments.
 - **Weaver fields stay outside the generic schema.** Capability, provider
   policy and skill identifiers live on `CommandSurfaceRecord`. The compact
   consumer pairs the bridged `AgentContext` with that record in a private type

@@ -9,7 +9,7 @@
 use camino::Utf8PathBuf;
 use clap_mangen::Man;
 use mockable::{DefaultEnv, Env};
-use weaver_build_util::{manual_date_from_env, out_dir_for_target_profile, write_man_page};
+use weaver_build_util::{manual_date_from_env, out_dir_for_target_profile, write_generated_file};
 
 #[path = "src/cli.rs"]
 mod cli;
@@ -66,6 +66,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // build scripts as well as runtime code.
     let env = DefaultEnv;
 
+    let out_dir_env = env
+        .path_buf("OUT_DIR")
+        .and_then(|path| Utf8PathBuf::from_path_buf(path).ok());
+
+    // Validate the compact agent context *before* manual generation or any
+    // output write. A broken skill claim must fail the build without depending
+    // on help rendering and without leaving a refreshed manual page or context
+    // artefact behind: a failed build's outputs would otherwise be mistaken for
+    // the one the checks approved.
+    //
+    // The artefact is written privately under the build output with the neutral
+    // capability-based generated-file writer, because build scripts may not call
+    // `std::fs` directly. Its path reaches tests only through `cargo:rustc-env`,
+    // never the shipped binary.
+    let build_out_dir = out_dir_env
+        .as_deref()
+        .ok_or("OUT_DIR must be set by Cargo; cannot write the compact agent context.")?;
+    let context_bytes = compact_metadata::build()?;
+
     // The top-level page documents the entire command interface.
     let cmd = help::try_command()?;
     let default_name = cmd
@@ -100,27 +119,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let profile = env
         .string("PROFILE")
         .unwrap_or_else(|| "unknown-profile".into());
-    let out_dir_env = env
-        .path_buf("OUT_DIR")
-        .and_then(|path| Utf8PathBuf::from_path_buf(path).ok());
     let out_dir = out_dir_for_target_profile(&target, &profile, out_dir_env.as_deref());
 
-    // Validate the compact agent context *before* publishing anything. A
-    // broken skill claim must fail the build without leaving a refreshed
-    // manual page or context artefact behind: a failed build's outputs would
-    // otherwise be mistaken for the one the checks approved.
-    //
-    // The artefact is written with the same capability-based writer as the
-    // manual page, because build scripts may not call `std::fs` directly. It
-    // stays inside the build output and is published to tests only through a
-    // `cargo:rustc-env` path, never embedded in the shipped binary.
-    let build_out_dir = out_dir_env
-        .as_deref()
-        .ok_or("OUT_DIR must be set by Cargo; cannot write the compact agent context.")?;
-    let context_bytes = compact_metadata::build()?;
-
-    write_man_page(&buf, &out_dir, &page_name)?;
-    let context_path = write_man_page(&context_bytes, build_out_dir, AGENT_CONTEXT_FILE)?;
+    write_generated_file(&buf, &out_dir, &page_name)?;
+    let context_path = write_generated_file(&context_bytes, build_out_dir, AGENT_CONTEXT_FILE)?;
     println!("cargo:rustc-env={AGENT_CONTEXT_ENV}={context_path}");
 
     Ok(())

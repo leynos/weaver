@@ -133,7 +133,7 @@ fn project_children(
 }
 
 /// Projects one command-tree argument into `OrthoConfig` field metadata.
-fn field_metadata(argument: &CommandArgument) -> FieldMetadata {
+pub(crate) fn field_metadata(argument: &CommandArgument) -> FieldMetadata {
     FieldMetadata {
         name: argument.long.to_owned(),
         help_id: argument.help_id.to_owned(),
@@ -184,6 +184,3 @@ fn sections_metadata() -> SectionsMetadata {
         notes: Vec::new(),
     }
 }
-
-#[cfg(test)]
-mod tests;

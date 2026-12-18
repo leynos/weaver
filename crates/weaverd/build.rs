@@ -6,7 +6,7 @@ use weaver_build_util::{
     manual_date_from_env,
     out_dir_for_target_profile,
     out_dir_from_env,
-    write_man_page,
+    write_generated_file,
 };
 
 /// Environment variables whose change must re-run this script.
@@ -90,7 +90,7 @@ fn render_man_page(fields: &ManPageFields<'_>) -> String {
 /// Also stages the page in `OUT_DIR` for build script consumers, warning on failure.
 fn stage_in_out_dir(man_page: &str, out_dir: Option<&Utf8PathBuf>, page_name: &str) {
     if let Some(extra_dir_path) = out_dir
-        && let Err(err) = write_man_page(man_page.as_bytes(), extra_dir_path, page_name)
+        && let Err(err) = write_generated_file(man_page.as_bytes(), extra_dir_path, page_name)
     {
         println!("cargo:warning=Failed to stage manual page in OUT_DIR ({extra_dir_path}): {err}");
     }
@@ -122,7 +122,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out_dir_env = out_dir_from_env(&env, &mut warnings);
     emit_warnings(warnings);
     let out_dir = out_dir_for_target_profile(&target, &profile, out_dir_env.as_deref());
-    write_man_page(man_page.as_bytes(), &out_dir, &page_name)?;
+    write_generated_file(man_page.as_bytes(), &out_dir, &page_name)?;
 
     stage_in_out_dir(&man_page, out_dir_env.as_ref(), &page_name);
 

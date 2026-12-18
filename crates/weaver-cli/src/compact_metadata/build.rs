@@ -91,7 +91,45 @@ const fn serialize_error(source: ortho_config::serde_json::Error) -> CompactCont
     CompactContextError::Serialize { source }
 }
 
-/// Resolves the pilot record, rejecting an absent or duplicated key.
+/// Resolves the pilot record from an explicit registry and lookup.
+///
+/// Production passes the static registry and the runtime lookup, so the build
+/// remains bound to whatever runtime routing resolves: if a future registry
+/// entry for the same key carries different capability or skill data, the
+/// compact claim and runtime routing cannot diverge. Tests pass synthetic
+/// registries to prove the count guard rejects absent and duplicated entries.
+///
+/// # Errors
+///
+/// Returns [`CompactContextError::PilotRecord`] when `records` does not hold
+/// exactly one record matching the pilot key or `lookup` resolves none.
+pub(crate) fn unique_pilot_record_from<'a, F>(
+    records: &'a [CommandSurfaceRecord],
+    lookup: F,
+) -> Result<&'a CommandSurfaceRecord, CompactContextError>
+where
+    F: Fn(&[&str], &str) -> Option<&'a CommandSurfaceRecord>,
+{
+    let matching = records.iter().filter(|record| is_pilot_key(record)).count();
+    let resolved = lookup(PILOT_COMMAND.resource_path, PILOT_COMMAND.verb);
+    if matching == 1
+        && let Some(record) = resolved
+    {
+        return Ok(record);
+    }
+    Err(CompactContextError::PilotRecord {
+        resource: PILOT_COMMAND.resource_path.join(" "),
+        verb: PILOT_COMMAND.verb.to_owned(),
+        count: matching,
+    })
+}
+
+/// Reports whether a registry entry declares the pilot key.
+fn is_pilot_key(record: &CommandSurfaceRecord) -> bool {
+    record.resource_path == PILOT_COMMAND.resource_path && record.verb == PILOT_COMMAND.verb
+}
+
+/// Resolves the pilot record from the static registry and runtime lookup.
 ///
 /// A first-match lookup would hide a second record declaring the same key, so
 /// the count is established before the record is accepted. The check runs at
@@ -104,27 +142,8 @@ const fn serialize_error(source: ortho_config::serde_json::Error) -> CompactCont
 /// Returns [`CompactContextError::PilotRecord`] when no record matches or more
 /// than one does.
 pub(crate) fn unique_pilot_record() -> Result<&'static CommandSurfaceRecord, CompactContextError> {
-    let matching = READ_ONLY_COMMANDS
-        .iter()
-        .filter(|record| {
-            record.resource_path == PILOT_COMMAND.resource_path && record.verb == PILOT_COMMAND.verb
-        })
-        .count();
-    // `find_read_only_command` is the runtime lookup. Returning *its* record,
-    // not the `PILOT_COMMAND` constant, keeps the build bound to whatever the
-    // runtime adapter actually resolves: if a future registry entry for the
-    // same key carries different capability or skill data, the compact claim
-    // and runtime routing cannot diverge.
-    let resolved = find_read_only_command(PILOT_COMMAND.resource_path, PILOT_COMMAND.verb);
-    if matching == 1
-        && let Some(record) = resolved
-    {
-        return Ok(record);
-    }
-    Err(CompactContextError::PilotRecord {
-        resource: PILOT_COMMAND.resource_path.join(" "),
-        verb: PILOT_COMMAND.verb.to_owned(),
-        count: matching,
+    unique_pilot_record_from(READ_ONLY_COMMANDS, |resource_path, verb| {
+        find_read_only_command(resource_path, verb)
     })
 }
 

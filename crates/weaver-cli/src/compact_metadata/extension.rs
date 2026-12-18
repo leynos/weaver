@@ -127,6 +127,35 @@ impl<'a> WeaverCommandExtension<'a> {
         self
     }
 
+    /// Replaces the command list with copies of the pilot entry at `paths`.
+    ///
+    /// Test-only: builds contexts whose path set differs from the real tree,
+    /// for example only a deeper path sharing the pilot's suffix, or both the
+    /// pilot path and that deeper path. The pilot key is resolved before the
+    /// replacement so the template is always available.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_command_paths(mut self, paths: Vec<Vec<String>>) -> Self {
+        let key = self.pilot_path_key();
+        let template = self
+            .context
+            .commands
+            .iter()
+            .find(|command| command.path == key)
+            .cloned();
+        if let Some(pilot_template) = template {
+            self.context.commands = paths
+                .into_iter()
+                .map(|path| {
+                    let mut command = pilot_template.clone();
+                    command.path = path;
+                    command
+                })
+                .collect();
+        }
+        self
+    }
+
     /// Duplicates the pilot's command entry, simulating an ambiguous surface.
     ///
     /// Production builds a tree with unique paths, so this control is the only

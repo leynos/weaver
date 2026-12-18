@@ -12,17 +12,12 @@ use cargo_orthohelp::{
         EffectiveCommandSurface,
         EffectiveOption,
         ExampleExtraction,
-        ManifestClaims,
         NormalizedExample,
         OptionUse,
         ResolvedAgentPolicy,
-        SkillValidationInput,
         codes,
-        validate,
     },
 };
-use ortho_config::SkillCommandRef;
-use proptest::prelude::*;
 use rstest::rstest;
 
 use super::{
@@ -30,41 +25,58 @@ use super::{
     PILOT_SKILL_ID,
     build_extension,
     check_skill_links,
-    serialize_context,
-    support::{linked_claiming, pilot_path},
+    check_skill_links_with_policy,
+    support::{linked_claiming, manifest_claiming, pilot_path, suffix},
     unique_pilot_record,
+    unique_pilot_record_from,
 };
-use crate::command_surface::{CommandSurfaceRecord, PILOT_COMMAND, READ_ONLY_COMMANDS};
+use crate::command_surface::{
+    CommandSurfaceRecord,
+    DEFINITIONS_GET,
+    PILOT_COMMAND,
+    READ_ONLY_COMMANDS,
+    REFERENCES_LIST,
+};
 
-/// Static capability identifiers for the isolation property.
-///
-/// None equals the pilot's `definition.get`, so each generated case genuinely
-/// replaces the capability and the equality assertions remain meaningful.
-const CAPABILITY_SAMPLES: &[&str] = &[
-    "definition.list",
-    "reference.get",
-    "graph.render",
-    "daemon.status",
-];
+/// Invocation path that shares the pilot's resource-and-verb suffix but is not
+/// the pilot the caller types. It lives under `daemon`, one segment deeper.
+const DEEPER_PATH: &[&str] = &["weaver", "daemon", "definitions", "get"];
 
 #[test]
-fn the_pilot_key_is_not_matched_by_a_deeper_command() {
-    // `weaver daemon definitions get` shares the pilot's resource-and-verb
-    // suffix. Matching only that suffix would bind the capability to this
-    // command when the real pilot was absent, and to both when it was present.
-    const DEEPER: CommandSurfaceRecord = CommandSurfaceRecord {
-        resource_path: &["daemon", "definitions"],
-        verb: "get",
-        ..*PILOT_COMMAND
-    };
+fn a_deeper_command_alone_does_not_satisfy_the_pilot_key() {
+    // `weaver daemon definitions get` ends with the pilot's resource-and-verb
+    // suffix. A suffix matcher would accept it when the root pilot is absent;
+    // the exact key must reject the deeper-only context.
+    let extension = build_extension(PILOT_COMMAND).expect("context must build");
+    let deeper_only = extension.with_command_paths(vec![suffix(DEEPER_PATH)]);
 
-    let error =
-        build_extension(&DEEPER).expect_err("a deeper command must not satisfy the pilot key");
+    let error = check_skill_links(&deeper_only, &[])
+        .expect_err("a deeper command alone must not satisfy the pilot key");
 
     assert!(
         matches!(error, CompactContextError::PilotPathMissing { .. }),
         "expected a missing path, got {error:?}"
     );
+}
+
+#[test]
+fn the_pilot_key_resolves_beside_a_deeper_command() {
+    // With both paths present, an exact-key lookup resolves the root pilot
+    // uniquely; a suffix matcher would see both as matches and call the pilot
+    // ambiguous.
+    let extension = build_extension(PILOT_COMMAND).expect("context must build");
+    let pilot = pilot_path(&extension);
+    let both = extension.with_command_paths(vec![pilot.clone(), suffix(DEEPER_PATH)]);
+    let resolved = both
+        .pilot_path()
+        .expect("the exact pilot key must resolve beside a deeper command");
+
+    assert_eq!(resolved, pilot);
+    let linked =
+        both.with_skill_manifests(vec![manifest_claiming(PILOT_SKILL_ID, &pilot, &["uri"])]);
+    let report = check_skill_links(&linked, &[]).expect("the both-path context must validate");
+
+    assert_eq!(report.coverage.resolved_command_references, 1);
 }
 
 #[rstest]
@@ -125,6 +137,30 @@ fn the_registry_holds_exactly_one_pilot_record() {
 }
 
 #[test]
+fn registries_without_one_pilot_record_are_rejected() {
+    let absent = [REFERENCES_LIST];
+    let duplicated = [DEFINITIONS_GET, DEFINITIONS_GET];
+    let cases: [(&[CommandSurfaceRecord], usize); 2] = [(&absent, 0), (&duplicated, 2)];
+
+    for (registry, expected_count) in cases {
+        let error = unique_pilot_record_from(registry, |resource_path, verb| {
+            registry
+                .iter()
+                .find(|record| record.resource_path == resource_path && record.verb == verb)
+        })
+        .expect_err("a registry not holding one pilot record must fail");
+
+        assert!(
+            matches!(
+                error,
+                CompactContextError::PilotRecord { count, .. } if count == expected_count
+            ),
+            "expected a {expected_count}-count refusal, got {error:?}"
+        );
+    }
+}
+
+#[test]
 fn a_duplicated_pilot_path_is_rejected_as_ambiguous() {
     // The production tree has unique paths, so the ambiguity guard can only be
     // exercised by duplicating an entry. Without this control the count check
@@ -169,17 +205,9 @@ fn surface_with_off_policy_verb(path: &[String]) -> EffectiveCommandSurface {
 fn a_policy_denial_is_reported_under_deny_and_silenced_under_off() {
     let extension = build_extension(PILOT_COMMAND).expect("context must build");
     let path = pilot_path(&extension);
+    let linked =
+        extension.with_skill_manifests(vec![manifest_claiming(PILOT_SKILL_ID, &path, &["uri"])]);
     let surface = surface_with_off_policy_verb(&path);
-    let input = SkillValidationInput {
-        manifests: vec![ManifestClaims {
-            id: PILOT_SKILL_ID.to_owned(),
-            commands: vec![SkillCommandRef {
-                path,
-                flags: vec!["uri".to_owned()],
-            }],
-        }],
-        examples: Vec::new(),
-    };
 
     let deny = ResolvedAgentPolicy {
         mode: PolicyMode::Deny,
@@ -190,22 +218,17 @@ fn a_policy_denial_is_reported_under_deny_and_silenced_under_off() {
         exceptions: Vec::new(),
     };
 
-    let denied = validate(&input, &surface, &deny).expect("surface is unambiguous");
-    let silenced = validate(&input, &surface, &off).expect("surface is unambiguous");
-
+    let error = check_skill_links_with_policy(&linked, &[], &surface, &deny)
+        .expect_err("Deny must report the off-policy verb");
+    let CompactContextError::SkillValidation { message } = error else {
+        panic!("expected a skill validation failure, got {error:?}");
+    };
     assert!(
-        denied
-            .findings
-            .iter()
-            .any(|finding| finding.code == codes::POLICY_NONCANONICAL_VERB),
-        "Deny must report the off-policy verb: {:?}",
-        denied.findings
+        message.contains(codes::POLICY_NONCANONICAL_VERB),
+        "Deny must report the off-policy verb: {message}"
     );
-    assert!(
-        silenced.findings.is_empty(),
-        "Off must silence policy advice while keeping the claim resolved: {:?}",
-        silenced.findings
-    );
+    let silenced = check_skill_links_with_policy(&linked, &[], &surface, &off)
+        .expect("Off must silence policy advice while keeping the claim resolved");
     assert_eq!(
         silenced.coverage.resolved_command_references, 1,
         "the claim itself still resolves; only the advice differs"
@@ -289,97 +312,4 @@ fn a_duplicate_manifest_id_diagnostic_names_both_positions() {
         message.contains("skill.duplicate_manifest_id"),
         "the duplicate must be reported by code: {message}"
     );
-}
-
-proptest! {
-    /// Any *non-empty* subset of the pilot's flags resolves, in any order.
-    ///
-    /// `proptest` is the plan's named mechanism for varying declaration order
-    /// and flag subsets. The empty subset is excluded on purpose: a manifest
-    /// declaring no command cites no pilot path, so `check_declared_links`
-    /// rightly refuses it with `PilotPathNotCited`. That is a separate rule
-    /// with its own control, not a failure of subset resolution.
-    #[test]
-    fn every_non_empty_flag_subset_and_order_resolves(
-        use_uri in any::<bool>(),
-        use_position in any::<bool>(),
-        uri_first in any::<bool>(),
-    ) {
-        prop_assume!(use_uri || use_position);
-        let mut flags = Vec::new();
-        if use_uri { flags.push("uri"); }
-        if use_position { flags.push("position"); }
-        let extension = build_extension(PILOT_COMMAND).expect("context must build");
-        let path = pilot_path(&extension);
-        let mut references = flags
-            .iter()
-            .map(|flag| SkillCommandRef {
-                path: path.clone(),
-                flags: vec![(*flag).to_owned()],
-            })
-            .collect::<Vec<_>>();
-        if !uri_first { references.reverse(); }
-        let manifest = ortho_config::SkillManifest {
-            id: PILOT_SKILL_ID.to_owned(),
-            path: "fixtures/definition/pilot/SKILL.md".into(),
-            manifest_schema_version: "v1".to_owned(),
-            commands: references,
-        };
-
-        let report = check_skill_links(&extension.with_skill_manifests(vec![manifest]), &[])
-            .expect("every non-empty subset must resolve");
-
-        prop_assert_eq!(report.coverage.command_references, flags.len());
-        prop_assert_eq!(report.coverage.resolved_command_references, flags.len());
-    }
-
-    /// A manifest that declares no command is refused as uncited.
-    ///
-    /// This is the empty-subset case the property above excludes, kept as its
-    /// own control so the exclusion is explained rather than merely skipped.
-    #[test]
-    fn an_empty_declaration_is_refused_as_uncited(_unused in any::<bool>()) {
-        let extension = build_extension(PILOT_COMMAND).expect("context must build");
-        let manifest = ortho_config::SkillManifest {
-            id: PILOT_SKILL_ID.to_owned(),
-            path: "fixtures/definition/pilot/SKILL.md".into(),
-            manifest_schema_version: "v1".to_owned(),
-            commands: Vec::new(),
-        };
-
-        let error = check_skill_links(&extension.with_skill_manifests(vec![manifest]), &[])
-            .expect_err("a declaration citing no path must be refused");
-
-        prop_assert!(
-            matches!(error, CompactContextError::PilotPathNotCited { .. }),
-            "expected a citation refusal, got {error:?}"
-        );
-    }
-
-    /// Changing a capability field cannot change the generic command data.
-    ///
-    /// The capability is drawn from a fixed set of static identifiers rather
-    /// than generated text: `CommandSurfaceRecord` borrows `&'static str`, so a
-    /// generated string would have to be leaked per case, and none of these
-    /// values equals the pilot's own capability, which keeps the assertion that
-    /// the record really changed meaningful.
-    #[test]
-    fn capability_changes_leave_generic_commands_unchanged(
-        capability in prop::sample::select(CAPABILITY_SAMPLES),
-    ) {
-        let baseline = build_extension(PILOT_COMMAND).expect("context must build");
-        let altered_record = CommandSurfaceRecord {
-            capability_id: capability,
-            ..*PILOT_COMMAND
-        };
-        let altered = build_extension(&altered_record).expect("context must build");
-
-        // The plan requires identical *generic JSON*: serialize both documents
-        // so the assertion covers the wire form a consumer actually reads, not
-        // merely the in-memory struct.
-        let baseline_json = serialize_context(baseline.context()).expect("baseline serializes");
-        let altered_json = serialize_context(altered.context()).expect("altered serializes");
-        prop_assert_eq!(&baseline_json, &altered_json);
-        prop_assert_ne!(baseline.record().capability_id, altered.record().capability_id);
-    }
 }

@@ -18,6 +18,8 @@ mod actionable_guidance;
 mod cli;
 mod command;
 mod command_ir;
+#[cfg(test)]
+mod command_ir_tests;
 mod command_surface;
 #[path = "command_surface/tree.rs"]
 mod command_tree;

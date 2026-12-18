@@ -45,25 +45,61 @@ pub(crate) fn check_skill_links(
     // built; the surface itself carries every command, not only the pilot.
     let path = extension.pilot_path()?;
     check_declared_links(extension, &path)?;
-    let manifests = claims_for(extension);
-    let input = SkillValidationInput {
-        manifests,
-        examples: examples.to_vec(),
-    };
     // The CLI has no flag that applies at every level: its configuration flags
     // are split off before parsing and honoured only ahead of the command
     // tokens. Declaring no global keeps the surface honest, so a claim naming a
     // root-only flag on the pilot is reported rather than validated.
     let surface = EffectiveCommandSurface::from_agent_context(extension.context(), &[]);
-    debug_assert!(
-        !surface_offers_root_only_flags(&surface),
-        "a root-only configuration flag must not appear on a command surface",
-    );
     let policy = ResolvedAgentPolicy {
         mode: PolicyMode::Off,
         exceptions: Vec::new(),
     };
-    let report = validate(&input, &surface, &policy)?;
+    run_validation(extension, examples, &surface, &policy)
+}
+
+/// Runs validation against an injected surface and policy.
+///
+/// Test-only: production builds the surface from the context and runs with
+/// [`PolicyMode::Off`]. Behavioural scenarios pass an explicit off-policy
+/// surface with [`PolicyMode::Deny`] to exercise the policy finding path.
+///
+/// # Errors
+///
+/// As [`check_skill_links`].
+#[cfg(test)]
+pub(crate) fn check_skill_links_with_policy(
+    extension: &WeaverCommandExtension<'_>,
+    examples: &[NormalizedExample],
+    surface: &EffectiveCommandSurface,
+    policy: &ResolvedAgentPolicy,
+) -> Result<SkillValidationReport, CompactContextError> {
+    let path = extension.pilot_path()?;
+    check_declared_links(extension, &path)?;
+    run_validation(extension, examples, surface, policy)
+}
+
+/// Validates the declared claims against `surface` under `policy`.
+///
+/// # Errors
+///
+/// Returns [`CompactContextError::Surface`] for an ambiguous surface and
+/// [`CompactContextError::SkillValidation`] for findings or partial coverage.
+fn run_validation(
+    extension: &WeaverCommandExtension<'_>,
+    examples: &[NormalizedExample],
+    surface: &EffectiveCommandSurface,
+    policy: &ResolvedAgentPolicy,
+) -> Result<SkillValidationReport, CompactContextError> {
+    let manifests = claims_for(extension);
+    let input = SkillValidationInput {
+        manifests,
+        examples: examples.to_vec(),
+    };
+    debug_assert!(
+        !surface_offers_root_only_flags(surface),
+        "a root-only configuration flag must not appear on a command surface",
+    );
+    let report = validate(&input, surface, policy)?;
     ensure_complete(&report, &input)?;
     Ok(report)
 }

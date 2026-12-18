@@ -16,7 +16,15 @@ use super::{
     build,
     build_extension,
     pilot_capability,
-    support::{EXPECTED_PATHS, expected_paths, pilot_path, shipped_extension, suffix},
+    serialize_context,
+    support::{
+        EXPECTED_PATHS,
+        expected_paths,
+        linked_claiming,
+        pilot_path,
+        shipped_extension,
+        suffix,
+    },
     unique_pilot_record,
 };
 use crate::command_surface::{CommandSurfaceRecord, PILOT_COMMAND, ProviderPolicy};
@@ -188,4 +196,16 @@ fn shipped_compact_document_matches_its_snapshot() {
     let text = String::from_utf8(bytes).expect("the artefact must be UTF-8");
 
     insta::assert_snapshot!("shipped_compact_context", text);
+}
+
+/// The linked document has its own focused snapshot beside the empty one, so
+/// a manifest field or command-claim change is visible without making the
+/// shipped snapshot depend on a fixture declaration.
+#[test]
+fn linked_compact_document_matches_its_snapshot() {
+    let linked = linked_claiming(&["uri", "position"]);
+    let bytes = serialize_context(linked.context()).expect("linked context must serialize");
+    let text = String::from_utf8(bytes).expect("the linked artefact must be UTF-8");
+
+    insta::assert_snapshot!("linked_compact_context", text);
 }

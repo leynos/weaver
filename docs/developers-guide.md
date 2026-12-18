@@ -1328,21 +1328,30 @@ CLI and daemon adapters must not repeat the normalization.
 included by `build.rs` with `#[path]` and by the library's test build; it is
 not part of the runtime library. Its files divide by responsibility:
 
-- `build.rs` — project with `CommandNameStyle::Invocation`, bridge, resolve the
+- `build.rs` — project with `CommandNameStyle::new(true)`, bridge, resolve the
   unique pilot record, serialize.
 - `check.rs` — the declared-link rules and the upstream `validate` call.
 - `extension.rs` — the private pairing of `AgentContext` with the pilot record.
 - `errors.rs` — the failure vocabulary.
-- `support.rs`, `claim_tests.rs`, `projection_tests.rs`, `property_tests.rs` —
-  test fixtures and cases.
+- `production.rs` — the production root, included by the build script and
+  tests. `mod.rs` mounts it and owns the unit-test modules: `support.rs`,
+  `claim_tests.rs`, `projection_tests.rs`, `property_tests.rs` and
+  `control_tests.rs`. Keeping tests in `mod.rs` means a target that includes
+  `production.rs` directly does not repeat them and their module paths stay
+  stable.
+- `tests/compact_metadata.rs` — the integration target. It includes
+  `production.rs` by `#[path]`, reads the shipped artefact, and binds the
+  `rstest-bdd` scenarios in `tests/features/compact_metadata.feature` to the
+  real builder and checker with injected inputs.
 
-The build writes `OUT_DIR/agent-context.json` only after validation succeeds
-and publishes the path through `cargo:rustc-env=WEAVER_AGENT_CONTEXT_PATH`,
-which `crates/weaver-cli/tests/compact_metadata.rs` reads to assert against the
-real artefact. Regeneration is deterministic. It runs as part of any Cargo
-build of `weaver-cli`; the script re-executes when `src/command_surface/mod.rs`,
-`src/command_ir/mod.rs`, or `src/compact_metadata/mod.rs` changes, because
-each is a registered `cargo:rerun-if-changed` input. Formatting targets such as
+The build validates the compact context before manual generation or any output
+write, then writes `OUT_DIR/agent-context.json` and publishes the path through
+`cargo:rustc-env=WEAVER_AGENT_CONTEXT_PATH`. `weaver_build_util`'s neutral
+`write_generated_file` writer serves both the manual page and this artefact.
+Regeneration is deterministic. It runs as part of any Cargo build of
+`weaver-cli`; the script re-executes when `src/command_surface/mod.rs`,
+`src/command_ir/mod.rs`, or `src/compact_metadata/mod.rs` changes, because each
+is a registered `cargo:rerun-if-changed` input. Formatting targets such as
 `make fmt` never run it, since they do not invoke the compiler.
 
 Ownership and re-use are deliberately narrow. The module has no callers outside
