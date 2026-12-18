@@ -2,5 +2,6 @@
 //! supporting harness utilities such as fake daemons.
 
 mod behaviour;
+mod behaviour_human;
 pub(crate) mod support;
 mod unit;

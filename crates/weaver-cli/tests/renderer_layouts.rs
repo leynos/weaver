@@ -137,8 +137,8 @@ fn plain_selects_the_labelled_layout() {
         "plain output carries the labelled heading: {stdout:?}"
     );
     assert!(
-        stdout.contains("File: file:///nonexistent.rs"),
-        "plain output labels the path: {stdout:?}"
+        stdout.contains("File: /nonexistent.rs"),
+        "plain output labels the resolved path: {stdout:?}"
     );
     assert!(
         stdout.contains("Line: 1") && stdout.contains("Column: 1"),

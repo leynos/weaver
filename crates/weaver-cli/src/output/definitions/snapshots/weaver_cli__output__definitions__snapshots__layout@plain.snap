@@ -1,0 +1,25 @@
+---
+source: crates/weaver-cli/src/output/definitions/snapshots.rs
+expression: output
+---
+2 definitions
+
+Definition 1 of 2
+File: /work/src/settings/config.rs
+Line: 42
+Column: 8
+Source line 40: /// Loads settings.
+Source line 41: #[must_use]
+Source line 42 (definition): pub fn load() -> Settings {
+Source line 43:     Settings::default()
+Source line 44: }
+
+Definition 2 of 2
+File: /work/src/settings/legacy.rs
+Line: 7
+Column: 5
+Source line 5: fn legacy() {
+Source line 6:     call();
+Source line 7 (definition):     result
+Source line 8: }
+Source line 9: // 9

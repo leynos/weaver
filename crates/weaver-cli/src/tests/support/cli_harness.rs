@@ -52,7 +52,12 @@ pub(crate) fn run_with_panicking_loader(args: Vec<OsString>) -> (ExitCode, Vec<u
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
     let mut stdin = io::Cursor::new(Vec::new());
-    let mut io_streams = IoStreams::new(&mut stdin, &mut stdout, &mut stderr, false);
+    let mut io_streams = IoStreams::new(
+        &mut stdin,
+        &mut stdout,
+        &mut stderr,
+        crate::HostFacts::non_interactive(),
+    );
     let exit = run_with_loader(args, &mut io_streams, &PanickingLoader);
     (exit, stdout, stderr)
 }

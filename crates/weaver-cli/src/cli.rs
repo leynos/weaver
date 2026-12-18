@@ -4,6 +4,7 @@
 //! both the runtime parser and the build script for manpage generation.
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use weaver_config::{ColorChoice, OutputColumns};
 
 /// Output format selection for domain command responses.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
@@ -119,8 +120,28 @@ pub(crate) struct HumanRenderArgs {
     ///
     /// Wins over every other presentation setting. Supply `--plain=false` to
     /// override a configuration file that enabled it.
-    #[arg(long, value_name = "BOOL", num_args = 0..=1, default_missing_value = "true")]
+    #[arg(
+        long,
+        value_name = "BOOL",
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "true",
+        value_parser = weaver_config::parse_boolean_setting
+    )]
     pub(crate) plain: Option<bool>,
+    /// Fix the render width in terminal columns.
+    ///
+    /// Accepted values are 20 to 65535. When omitted, the width comes from
+    /// the configuration layers, then the terminal, then `COLUMNS`.
+    #[arg(long, value_name = "COLUMNS")]
+    pub(crate) width: Option<OutputColumns>,
+    /// When colour is used for human output.
+    ///
+    /// `auto` follows the terminal, `NO_COLOR`, and `TERM`. `always` forces
+    /// colour unless `--plain` is set, and works outside a terminal too.
+    /// `never` removes colour.
+    #[arg(long, value_enum, value_name = "WHEN")]
+    pub(crate) color: Option<ColorChoice>,
 }
 
 /// Daemon lifecycle actions.

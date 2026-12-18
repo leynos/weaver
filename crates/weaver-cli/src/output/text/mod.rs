@@ -29,7 +29,7 @@ mod fit;
 
 use std::ops::Range;
 
-pub(crate) use self::fit::wrap;
+pub(crate) use self::fit::{window, wrap};
 
 /// Number of cells a tab advances to.
 ///
@@ -90,20 +90,107 @@ impl SafeText {
     pub(crate) const fn pieces(&self) -> &[Piece] { self.pieces.as_slice() }
 
     /// Returns the text of `piece`.
+    #[cfg(test)]
     pub(crate) fn piece_text(&self, piece: &Piece) -> &str {
         self.text.get(piece.bytes.clone()).unwrap_or_default()
     }
 
     /// Returns the display width of the whole line in terminal cells.
-    ///
-    /// The layout that consumes widths arrives with `EP-M4`, so the accessor
-    /// is compiled only for the tests that measure pieces until then.
-    #[cfg(test)]
     pub(crate) fn width(&self) -> usize { self.pieces.iter().map(Piece::width).sum() }
 
     /// Reports whether the line has no pieces.
-    #[cfg(test)]
     pub(crate) const fn is_empty(&self) -> bool { self.pieces.is_empty() }
+
+    /// Concatenates `parts` into one safe text.
+    ///
+    /// Pieces keep their widths and source-unit ranges, with byte and unit
+    /// offsets shifted so the result is one well-formed [`SafeText`].
+    pub(crate) fn concat(parts: &[&Self]) -> Self {
+        let mut text = String::new();
+        let mut pieces = Vec::new();
+        let mut unit_offset = 0usize;
+        for part in parts {
+            let byte_offset = text.len();
+            text.push_str(part.as_str());
+            for piece in &part.pieces {
+                pieces.push(Piece {
+                    bytes: byte_offset + piece.bytes.start..byte_offset + piece.bytes.end,
+                    width: piece.width,
+                    units: unit_offset + piece.units.start..unit_offset + piece.units.end,
+                });
+            }
+            unit_offset += part.units();
+        }
+        Self { text, pieces }
+    }
+
+    /// Returns the sub-range of pieces selected by `range`.
+    ///
+    /// Out-of-range indices are clamped, matching slice semantics elsewhere in
+    /// the renderer, so a window computed against one list cannot panic when
+    /// applied to a shorter one.
+    pub(crate) fn slice(&self, range: Range<usize>) -> Self {
+        let len = self.pieces.len();
+        let start = range.start.min(len);
+        let end = range.end.min(len).max(start);
+        let mut first_byte = None;
+        let mut last_byte = 0usize;
+        let mut pieces = Vec::new();
+        let mut unit_base = None;
+        for piece in self.pieces.get(start..end).unwrap_or_default() {
+            let bytes = piece.bytes.clone();
+            if first_byte.is_none() {
+                first_byte = Some(bytes.start);
+                unit_base = Some(piece.units.start);
+            }
+            last_byte = bytes.end;
+            let base = unit_base.unwrap_or(0);
+            pieces.push(Piece {
+                bytes: bytes.start - first_byte.unwrap_or(0)..bytes.end - first_byte.unwrap_or(0),
+                width: piece.width,
+                units: piece.units.start - base..piece.units.end - base,
+            });
+        }
+        let text = first_byte
+            .and_then(|start| self.text.get(start..last_byte))
+            .unwrap_or_default()
+            .to_owned();
+        Self { text, pieces }
+    }
+
+    /// Returns the source UTF-16 units covered by this text.
+    pub(crate) fn units(&self) -> usize { self.pieces.last().map_or(0, |piece| piece.units.end) }
+
+    /// Returns the display column at which `column` (1-indexed UTF-16 units)
+    /// lies, measured through this text's pieces.
+    ///
+    /// The column is that of the first piece representing the target unit,
+    /// which for a target inside the second UTF-16 unit of an astral scalar is
+    /// still the cell holding that scalar. A target at or past the end marks
+    /// the cell after the last piece, so an out-of-range column still points
+    /// at the line's end.
+    pub(crate) fn cell_offset(&self, column: u32) -> usize {
+        let focus = self.target_piece(column);
+        self.pieces
+            .get(..focus)
+            .unwrap_or_default()
+            .iter()
+            .map(Piece::width)
+            .sum()
+    }
+
+    /// Returns the index of the first piece representing `column`'s target
+    /// UTF-16 unit, or the piece count when the column is at or past the end.
+    ///
+    /// This is the focus index [`window`] expects: a caret drawn immediately
+    /// before that piece sits in the target's cell.
+    pub(crate) fn target_piece(&self, column: u32) -> usize {
+        let target = usize::try_from(column.saturating_sub(1)).unwrap_or(usize::MAX);
+        self.pieces
+            .iter()
+            .position(|piece| piece.units.start <= target && target < piece.units.end)
+            .unwrap_or(self.pieces.len())
+    }
 }
 
 /// Neutralizes one line of foreign text into terminal-safe pieces.

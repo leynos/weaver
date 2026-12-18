@@ -30,6 +30,7 @@ weaver-test-macros = { path = "../weaver-test-macros" }
 
 [target.'cfg(unix)'.dev-dependencies]
 nix = { version = "0.31", features = ["signal"] }
+rustix = { workspace = true, features = ["fs", "pty", "termios", "process"] }
 
 [lints]
 workspace = true

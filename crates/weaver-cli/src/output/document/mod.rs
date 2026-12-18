@@ -27,14 +27,14 @@ use crate::output::text::SafeText;
 /// Meaning never depends on a role: a caret is also marked by the `^` glyph and
 /// a note by the word `note`. The roles exist so colour can be applied and
 /// erased symmetrically.
-///
-/// The heading and file-header roles belong to the table and labelled layouts,
-/// which arrive with `EP-M4`; they are absent here so that no variant exists
-/// before its first producer, as the boundary rule requires.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Role {
     /// Unstyled body text.
     Plain,
+    /// A heading: the count, the table headings, or a location header.
+    Heading,
+    /// A file header above a context block.
+    FileHeader,
     /// A caret and its label.
     Caret,
     /// A note explaining why something could not be shown.
@@ -44,11 +44,13 @@ pub(crate) enum Role {
 impl Role {
     /// Returns the SGR sequence that opens this role's style.
     ///
-    /// Column ordering matches Table 4 of the plan: caret bold green, note
-    /// yellow.
+    /// Column ordering matches Table 4 of the plan: heading bold, file header
+    /// bold cyan, caret bold green, note yellow.
     const fn opening(self) -> &'static str {
         match self {
             Self::Plain => "",
+            Self::Heading => "\u{1b}[1m",
+            Self::FileHeader => "\u{1b}[1;36m",
             Self::Caret => "\u{1b}[1;32m",
             Self::Note => "\u{1b}[33m",
         }
@@ -87,15 +89,30 @@ pub(crate) struct Line {
 
 impl Line {
     /// Appends every span of this line to `output`.
+    ///
+    /// Adjacent spans of the same role share one opening and one reset, so a
+    /// caret and its label are one styled run and the visible text between
+    /// them stays contiguous.
     fn paint_into(&self, output: &mut String, styled: bool) {
-        for span in &self.spans {
-            if styled {
-                output.push_str(span.role.opening());
-                output.push_str(span.text.as_str());
-                output.push_str(span.role.closing());
-            } else {
+        if !styled {
+            for span in &self.spans {
                 output.push_str(span.text.as_str());
             }
+            return;
+        }
+        let mut open_role: Option<Role> = None;
+        for span in &self.spans {
+            if open_role != Some(span.role) {
+                if let Some(previous) = open_role {
+                    output.push_str(previous.closing());
+                }
+                output.push_str(span.role.opening());
+                open_role = Some(span.role);
+            }
+            output.push_str(span.text.as_str());
+        }
+        if let Some(role) = open_role {
+            output.push_str(role.closing());
         }
     }
 

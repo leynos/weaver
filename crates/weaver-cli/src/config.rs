@@ -4,12 +4,14 @@
 //! loader only receives supported flags while the main runtime can operate on
 //! the remaining command tokens.
 
-use std::ffi::{OsStr, OsString};
+use std::{
+    ffi::{OsStr, OsString},
+    sync::Arc,
+};
 
-use ortho_config::OrthoConfig as _;
-use weaver_config::{Config, PresentationConfig};
+use weaver_config::{Config, PresentationConfig, PresentationOverrides};
 
-use crate::{AppError, cli::HumanRenderArgs};
+use crate::AppError;
 
 /// Source of loaded configuration for one CLI invocation.
 pub(crate) trait ConfigLoader {
@@ -39,12 +41,14 @@ pub(crate) trait ConfigLoader {
     fn load_presentation(
         &self,
         _args: &[OsString],
-        _overrides: HumanRenderArgs,
+        overrides: &PresentationOverrides,
     ) -> Result<PresentationConfig, AppError> {
-        // A loader that has no presentation sources reports the default, which
-        // keeps every existing test loader compiling without a stub. The
-        // production loader overrides this.
-        Ok(PresentationConfig::default())
+        // A loader that has no presentation sources reports the default plus
+        // any command-line override, which keeps every existing test loader
+        // compiling without a stub. The production loader overrides this.
+        let mut config = PresentationConfig::default();
+        config.apply_overrides(overrides);
+        Ok(config)
     }
 }
 
@@ -71,7 +75,7 @@ impl ConfigLoader for OrthoConfigLoader {
     fn load_presentation(
         &self,
         args: &[OsString],
-        overrides: HumanRenderArgs,
+        overrides: &PresentationOverrides,
     ) -> Result<PresentationConfig, AppError> {
         // The derived loader owns file and environment discovery, but it must
         // see only the arguments its own parser accepts. The program name and
@@ -79,15 +83,15 @@ impl ConfigLoader for OrthoConfigLoader {
         // flag belongs to the shared schema and would be rejected here, so it
         // is filtered out rather than passed through.
         let presentation_arguments = config_path_arguments(args);
-        // The CLI flag is applied last, matching the documented precedence
+        // The CLI flags are applied last, matching the documented precedence
         // where a supplied flag wins over a file. An absent flag leaves the
         // base untouched.
-        let mut config = PresentationConfig::load_from_iter(presentation_arguments)
-            .map_err(|error| AppError::LoadPresentation(error.to_string()))?;
-        if let Some(plain) = overrides.plain {
-            config.plain = plain;
-        }
-        Ok(config)
+        PresentationConfig::load_layered(
+            presentation_arguments,
+            Arc::new(ortho_config::ProcessEnv),
+            overrides,
+        )
+        .map_err(AppError::LoadPresentation)
     }
 }
 

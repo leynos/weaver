@@ -6,44 +6,41 @@
 
 mod cli_harness;
 mod fake_daemon;
+mod helpers;
 mod lifecycle;
+mod loader;
 
 use std::{
-    cell::RefCell,
+    collections::HashMap,
     ffi::OsString,
-    io,
     path::{Component, PathBuf},
     process::ExitCode,
+    sync::Arc,
 };
 
 use anyhow::{Context, Result, ensure};
-use cap_std::fs::Dir;
 pub(crate) use cli_harness::{EXPECTED_SHARED_CONFIG_HELP_FLAGS, run_with_panicking_loader};
 #[cfg(unix)]
 pub(super) use fake_daemon::accept_unix_connection;
 pub(super) use fake_daemon::{FakeDaemon, accept_tcp_connection, respond_to_request};
+pub(crate) use helpers::{
+    daemon_lines_for_stderr,
+    daemon_lines_for_stdout,
+    decode_utf8,
+    default_daemon_lines,
+    ensure_relative_dirs,
+    read_fixture,
+    world,
+    write_test_file,
+};
 pub(super) use lifecycle::{LifecycleCall, TestLifecycle};
 pub(crate) use lifecycle::{temp_paths, write_health_json, write_health_snapshot};
-use rstest::fixture;
+pub(crate) use loader::{PseudoLocalizer, StaticConfigLoader};
 use tempfile::TempDir;
 use url::Url;
 use weaver_config::{CapabilityDirective, CapabilityOverride, Config, SocketEndpoint};
-use weaver_test_macros::allow_fixture_expansion_lints;
 
-use crate::{AppError, ConfigLoader, IoStreams, lifecycle::LifecycleError, run_with_daemon_binary};
-
-/// A config loader that returns a fixed configuration for tests.
-pub(super) struct StaticConfigLoader {
-    config: Config,
-}
-
-impl StaticConfigLoader {
-    pub(super) fn new(config: Config) -> Self { Self { config } }
-}
-
-impl ConfigLoader for StaticConfigLoader {
-    fn load(&self, _args: &[OsString]) -> Result<Config, AppError> { Ok(self.config.clone()) }
-}
+use crate::{IoStreams, lifecycle::LifecycleError, run_with_daemon_binary};
 
 /// Test world holding CLI state, daemon instance, and captured output.
 #[derive(Default)]
@@ -54,6 +51,20 @@ pub(super) struct TestWorld {
     pub stdout: Vec<u8>,
     /// Controls whether stdout is treated as a terminal for output selection.
     pub stdout_is_terminal: bool,
+    /// Terminal width reported when stdout is a terminal.
+    pub terminal_columns: Option<u16>,
+    /// Environment variables visible to the presentation layers and host facts.
+    pub environment: HashMap<String, String>,
+    /// Inject the pseudo-locale localizer into the run.
+    pub pseudo_locale: bool,
+    /// Response lines a scenario prepared for its next daemon start.
+    pub pending_daemon_lines: Option<Vec<String>>,
+    /// Start an idle daemon that records but never answers a connection.
+    pub idle_daemon: bool,
+    /// Configuration file path used when an invalid width came from a file.
+    pub last_config_file: Option<String>,
+    /// Keeps a scenario's configuration directory alive for its run.
+    pub config_temp_dir: Option<TempDir>,
     pub stderr: Vec<u8>,
     pub exit_code: Option<ExitCode>,
     pub requests: Vec<String>,
@@ -158,23 +169,41 @@ impl TestWorld {
         self.stdout.clear();
         self.stderr.clear();
         self.requests.clear();
-        let args = Self::build_args(command);
-        let loader = StaticConfigLoader::new(self.config.clone());
+        self.ensure_daemon_started()?;
+        let mut args = Self::build_args(command);
+        self.append_definition_location(&mut args)?;
+        let isolation = tempfile::tempdir()?;
+        let presentation_env = Arc::new(self.build_presentation_env(isolation.path()));
+        let loader = StaticConfigLoader::new(self.config.clone(), presentation_env);
         let daemon_binary = self.daemon_binary.as_deref();
         let mut input = std::io::Cursor::new(self.stdin.clone());
-        let mut io = IoStreams::new(
-            &mut input,
-            &mut self.stdout,
-            &mut self.stderr,
-            self.stdout_is_terminal,
-        );
-        let localizer = ortho_config::NoOpLocalizer;
+        let facts = self.host_facts();
+        let mut io = IoStreams::new(&mut input, &mut self.stdout, &mut self.stderr, facts);
+        let pseudo = PseudoLocalizer;
+        // The default localizer is the embedded en-US catalogue, as in the
+        // binary: `NoOpLocalizer` returns the raw fallback text, whose Fluent
+        // placeholders (`{$count}`) are not interpolated.
+        let english = if self.pseudo_locale {
+            None
+        } else {
+            Some(
+                crate::localizer::try_build_localizer().expect("the embedded catalogue must parse"),
+            )
+        };
+        let localizer: &dyn ortho_config::Localizer = if self.pseudo_locale {
+            &pseudo
+        } else {
+            english
+                .as_ref()
+                .map(|built| built as &dyn ortho_config::Localizer)
+                .unwrap_or(&ortho_config::NoOpLocalizer)
+        };
         let exit = run_with_daemon_binary(
             args,
             &mut io,
             &loader,
             daemon_binary,
-            &localizer,
+            localizer,
             |invocation, context, output| self.lifecycle.handle(&invocation, context, output),
         );
         self.exit_code = Some(exit);
@@ -185,7 +214,92 @@ impl TestWorld {
         Ok(())
     }
 
+    /// Starts the prepared or idle daemon for a `When` step when none is running.
+    fn ensure_daemon_started(&mut self) -> Result<()> {
+        if self.daemon.is_some() {
+            return Ok(());
+        }
+        if self.idle_daemon {
+            let daemon = FakeDaemon::spawn_idle()?;
+            self.config.daemon_socket = SocketEndpoint::tcp("127.0.0.1", daemon.port());
+            self.daemon = Some(daemon);
+        } else if let Some(lines) = self.pending_daemon_lines.clone() {
+            self.start_daemon_with_lines(lines)?;
+        }
+        Ok(())
+    }
+
+    /// Builds the isolated environment presentation layers read from.
+    fn build_presentation_env(&self, isolation: &std::path::Path) -> ortho_config::MapEnv {
+        let mut environment = ortho_config::MapEnv::new()
+            .with_current_dir(isolation)
+            .with_var("HOME", isolation)
+            .with_var("XDG_CONFIG_HOME", isolation.join("xdg-config"));
+        for (key, value) in &self.environment {
+            environment = environment.with_var(key, value);
+        }
+        environment
+    }
+
     pub fn set_stdin(&mut self, data: &str) { self.stdin = data.as_bytes().to_vec(); }
+
+    /// Builds the host facts the CLI would probe for this test world.
+    fn host_facts(&self) -> crate::HostFacts {
+        struct Probe {
+            is_tty: bool,
+            columns: u16,
+        }
+        impl crate::StreamProbe for Probe {
+            fn is_terminal(&self, stream: crate::StandardStream) -> bool {
+                self.is_tty && stream == crate::StandardStream::Output
+            }
+            fn size(&self, stream: crate::StandardStream) -> Option<(u16, u16)> {
+                (self.is_tty && stream == crate::StandardStream::Output)
+                    .then_some((self.columns, 24))
+            }
+        }
+        let mut values: HashMap<String, String> = HashMap::new();
+        if self.stdout_is_terminal {
+            values.insert(String::from("TERM"), String::from("xterm-256color"));
+            values.insert(String::from("LANG"), String::from("en_GB.UTF-8"));
+        }
+        for (key, value) in &self.environment {
+            values.insert(key.clone(), value.clone());
+        }
+        let mut environment = mockable::MockEnv::new();
+        environment
+            .expect_string()
+            .returning(move |key| values.get(key).cloned());
+        crate::HostFacts::probe(
+            &environment,
+            &Probe {
+                is_tty: self.stdout_is_terminal,
+                columns: self.terminal_columns.unwrap_or(80),
+            },
+        )
+    }
+
+    /// Appends the prepared definition location to a `definitions get`
+    /// command that omits it.
+    fn append_definition_location(&self, args: &mut Vec<OsString>) -> Result<()> {
+        let tokens: Vec<String> = args
+            .iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        let has_token = |wanted: &str| tokens.iter().any(|token| token == wanted);
+        let is_definitions_get = has_token("definitions") && has_token("get");
+        if !is_definitions_get || has_token("--uri") {
+            return Ok(());
+        }
+        let uri = self.source_uri()?.to_owned();
+        args.push(OsString::from("--uri"));
+        args.push(OsString::from(uri));
+        if !has_token("--position") {
+            args.push(OsString::from("--position"));
+            args.push(OsString::from("2:5"));
+        }
+        Ok(())
+    }
 
     fn build_args(command: &str) -> Vec<OsString> {
         let mut args = vec![OsString::from("weaver")];
@@ -264,111 +378,3 @@ impl TestWorld {
         Ok(())
     }
 }
-
-// ── Helper functions ───────────────────────────────────────────────────────────
-
-fn open_parent_dir(path: &std::path::Path) -> io::Result<(Dir, PathBuf)> {
-    let parent = path.parent().unwrap_or_else(|| std::path::Path::new("."));
-    let file_name = path.file_name().ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("path has no file name: {}", path.display()),
-        )
-    })?;
-    let dir = Dir::open_ambient_dir(parent, cap_std::ambient_authority())?;
-    Ok((dir, PathBuf::from(file_name)))
-}
-
-fn ensure_relative_dirs(root: &std::path::Path, relative: &std::path::Path) -> io::Result<()> {
-    let mut dir = Dir::open_ambient_dir(root, cap_std::ambient_authority())?;
-    for component in relative.components() {
-        match component {
-            Component::CurDir => {}
-            Component::Normal(name) => {
-                match dir.create_dir(name) {
-                    Ok(()) => {}
-                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-                    Err(error) => return Err(error),
-                }
-                dir = dir.open_dir(name)?;
-            }
-            other => {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    format!("unexpected relative path component: {other:?}"),
-                ));
-            }
-        }
-    }
-    Ok(())
-}
-
-pub(crate) fn write_test_file(path: &std::path::Path, content: &[u8]) -> io::Result<()> {
-    let (dir, file_name) = open_parent_dir(path)?;
-    dir.write(file_name, content)
-}
-
-pub(crate) fn read_test_file_to_string(path: &std::path::Path) -> io::Result<String> {
-    let (dir, file_name) = open_parent_dir(path)?;
-    dir.read_to_string(file_name)
-}
-
-pub(super) fn read_fixture(name: &str) -> Result<String> {
-    let normalized = name.trim().trim_matches('"');
-    let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    path.push("tests");
-    path.push("golden");
-    path.push(normalized);
-    read_test_file_to_string(&path).with_context(|| format!("read fixture at {}", path.display()))
-}
-
-pub(super) fn decode_utf8(buffer: Vec<u8>, label: &str) -> Result<String> {
-    String::from_utf8(buffer).with_context(|| format!("{label} utf8"))
-}
-
-pub(super) fn default_daemon_lines() -> Vec<String> {
-    vec![
-        "{\"kind\":\"stream\",\"stream\":\"stdout\",\"data\":\"daemon says hello\"}".to_owned(),
-        "{\"kind\":\"stream\",\"stream\":\"stderr\",\"data\":\"daemon complains\"}".to_owned(),
-        r#"{"kind":"exit","status":17}"#.to_owned(),
-    ]
-}
-
-/// Builds a stdout stream entry plus exit record for a custom payload.
-///
-/// This mirrors the structure of `default_daemon_lines` so sibling test helpers
-/// can emit deterministic stdout-only sequences with a trailing exit event.
-pub(super) fn daemon_lines_for_stdout(payload: &str) -> anyhow::Result<Vec<String>> {
-    let stream = serde_json::json!({
-        "kind": "stream",
-        "stream": "stdout",
-        "data": payload,
-    });
-    Ok(vec![
-        serde_json::to_string(&stream)?,
-        r#"{"kind":"exit","status":0}"#.to_owned(),
-    ])
-}
-
-/// Builds a stderr stream entry plus exit record for a custom payload.
-pub(super) fn daemon_lines_for_stderr(payload: &str, status: i32) -> anyhow::Result<Vec<String>> {
-    let stream = serde_json::json!({
-        "kind": "stream",
-        "stream": "stderr",
-        "data": payload,
-    });
-    let exit = serde_json::json!({
-        "kind": "exit",
-        "status": status,
-    });
-    Ok(vec![
-        serde_json::to_string(&stream)?,
-        serde_json::to_string(&exit)?,
-    ])
-}
-
-// ── Fixtures ───────────────────────────────────────────────────────────────────
-
-#[allow_fixture_expansion_lints]
-#[fixture]
-pub(super) fn world() -> RefCell<TestWorld> { RefCell::new(TestWorld::default()) }

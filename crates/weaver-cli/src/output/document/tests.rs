@@ -43,13 +43,19 @@ fn has_sgr(text: &str) -> bool { text.contains("\u{1b}[") }
 #[case::styled(true)]
 fn every_role_paints_without_extra_line_feeds(#[case] styled: bool) {
     let mut document = Document::default();
-    for role in [Role::Plain, Role::Caret, Role::Note] {
+    for role in [
+        Role::Plain,
+        Role::Heading,
+        Role::FileHeader,
+        Role::Caret,
+        Role::Note,
+    ] {
         document.push_text(role, SafeText::literal("x"));
         document.end_line();
     }
 
     let painted = document.paint(styled);
-    assert_eq!(painted.matches('\n').count(), 3, "one line feed per line");
+    assert_eq!(painted.matches('\n').count(), 5, "one line feed per line");
     assert_eq!(has_sgr(&painted), styled, "styling follows the flag");
 }
 
@@ -92,13 +98,25 @@ fn an_empty_document_paints_nothing() {
 #[test]
 fn styled_output_names_only_the_declared_sequences() {
     let mut document = Document::default();
-    for role in [Role::Plain, Role::Caret, Role::Note] {
+    for role in [
+        Role::Plain,
+        Role::Heading,
+        Role::FileHeader,
+        Role::Caret,
+        Role::Note,
+    ] {
         document.push_text(role, SafeText::literal("x"));
         document.end_line();
     }
 
     let painted = document.paint(true);
-    let allowed = ["\u{1b}[1;32m", "\u{1b}[33m", "\u{1b}[0m"];
+    let allowed = [
+        "\u{1b}[1m",
+        "\u{1b}[1;36m",
+        "\u{1b}[1;32m",
+        "\u{1b}[33m",
+        "\u{1b}[0m",
+    ];
     let mut remainder = painted.as_str();
     let mut seen = Vec::new();
     while let Some(start) = remainder.find("\u{1b}[") {
@@ -140,14 +158,16 @@ proptest! {
     /// Painting is erase-stable for any combination of roles and lengths.
     #[test]
     fn erase_invariant_holds_for_any_document(
-        roles in prop::collection::vec(0usize..3, 0..40),
+        roles in prop::collection::vec(0usize..5, 0..40),
         repeated in 0usize..3,
     ) {
         let mut document = Document::default();
         for index in roles {
             let role = match index {
                 0 => Role::Plain,
-                1 => Role::Caret,
+                1 => Role::Heading,
+                2 => Role::FileHeader,
+                3 => Role::Caret,
                 _ => Role::Note,
             };
             document.push_text(role, SafeText::literal("x".repeat(repeated)));

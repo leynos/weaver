@@ -94,6 +94,9 @@ fn canonical_projection() -> DocMetadata {
                             "weaver-command-definitions-get-position",
                             "LINE:COLUMN",
                         ),
+                        optional_bool_field("plain", "weaver-command-definitions-get-plain"),
+                        column_width_field("width", "weaver-command-definitions-get-width"),
+                        color_choice_field("color", "weaver-command-definitions-get-color"),
                     ],
                     vec![],
                 )],
@@ -144,6 +147,99 @@ fn command(
         output: None,
         profiles: None,
         windows: None,
+    }
+}
+
+/// Builds an optional boolean field with CLI metadata for the expected tree.
+fn optional_bool_field(name: &str, help_id: &str) -> FieldMetadata {
+    FieldMetadata {
+        name: name.to_owned(),
+        help_id: help_id.to_owned(),
+        long_help_id: None,
+        value: Some(ValueType::Bool),
+        default: None,
+        required: false,
+        deprecated: None,
+        cli: Some(CliMetadata {
+            long: Some(name.to_owned()),
+            short: None,
+            value_name: Some("BOOL".to_owned()),
+            multiple: false,
+            takes_value: true,
+            value_optional: true,
+            possible_values: vec!["true".to_owned(), "false".to_owned()],
+            hide_in_help: false,
+        }),
+        env: None,
+        file: None,
+        examples: Vec::new(),
+        links: Vec::new(),
+        notes: Vec::new(),
+        profile_field: None,
+    }
+}
+
+/// Builds the optional integer width field with CLI metadata for the expected
+/// tree.
+fn column_width_field(name: &str, help_id: &str) -> FieldMetadata {
+    FieldMetadata {
+        name: name.to_owned(),
+        help_id: help_id.to_owned(),
+        long_help_id: None,
+        value: Some(ValueType::Integer {
+            bits: 16,
+            signed: false,
+        }),
+        default: None,
+        required: false,
+        deprecated: None,
+        cli: Some(CliMetadata {
+            long: Some(name.to_owned()),
+            short: None,
+            value_name: Some("COLUMNS".to_owned()),
+            multiple: false,
+            takes_value: true,
+            value_optional: false,
+            possible_values: Vec::new(),
+            hide_in_help: false,
+        }),
+        env: None,
+        file: None,
+        examples: Vec::new(),
+        links: Vec::new(),
+        notes: Vec::new(),
+        profile_field: None,
+    }
+}
+
+/// Builds the optional colour-choice enum field with CLI metadata.
+fn color_choice_field(name: &str, help_id: &str) -> FieldMetadata {
+    FieldMetadata {
+        name: name.to_owned(),
+        help_id: help_id.to_owned(),
+        long_help_id: None,
+        value: Some(ValueType::Enum {
+            variants: vec!["auto".to_owned(), "always".to_owned(), "never".to_owned()],
+        }),
+        default: None,
+        required: false,
+        deprecated: None,
+        cli: Some(CliMetadata {
+            long: Some(name.to_owned()),
+            short: None,
+            value_name: Some("WHEN".to_owned()),
+            multiple: false,
+            takes_value: true,
+            value_optional: false,
+            possible_values: vec!["auto".to_owned(), "always".to_owned(), "never".to_owned()],
+            hide_in_help: false,
+        }),
+        env: None,
+        file: None,
+        examples: Vec::new(),
+        links: Vec::new(),
+        notes: Vec::new(),
+        profile_field: None,
     }
 }
 

@@ -1,8 +1,9 @@
-//! Exhaustive and sampled checks for the wrap kernel.
+//! Exhaustive and sampled checks for the wrap and window kernels.
 //!
-//! The bounded enumeration covers every width sequence to length six over
-//! `{0, 1, 2}` and every limit from 3 to 12. Beyond that bound the claim is
-//! sampled with `proptest`, not proved; the plan records that limit.
+//! The bounded enumeration covers every width sequence to length eight over
+//! `{0, 1, 2}` and every limit from 3 to 12; the wrap enumeration keeps its
+//! original length of six. Beyond that bound the claim is sampled with
+//! `proptest`, not proved; the plan records that limit.
 
 use proptest::prelude::*;
 use rstest::rstest;
@@ -127,5 +128,125 @@ proptest! {
         rest in 3usize..40,
     ) {
         assert_wrap_contract(&widths, first, rest);
+    }
+}
+
+/// Asserts the stated `window` contract for one input.
+fn assert_window_contract(widths: &[usize], focus: usize, limit: usize) {
+    let range = window(widths, focus, limit);
+
+    assert!(
+        range.start <= focus && focus <= range.end,
+        "window {range:?} must contain focus {focus} for widths {widths:?}"
+    );
+    assert!(
+        range.end <= widths.len(),
+        "window {range:?} must stay inside {widths:?}"
+    );
+    assert!(
+        sum(widths, &(range.start..focus)) + 1 <= limit,
+        "pieces before focus plus the caret must fit {limit}: {range:?}"
+    );
+    assert!(
+        sum(widths, &range) <= limit,
+        "window must fit {limit}: {range:?}"
+    );
+    if focus < widths.len() {
+        assert!(
+            focus < range.end,
+            "focus {focus} must be visible in {range:?}"
+        );
+    }
+    if range.start > 0 {
+        assert_ne!(
+            widths.get(range.start).copied(),
+            Some(0),
+            "window must not start on a zero-width piece: {range:?}"
+        );
+    }
+
+    let total_all: usize = widths.iter().sum();
+    let before_all: usize = widths.get(..focus).map_or(0, |slice| slice.iter().sum());
+    if total_all <= limit && before_all + 1 <= limit {
+        assert_eq!(
+            range,
+            0..widths.len(),
+            "the whole input fits with the caret: {widths:?}, focus {focus}, limit {limit}"
+        );
+    }
+
+    for start in 0..=range.start {
+        for end in range.end..=widths.len() {
+            if start == range.start && end == range.end {
+                continue;
+            }
+            if start > 0 && widths.get(start).copied() == Some(0) {
+                continue;
+            }
+            if focus < widths.len() && end <= focus {
+                continue;
+            }
+            if sum(widths, &(start..focus)) + 1 > limit {
+                continue;
+            }
+            if sum(widths, &(start..end)) > limit {
+                continue;
+            }
+            panic!(
+                "strict superset {start}..{end} satisfies every clause for {range:?}, focus \
+                 {focus}, limit {limit}, widths {widths:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_window_contract_holds_across_the_bounded_domain() {
+    for widths in width_sequences(8) {
+        for focus in 0..=widths.len() {
+            for limit in 3..=12 {
+                assert_window_contract(&widths, focus, limit);
+            }
+        }
+    }
+}
+
+#[rstest]
+#[case::whole_when_it_fits(vec![1, 1, 1], 1, 5, 0..3)]
+#[case::clips_left_to_keep_caret_cell(vec![1, 1, 1], 3, 3, 1..3)]
+#[case::keeps_target_visible_at_start(vec![1, 1, 1, 1], 0, 3, 0..3)]
+#[case::does_not_start_on_zero_width(vec![2, 0, 2], 2, 3, 2..3)]
+#[case::includes_free_zero_width_pieces(vec![1, 0, 1], 0, 3, 0..3)]
+fn window_cases(
+    #[case] widths: Vec<usize>,
+    #[case] focus: usize,
+    #[case] limit: usize,
+    #[case] expected: Range<usize>,
+) {
+    assert_eq!(window(&widths, focus, limit), expected);
+}
+
+/// A negative control: a window that starts on a detached combining mark is
+/// rejected by the contract.
+#[test]
+fn a_detached_combining_mark_fails_the_contract() {
+    let widths = vec![2, 0, 2];
+    let faulty = 1..3;
+    assert_eq!(widths.get(faulty.start).copied(), Some(0));
+    assert_ne!(window(&widths, 2, 3), faulty);
+}
+
+proptest! {
+    /// The window contract holds for long inputs too.
+    #[test]
+    fn the_window_contract_holds_beyond_the_bound(
+        limit in 3usize..40,
+        raw in prop::collection::vec(0usize..3, 0..2000),
+        focus_index in any::<proptest::sample::Index>(),
+    ) {
+        let cap = limit - 1;
+        let widths: Vec<usize> = raw.into_iter().map(|width| width.min(cap)).collect();
+        let focus = focus_index.index(widths.len() + 1);
+        assert_window_contract(&widths, focus, limit);
     }
 }

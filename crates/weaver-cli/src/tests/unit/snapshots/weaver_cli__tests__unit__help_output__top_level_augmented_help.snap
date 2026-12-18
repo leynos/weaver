@@ -1,6 +1,5 @@
 ---
 source: crates/weaver-cli/src/tests/unit/help_output.rs
-assertion_line: 68
 expression: rendered
 ---
 Semantic code intelligence tool for observing, acting on, and verifying code.
@@ -74,9 +73,12 @@ Options:
 Commands:
 
   definitions — Query symbol definitions
-  definitions get --uri <URI> --position <LINE:COLUMN> — Returns the definition location for a source position
+  definitions get --uri <URI> --position <LINE:COLUMN> [--plain[=<BOOL>]] [--width <COLUMNS>] [--color <WHEN>] — Returns the definition location for a source position
     --uri <URI> — The document URI containing the reference position
     --position <LINE:COLUMN> — The 1-indexed line:column position to resolve
+    --plain[=<BOOL>] — Emit labelled plain text with no decoration, colour, or pager
+    --width <COLUMNS> — Fix the render width in terminal columns
+    --color <WHEN> — When colour is used for human output: auto, always, or never
   daemon — Runs daemon lifecycle commands
   daemon start — Starts the daemon and waits for readiness
   daemon stop — Stops the daemon gracefully
@@ -95,5 +97,15 @@ Domains and operations:
 
   verify — Validate code correctness
     diagnostics       syntax
+
+Presentation:
+
+  --plain[=BOOL]    Emit labelled plain text with no decoration, colour,
+                    or pager. Accepted after `definitions get`.
+                    Also: WEAVER_PLAIN=true, or `plain = true` in weaver.toml.
+  --width <COLUMNS> Fix the render width in terminal columns (20-65535).
+                    Also: WEAVER_WIDTH=100, or `width = 100` in weaver.toml.
+  --color <WHEN>    When colour is used: auto, always, or never.
+                    Also: WEAVER_COLOR=never, or `color = "never"` in weaver.toml.
 
 Config flags must appear before the command domain or structured subcommand to take effect; for example, `weaver daemon start --log-filter debug` is ignored because `--log-filter` appears after `start`.

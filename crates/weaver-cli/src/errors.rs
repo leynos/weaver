@@ -14,7 +14,7 @@ pub(crate) enum AppError {
     LoadConfiguration(Arc<ortho_config::OrthoError>),
     /// Loading presentation settings failed.
     #[error("failed to load presentation settings: {0}")]
-    LoadPresentation(String),
+    LoadPresentation(#[from] weaver_config::PresentationError),
     /// `clap` rejected the command line.
     #[error("{0}")]
     CliUsage(clap::Error),

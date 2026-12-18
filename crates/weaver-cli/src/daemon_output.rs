@@ -1,20 +1,33 @@
 //! Daemon response handling and output rendering.
 //!
 //! Owns parsing daemon messages and forwarding rendered output to the CLI
-//! streams.
+//! streams. In machine mode payloads pass through unchanged. In human mode a
+//! definitions result is collected until the exit message, rendered once, and
+//! delivered, because a layout that wraps and fits needs the whole answer
+//! (D17); other human operations and diagnostics stream as they arrive.
 
-use std::io::{self, Read, Write};
+use std::io::{self, BufRead, Read, Write};
 
 use serde::Deserialize;
 
-use crate::{
-    AppError,
-    EMPTY_LINE_LIMIT,
-    IoStreams,
-    OutputContext,
-    ResolvedOutputFormat,
-    render_human_output,
-};
+use crate::{AppError, EMPTY_LINE_LIMIT, IoStreams, OutputContext, render_human_output};
+
+/// Largest single response line accepted, sized for JSON escaping.
+const MAX_RESPONSE_LINE_BYTES: usize = 64 * 1024 * 1024;
+
+/// Largest standard-output payload held for one definitions render (D17).
+const MAX_COLLECTED_BYTES: usize = 16 * 1024 * 1024;
+
+/// How daemon payloads become output for this invocation.
+#[derive(Clone, Copy)]
+pub(crate) enum OutputMode<'a> {
+    /// Forward payloads unchanged for machine consumers.
+    Json,
+    /// Render through the shared human renderer, for other operations.
+    Human,
+    /// Collect and render through the definitions renderer.
+    Definitions(&'a DefinitionsRenderer<'a>),
+}
 
 /// Settings for rendering daemon output.
 ///
@@ -22,92 +35,125 @@ use crate::{
 /// without disturbing the borrow of the command context.
 #[derive(Clone, Copy)]
 pub(crate) struct OutputSettings<'a> {
-    /// Output format used to decide whether payloads are rendered for humans.
-    pub(crate) format: ResolvedOutputFormat,
+    /// How payloads become output for this invocation.
+    pub(crate) mode: OutputMode<'a>,
     /// Command context consulted when rendering human-readable output.
     pub(crate) context: &'a OutputContext,
-    /// The definitions layout, when this operation has one.
-    ///
-    /// `None` for operations without a resource-specific renderer, which fall
-    /// back to the shared location renderer. `Some` for `definitions get`, whose
-    /// layout depends on the resolved presentation settings.
-    pub(crate) definitions: Option<&'a DefinitionsRenderer<'a>>,
 }
 
 /// The definitions renderer, fixed for one invocation.
 pub(crate) struct DefinitionsRenderer<'a> {
-    /// The plain or decorated layout.
-    pub(crate) layout: DefinitionsLayout,
+    /// The resolved presentation policy.
+    pub(crate) policy: crate::presentation::Policy,
     /// Resolves the renderer's prose.
     pub(crate) localizer: &'a dyn ortho_config::Localizer,
     /// Reads source files for context.
     pub(crate) sources: &'a dyn crate::output::definitions::source::SourceProvider,
 }
 
-/// Re-exported so callers outside `output` can name the layout without a path
-/// through the private module tree.
-pub(crate) use crate::output::definitions::Layout as DefinitionsLayout;
+/// Standard-output text held for one definitions render.
+#[derive(Default)]
+enum HeldOutput {
+    /// No standard-output text has arrived.
+    #[default]
+    Empty,
+    /// Text is being collected.
+    Text(String),
+    /// The collection cap was reached; the rest streams neutralized.
+    Overflowed,
+}
+
+impl HeldOutput {
+    /// Appends one standard-output chunk.
+    ///
+    /// Returns text to write immediately, neutralized, when the collection cap
+    /// is exceeded. The held text is flushed with the overflowing chunk rather
+    /// than dropped, so no result is lost when collection stops (D17).
+    fn push(&mut self, chunk: &str) -> Option<String> {
+        match self {
+            Self::Empty => {
+                *self = Self::Text(chunk.to_owned());
+                None
+            }
+            Self::Text(text) if text.len() + chunk.len() <= MAX_COLLECTED_BYTES => {
+                text.push_str(chunk);
+                None
+            }
+            Self::Text(text) => {
+                let mut flushed = std::mem::take(text);
+                flushed.push_str(chunk);
+                *self = Self::Overflowed;
+                Some(flushed)
+            }
+            Self::Overflowed => Some(chunk.to_owned()),
+        }
+    }
+
+    /// Takes the collected text, if any is still held.
+    fn take(&mut self) -> Option<String> {
+        match std::mem::take(self) {
+            Self::Text(text) => Some(text),
+            Self::Empty | Self::Overflowed => None,
+        }
+    }
+}
 
 /// Processes a single daemon message, writing output to the appropriate stream.
-fn process_message<W, E, S>(
-    message: DaemonMessage,
+fn process_stream<W, E, S>(
+    stream: &StreamTarget,
+    data: &str,
     io: &mut IoStreams<'_, S, W, E>,
     settings: OutputSettings<'_>,
+    held: &mut HeldOutput,
 ) -> Result<(), AppError>
 where
     S: Read,
     W: Write,
     E: Write,
 {
-    let DaemonMessage::Stream { stream, data } = message else {
-        return Ok(());
-    };
-    let rendered = render_stream_payload(settings, &stream, &data);
-    forward_stream_payload(&stream, rendered.as_deref().unwrap_or(&data), io)?;
-    Ok(())
-}
+    if matches!(stream, StreamTarget::Stderr) {
+        return if matches!(settings.mode, OutputMode::Json) {
+            write_stderr(io, data)
+        } else {
+            write_stderr(io, &neutralize_payload(data))
+        };
+    }
 
-/// Renders `data` as human-readable output when the format requests it.
-///
-/// Returns `None` for JSON output, which forwards the payload unchanged. In
-/// human mode an unrecognized payload is neutralized line by line rather than
-/// forwarded verbatim: daemon text is foreign input, and a message containing
-/// an escape byte must not reach the terminal.
-///
-/// Location rendering is reserved for standard output. A daemon diagnostic on
-/// standard error is prose, not a result, so it is neutralized rather than
-/// reinterpreted as a definition payload.
-fn render_stream_payload(
-    settings: OutputSettings<'_>,
-    stream: &StreamTarget,
-    data: &str,
-) -> Option<String> {
-    match settings.format {
-        ResolvedOutputFormat::Json => None,
-        ResolvedOutputFormat::Human => match stream {
-            StreamTarget::Stdout => Some(render_stdout_payload(settings, data)),
-            StreamTarget::Stderr => Some(neutralize_payload(data)),
-        },
+    match settings.mode {
+        OutputMode::Json => write_stdout(io, data),
+        OutputMode::Human => {
+            let rendered = render_human_output(settings.context, data)
+                .unwrap_or_else(|| neutralize_payload(data));
+            write_stdout(io, &rendered)
+        }
+        OutputMode::Definitions(_) => {
+            if let Some(overflow) = held.push(data) {
+                write_stdout(io, &neutralize_payload(&overflow))?;
+            }
+            Ok(())
+        }
     }
 }
 
-/// Renders a standard-output payload, preferring the definitions layout.
+/// Renders a collected definitions payload.
 ///
-/// The definitions renderer owns `definitions get` output when it is present,
-/// because its layout depends on settings the shared renderer cannot see. Every
-/// other shape falls through to the shared renderer, then to neutralized text.
-fn render_stdout_payload(settings: OutputSettings<'_>, data: &str) -> String {
-    if let Some(renderer) = settings.definitions
-        && let Some(definitions) = crate::output::models::parse_definitions(data)
-    {
+/// An unrecognized payload falls through to the shared human renderer, then to
+/// neutralized text: daemon text is foreign input and must not reach the
+/// terminal verbatim.
+fn render_definitions(
+    context: &OutputContext,
+    renderer: &DefinitionsRenderer<'_>,
+    data: &str,
+) -> String {
+    if let Some(definitions) = crate::output::models::parse_definitions(data) {
         let request = crate::output::definitions::RenderRequest {
-            layout: renderer.layout,
+            policy: renderer.policy,
             localizer: renderer.localizer,
             sources: renderer.sources,
         };
         return crate::output::definitions::render(&definitions, &request);
     }
-    render_human_output(settings.context, data).unwrap_or_else(|| neutralize_payload(data))
+    render_human_output(context, data).unwrap_or_else(|| neutralize_payload(data))
 }
 
 /// Neutralizes each line of a forwarded payload, preserving line breaks.
@@ -125,27 +171,28 @@ fn neutralize_payload(data: &str) -> String {
     output
 }
 
-/// Writes `payload` to the stream selected by `stream`.
-///
-/// # Errors
-///
-/// Returns [`AppError::ForwardResponse`] when writing to the target stream
-/// fails.
-fn forward_stream_payload<W, E, S>(
-    stream: &StreamTarget,
-    payload: &str,
-    io: &mut IoStreams<'_, S, W, E>,
-) -> Result<(), AppError>
+/// Writes `payload` to standard output.
+fn write_stdout<W, E, S>(io: &mut IoStreams<'_, S, W, E>, payload: &str) -> Result<(), AppError>
 where
     S: Read,
     W: Write,
     E: Write,
 {
-    match stream {
-        StreamTarget::Stdout => io.stdout.write_all(payload.as_bytes()),
-        StreamTarget::Stderr => io.stderr.write_all(payload.as_bytes()),
-    }
-    .map_err(AppError::ForwardResponse)
+    io.stdout
+        .write_all(payload.as_bytes())
+        .map_err(AppError::ForwardResponse)
+}
+
+/// Writes `payload` to standard error.
+fn write_stderr<W, E, S>(io: &mut IoStreams<'_, S, W, E>, payload: &str) -> Result<(), AppError>
+where
+    S: Read,
+    W: Write,
+    E: Write,
+{
+    io.stderr
+        .write_all(payload.as_bytes())
+        .map_err(AppError::ForwardResponse)
 }
 
 /// Checks if the empty line limit has been reached and writes a warning if so.
@@ -169,17 +216,100 @@ where
     Ok(false)
 }
 
+/// Reads one daemon line through the response-line bound.
+fn read_bounded_line<R: BufRead>(reader: &mut R, line: &mut String) -> io::Result<usize> {
+    let mut limited = Read::take(&mut *reader, MAX_RESPONSE_LINE_BYTES as u64 + 1);
+    let read = limited.read_line(line)?;
+    if read > MAX_RESPONSE_LINE_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "daemon response line exceeds the 64 MiB limit",
+        ));
+    }
+    Ok(read)
+}
+
+/// Reads messages until the exit message or end of stream.
+fn read_messages<R, W, E, S>(
+    reader: &mut io::BufReader<R>,
+    io: &mut IoStreams<'_, S, W, E>,
+    settings: OutputSettings<'_>,
+    held: &mut HeldOutput,
+) -> Result<Option<i32>, AppError>
+where
+    R: io::Read,
+    S: Read,
+    W: Write,
+    E: Write,
+{
+    let mut line = String::new();
+    let mut exit_status = None;
+    let mut consecutive_empty_lines = 0;
+
+    loop {
+        line.clear();
+        if read_bounded_line(reader, &mut line).map_err(AppError::ReadResponse)? == 0 {
+            break;
+        }
+        if line.trim().is_empty() {
+            consecutive_empty_lines += 1;
+            if check_empty_line_limit(consecutive_empty_lines, io)? {
+                break;
+            }
+            continue;
+        }
+        consecutive_empty_lines = 0;
+        let message: DaemonMessage = serde_json::from_str(&line).map_err(AppError::ParseMessage)?;
+        match message {
+            DaemonMessage::Exit { status } => {
+                exit_status = Some(status);
+                break;
+            }
+            DaemonMessage::Stream { stream, data } => {
+                process_stream(&stream, &data, io, settings, held)?;
+            }
+        }
+    }
+
+    Ok(exit_status)
+}
+
+/// Delivers any held output and flushes both streams.
+fn deliver<W, E, S>(
+    io: &mut IoStreams<'_, S, W, E>,
+    settings: OutputSettings<'_>,
+    held: &mut HeldOutput,
+) -> Result<(), AppError>
+where
+    S: Read,
+    W: Write,
+    E: Write,
+{
+    if let OutputMode::Definitions(renderer) = settings.mode
+        && let Some(data) = held.take()
+    {
+        let rendered = render_definitions(settings.context, renderer, &data);
+        write_stdout(io, &rendered)?;
+    }
+    io.stdout.flush().map_err(AppError::ForwardResponse)?;
+    io.stderr.flush().map_err(AppError::ForwardResponse)?;
+    Ok(())
+}
+
 /// Reads JSON Lines daemon messages until the exit message arrives.
 ///
-/// Payloads are rendered or forwarded as they arrive, and the daemon's exit
-/// status is returned once the stream ends.
+/// Payloads are rendered or forwarded as they arrive; definitions output is
+/// collected and rendered once the exit message is read. The daemon's exit
+/// status is returned once the stream ends. Text already collected is
+/// delivered even when the stream ends in failure, so nothing is dropped.
 ///
 /// # Errors
 ///
-/// Returns [`AppError::ReadResponse`] when reading from the connection fails,
-/// [`AppError::ParseMessage`] when a line is not a valid message,
-/// [`AppError::ForwardResponse`] when writing or flushing output fails, and
-/// [`AppError::MissingExit`] when the stream ends without an exit message.
+/// Returns [`AppError::ReadResponse`] when reading from the connection fails or
+/// a response line exceeds the 64 MiB bound, [`AppError::ParseMessage`] when a
+/// line is not a valid message, [`AppError::ForwardResponse`] when writing or
+/// flushing output fails, and [`AppError::MissingExit`] when the stream ends
+/// without an exit message.
 pub(crate) fn read_daemon_messages<R, W, E, S>(
     connection: &mut R,
     io: &mut IoStreams<'_, S, W, E>,
@@ -191,39 +321,15 @@ where
     W: Write,
     E: Write,
 {
-    use std::io::BufRead;
-
     let mut reader = io::BufReader::new(connection);
-    let mut line = String::new();
-    let mut exit_status: Option<i32> = None;
-    let mut consecutive_empty_lines = 0;
+    let mut held = HeldOutput::default();
+    let outcome = read_messages(&mut reader, io, settings, &mut held);
 
-    while reader
-        .read_line(&mut line)
-        .map_err(AppError::ReadResponse)?
-        != 0
-    {
-        if line.trim().is_empty() {
-            consecutive_empty_lines += 1;
-            if check_empty_line_limit(consecutive_empty_lines, io)? {
-                break;
-            }
-            line.clear();
-            continue;
-        }
-        consecutive_empty_lines = 0;
-        let message: DaemonMessage = serde_json::from_str(&line).map_err(AppError::ParseMessage)?;
-        if let DaemonMessage::Exit { status } = &message {
-            exit_status = Some(*status);
-        }
-        process_message(message, io, settings)?;
-        line.clear();
+    match (outcome, deliver(io, settings, &mut held)) {
+        (Ok(exit_status), Ok(())) => exit_status.ok_or(AppError::MissingExit),
+        (Err(error), _) => Err(error),
+        (Ok(_), Err(error)) => Err(error),
     }
-
-    io.stdout.flush().map_err(AppError::ForwardResponse)?;
-    io.stderr.flush().map_err(AppError::ForwardResponse)?;
-
-    exit_status.ok_or(AppError::MissingExit)
 }
 
 /// One JSON Lines message emitted by the daemon.
