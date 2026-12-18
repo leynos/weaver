@@ -378,29 +378,29 @@ to BLOCKED and obtain owner direction before proceeding.
 
 Measured against `abd11b0c` (the approved base), excluding `docs/execplans/**`:
 
-- Configuration: 4 lines for `crates/weaver-cli/Cargo.toml` and 103 lines of
-  `Cargo.lock` churn (88 additions, 15 deletions) from the new
-  `cargo-orthohelp` build and dev edge plus `camino`, within the 300 + 300
-  budget.
+- Configuration: 5 lines for `crates/weaver-cli/Cargo.toml` and 103 lines of
+  `Cargo.lock` churn (89 additions, 15 deletions) from the new
+  `cargo-orthohelp` build and dev edge plus `camino` and `googletest`, within
+  the 300 + 300 budget.
 - Documentation: 90 lines (81 additions, 9 deletions) over five files —
   `docs/weaver-design.md`, `docs/developers-guide.md`,
   `docs/orthoconfig-consumer-boundary.toml`, its generated `.md` matrix, and
   `docs/roadmap.md` — within the 180 + 120 budget and the six-file allowance.
 - Snapshots: one artefact, 217 lines, within the 300-line contingency.
-- Code: 2,325 additions and 21 deletions (2,346 total) over 22 files against
-  the 900 + 300 = 1,200 budget. The code pool is therefore **1,146 lines over**
-  its limit and four files over the 18-file allowance.
+- Code: 2,173 additions and 21 deletions (2,194 total) over 20 files against
+  the 900 + 300 = 1,200 budget. The code pool is therefore **994 lines over**
+  its limit and two files over the 18-file allowance.
 
-The overrun is test code. Production code is 1,023 additions and 21 deletions
-(1,044 total) over twelve files: the compact-context modules, the build-script
+The overrun is test code. Production code is 824 additions and 21 deletions
+(845 total) over ten files: the compact-context modules, the build-script
 wiring, the private `CommandNameStyle` and its one extraction, the pilot
-constant, and small touch-ups in `command.rs` and `lib.rs`. Test code is 1,302
+constant, and small touch-ups in `command.rs` and `lib.rs`. Test code is 1,349
 lines over ten files: `projection_tests`, `claim_tests`, `property_tests`,
 `behaviour_tests`, `control_tests`, the shared `support` fixture, the moved
 `command_ir/tests/invocation_style.rs`, the integration test, and the feature
 file. `control_tests` exists only because the hosted completeness assessment
-found four verification obligations the plan names and the first implementation
-had omitted; removing it would restore 338 of those lines by dropping required
+found verification obligations the plan names and the first implementation had
+omitted; removing it would restore its 385 lines by dropping required
 coverage.
 
 The plan mandates `rstest`, `proptest`, matcher-based findings assertions and
