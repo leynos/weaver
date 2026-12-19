@@ -1,11 +1,12 @@
-//! Table-driven tests over declaration order and valid flag subsets.
+//! Property tests over declaration order, irrelevant records and valid flag
+//! subsets.
 //!
-//! The two inputs vary over tiny finite domains: three non-empty subsets of the
-//! pilot's flags, and two declaration orders. A table states each case directly,
-//! where a generator over three values would only add shrink noise.
-//!
-//! What must not vary is the outcome: each correct claim resolves, and the
-//! combined coverage counts are order-independent.
+//! The property inputs vary over concrete domains: flag subsets including the
+//! empty one, flag and reference order, arbitrary runs of registry records that
+//! name no pilot, and replacement capability identifiers. What must not vary is
+//! the outcome: each valid claim resolves with matching coverage, irrelevant
+//! records leave pilot resolution and the generic document unchanged, and only
+//! capability data varies without changing the generic JSON.
 
 use ortho_config::{SkillCommandRef, SkillManifest};
 use proptest::prelude::*;
@@ -18,6 +19,7 @@ use super::{
     check_skill_links,
     serialize_context,
     support::{PILOT_FLAGS, linked_claiming, pilot_path},
+    unique_pilot_record_from,
 };
 use crate::command_surface::{CommandSurfaceRecord, PILOT_COMMAND};
 
@@ -30,6 +32,18 @@ const CAPABILITY_SAMPLES: &[&str] = &[
     "reference.get",
     "graph.render",
     "daemon.status",
+];
+
+/// Registry keys that name no pilot command.
+///
+/// Every key differs from the pilot's `definitions get` key, so these records
+/// are irrelevant to pilot resolution: they may appear in any number or order
+/// without changing which record the pilot lookup returns.
+const IRRELEVANT_KEYS: &[(&[&str], &str)] = &[
+    (&["references"], "list"),
+    (&["definitions"], "list"),
+    (&["graphs"], "render"),
+    (&["daemon"], "status"),
 ];
 
 /// Builds a valid manifest claiming `flags` on the pilot path.
@@ -46,14 +60,15 @@ fn claim_naming(path: &[String], flags: &[&str]) -> SkillManifest {
 }
 
 #[rstest]
+#[case::none(&[])]
 #[case::uri_only(&["uri"])]
 #[case::position_only(&["position"])]
 #[case::both(&["uri", "position"])]
 fn a_valid_flag_subset_always_resolves(#[case] flags: &[&str]) {
     let linked = linked_claiming(flags);
 
-    let report = check_skill_links(&linked, &[])
-        .expect("every non-empty subset of the pilot's flags must resolve");
+    let report =
+        check_skill_links(&linked, &[]).expect("every subset of the pilot's flags must resolve");
 
     assert_eq!(report.coverage.command_references, 1);
     assert_eq!(report.coverage.resolved_command_references, 1);
@@ -109,20 +124,17 @@ fn every_pilot_flag_has_a_single_flag_case() {
 }
 
 proptest! {
-    /// Any *non-empty* subset of the pilot's flags resolves, in any order.
+    /// Any subset of the pilot's flags resolves, in any order.
     ///
-    /// `proptest` is the plan's named mechanism for varying declaration order
-    /// and flag subsets. The empty subset is excluded on purpose: a manifest
-    /// declaring no command cites no pilot path, so `check_declared_links`
-    /// rightly refuses it with `PilotPathNotCited`. That is a separate rule
-    /// with its own control, not a failure of subset resolution.
+    /// The empty subset is modelled as one command reference that cites the
+    /// pilot path with an empty flag list. That is a valid claim; dropping the
+    /// reference entirely is the separate uncited-declaration control below.
     #[test]
-    fn every_non_empty_flag_subset_and_order_resolves(
+    fn every_flag_subset_and_order_resolves(
         use_uri in any::<bool>(),
         use_position in any::<bool>(),
         uri_first in any::<bool>(),
     ) {
-        prop_assume!(use_uri || use_position);
         let mut flags = Vec::new();
         if use_uri { flags.push("uri"); }
         if use_position { flags.push("position"); }
@@ -135,25 +147,76 @@ proptest! {
                 flags: vec![(*flag).to_owned()],
             })
             .collect::<Vec<_>>();
-        if !uri_first { references.reverse(); }
+        if references.is_empty() {
+            references.push(SkillCommandRef {
+                path: path.clone(),
+                flags: Vec::new(),
+            });
+        } else if !uri_first {
+            references.reverse();
+        }
         let manifest = SkillManifest {
             id: PILOT_SKILL_ID.to_owned(),
             path: "fixtures/definition/pilot/SKILL.md".into(),
             manifest_schema_version: "v1".to_owned(),
             commands: references,
         };
+        let expected_references = flags.len().max(1);
 
         let report = check_skill_links(&extension.with_skill_manifests(vec![manifest]), &[])
-            .expect("every non-empty subset must resolve");
+            .expect("every flag subset must resolve");
 
-        prop_assert_eq!(report.coverage.command_references, flags.len());
-        prop_assert_eq!(report.coverage.resolved_command_references, flags.len());
+        prop_assert_eq!(report.coverage.command_references, expected_references);
+        prop_assert_eq!(report.coverage.resolved_command_references, expected_references);
+    }
+
+    /// Registry records naming other commands leave the pilot binding unchanged.
+    ///
+    /// `unique_pilot_record_from` accepts the pilot only when the registry holds
+    /// exactly one pilot-keyed record. Arbitrary irrelevant records around the
+    /// pilot in either position must neither hide it nor alter the document
+    /// built from the resolved record.
+    #[test]
+    fn irrelevant_records_leave_pilot_resolution_unchanged(
+        irrelevant in prop::collection::vec(prop::sample::select(IRRELEVANT_KEYS.to_vec()), 0..=8),
+        pilot_first in any::<bool>(),
+    ) {
+        let mut registry: Vec<CommandSurfaceRecord> = irrelevant
+            .iter()
+            .map(|(resource_path, verb)| CommandSurfaceRecord {
+                resource_path,
+                verb,
+                ..*PILOT_COMMAND
+            })
+            .collect();
+        let pilot = *PILOT_COMMAND;
+        if pilot_first {
+            registry.insert(0, pilot);
+        } else {
+            registry.push(pilot);
+        }
+        let resolved = unique_pilot_record_from(&registry, |resource_path, verb| {
+            registry
+                .iter()
+                .find(|record| record.resource_path == resource_path && record.verb == verb)
+        })
+        .expect("irrelevant records must leave one unambiguous pilot");
+
+        prop_assert_eq!(resolved.capability_id, PILOT_COMMAND.capability_id);
+        prop_assert_eq!(resolved.skill_refs, PILOT_COMMAND.skill_refs);
+        let baseline = build_extension(PILOT_COMMAND).expect("context must build");
+        let via_registry = build_extension(resolved).expect("context must build");
+        let baseline_json =
+            serialize_context(baseline.context()).expect("baseline serializes");
+        let registry_json =
+            serialize_context(via_registry.context()).expect("registry context serializes");
+        prop_assert_eq!(baseline_json, registry_json);
     }
 
     /// A manifest that declares no command is refused as uncited.
     ///
-    /// This is the empty-subset case the property above excludes, kept as its
-    /// own control so the exclusion is explained rather than merely skipped.
+    /// This differs from the empty flag list above: the manifest removes the
+    /// command reference entirely and so cites no pilot path.
     #[test]
     fn an_empty_declaration_is_refused_as_uncited(_unused in any::<bool>()) {
         let extension = build_extension(PILOT_COMMAND).expect("context must build");

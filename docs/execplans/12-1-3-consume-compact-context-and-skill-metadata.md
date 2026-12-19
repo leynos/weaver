@@ -37,9 +37,10 @@ request or a green check alone does not authorize implementation.
 - [x] EP-M2 validates skill links and capability associations.
   - The declared-link check rejects a manifest the pilot record does not name,
     and a manifest that does not cite the pilot path.
-  - 44 compact-metadata unit tests and 26 integration-target checks pass,
-    including proptest over flag subsets and declaration order, and focused
-    insta snapshots for the empty and linked compact documents.
+  - 45 compact-metadata unit tests and 26 integration-target checks pass,
+    including proptest over flag subsets (including the empty flag list),
+    declaration order, irrelevant registry records and capability isolation,
+    and focused insta snapshots for the empty and linked compact documents.
   - The pilot record lookup is unique-counting and agrees with the runtime
     `find_read_only_command` before the pilot is accepted.
 - [x] EP-M3 reconciles documentation, gates and completion evidence.
@@ -61,8 +62,10 @@ request or a green check alone does not authorize implementation.
     integration target bind the production builder and checker with injected
     inputs; the artefact checks also compare the shipped file with the direct
     upstream bridge result and independently enumerated paths. The 2026-12-18
-    reassessment repairs are published at `609b7ebe` and all local gates exit 0
-    there: `make lint`, `make test TEST_CMD=test` (2,075 passed across the
+    reassessment repairs were first published at `6d000486`, and the follow-up
+    property additions at the rebased head include an irrelevant-record
+    proptest and the empty flag-subset case; local gates exit 0 at the rebased
+    head: `make lint`, `make test TEST_CMD=test` (2,076 passed across the
     unit, integration and doc-test steps, 0 failed), `make check-fmt`,
     `make markdownlint` (including `make spelling`), `make nixie`, `cs delta`
     with `--error-on-warnings`, and `git diff --check`.
@@ -388,7 +391,8 @@ to BLOCKED and obtain owner direction before proceeding.
 
 ### Tolerance accounting
 
-Measured against `abd11b0c` (the approved base), excluding `docs/execplans/**`:
+Measured against `ed64c1e1` (the branch's comparison base after rebasing onto
+main), excluding `docs/execplans/**`:
 
 - Configuration: 5 lines for `crates/weaver-cli/Cargo.toml` and 104 lines
   (89 additions, 15 deletions) of `Cargo.lock` churn from the new
@@ -400,24 +404,25 @@ Measured against `abd11b0c` (the approved base), excluding `docs/execplans/**`:
   `docs/roadmap.md` — within the 180 + 120 budget and the six-file allowance.
 - Snapshots: two artefacts, 217 and 236 lines (453 total), which is **153
   lines over** the 300-line contingency.
-- Code excluding snapshots: 3,222 additions and 53 deletions (3,275 total)
-  over 27 files against the 900-line, 18-file limit. That is **2,375 lines
+- Code excluding snapshots: 3,285 additions and 53 deletions (3,338 total)
+  over 27 files against the 900-line, 18-file limit. That is **2,438 lines
   over** the code budget and **nine files over** the file allowance. Taking
-  snapshots in the same pool, 3,728 lines over 29 files are **2,528 lines and
+  snapshots in the same pool, 3,791 lines over 29 files are **2,591 lines and
   11 files over** the 900 + 300 = 1,200 budget.
 
 Production code is 979 additions and 53 deletions (1,032 total) over 13 files:
 the compact-context modules and production/test split, build-script wiring, the
 private `CommandNameStyle`, the neutral `write_generated_file` rename, and
-small touch-ups in `command.rs` and `lib.rs`. Test code is 2,243 lines over 14
+small touch-ups in `command.rs` and `lib.rs`. Test code is 2,306 lines over 14
 files: `projection_tests`, `claim_tests`, `property_tests`, `control_tests`,
 the shared `support` fixture, the moved projection tests, the integration
 target and its artefact/scenario/world modules, and the feature file. The
 2026-12-18 hosted assessment required the integration-target scenarios, named
 scenario bindings, linked snapshot, deeper-path and injected-registry controls,
 and direct artefact comparisons; removing them would drop required verification
-obligations. The remainder of the repair was deduplicating the two registry
-controls into one parameterised case to satisfy CodeScene.
+obligations. The follow-up assessment asked for an irrelevant-record proptest
+and the empty flag-subset case. The remainder of the repair was deduplicating
+the two registry controls into one parameterised case to satisfy CodeScene.
 
 The plan mandates `rstest`, `proptest`, matcher-based findings assertions and
 `insta` coverage for this milestone; repository policy adds `rstest-bdd`
