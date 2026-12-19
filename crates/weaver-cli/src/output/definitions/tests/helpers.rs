@@ -67,6 +67,7 @@ pub(in crate::output::definitions) fn policy(
         width: width.map_or(Width::Unbounded, Width::Bounded),
         styled: false,
         progress: ProgressMode::None,
+        may_page: false,
     }
 }
 

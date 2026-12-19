@@ -1,4 +1,7 @@
-//! Independent canonical contract tests for the recursive command projection.
+//! Hand-built expected metadata for the canonical command projection.
+//!
+//! Keeping the expectation independent of the production projection means a
+//! regression in that code cannot silently rewrite what the tests assert.
 
 use ortho_config::docs::{
     CliMetadata,
@@ -10,74 +13,10 @@ use ortho_config::docs::{
     ValueType,
 };
 
-use super::super::project;
-use crate::command_tree;
-
-#[test]
-fn canonical_projection_matches_the_independent_command_contract() {
-    let metadata =
-        project(command_tree::root()).expect("the built-in command tree should be bounded");
-
-    assert_canonical_command(&canonical_projection(), &metadata, "weaver");
-}
-
-#[test]
-fn projection_omits_undeclared_optional_metadata_from_the_wire() {
-    let metadata =
-        project(command_tree::root()).expect("the built-in command tree should be bounded");
-    let value = serde_json::to_value(&metadata).expect("metadata should serialize");
-
-    assert_metadata_value_omits_optional_slots(&value);
-}
-
-/// Recursively asserts that undeclared optional metadata is absent from the
-/// serialized command tree, rather than present as a `null` key.
-fn assert_metadata_value_omits_optional_slots(value: &serde_json::Value) {
-    let object = value
-        .as_object()
-        .expect("each command node should serialize as an object");
-    assert!(
-        !object.contains_key("renderer"),
-        "renderer should be omitted"
-    );
-    assert!(!object.contains_key("output"), "output should be omitted");
-    assert_fields_omit_profile_field(object);
-    assert_subcommands_omit_optional_slots(object);
-}
-
-/// Asserts that every serialized field omits the undeclared `profile_field`.
-fn assert_fields_omit_profile_field(object: &serde_json::Map<String, serde_json::Value>) {
-    let Some(fields) = object.get("fields").and_then(serde_json::Value::as_array) else {
-        return;
-    };
-    for field_value in fields {
-        let field = field_value
-            .as_object()
-            .expect("each field should serialize as an object");
-        assert!(
-            !field.contains_key("profile_field"),
-            "profile_field should be omitted"
-        );
-    }
-}
-
-/// Recurses into every serialized subcommand.
-fn assert_subcommands_omit_optional_slots(object: &serde_json::Map<String, serde_json::Value>) {
-    let Some(subcommands) = object
-        .get("subcommands")
-        .and_then(serde_json::Value::as_array)
-    else {
-        return;
-    };
-    for subcommand in subcommands {
-        assert_metadata_value_omits_optional_slots(subcommand);
-    }
-}
-
 /// Builds the expected metadata for the built-in command tree by hand.
 /// Keeping the expectation independent of the production projection means a
 /// regression in that code cannot silently rewrite what the test asserts.
-fn canonical_projection() -> DocMetadata {
+pub(super) fn canonical_projection() -> DocMetadata {
     command(
         ("weaver", Some("weaver"), "weaver-command-root"),
         vec![],
@@ -95,6 +34,7 @@ fn canonical_projection() -> DocMetadata {
                             "LINE:COLUMN",
                         ),
                         optional_bool_field("plain", "weaver-command-definitions-get-plain"),
+                        optional_bool_field("no-pager", "weaver-command-definitions-get-no-pager"),
                         column_width_field("width", "weaver-command-definitions-get-width"),
                         color_choice_field("color", "weaver-command-definitions-get-color"),
                     ],
@@ -295,67 +235,5 @@ fn canonical_sections() -> SectionsMetadata {
         examples: Vec::new(),
         links: Vec::new(),
         notes: Vec::new(),
-    }
-}
-
-/// Recursively compares an actual projection against the expected fixture,
-/// prefixing each failure with its command path. Lengths are checked before
-/// zipping so missing or extra nodes fail with a readable path, not truncation.
-fn assert_canonical_command(expected: &DocMetadata, actual: &DocMetadata, path: &str) {
-    assert_canonical_identity(expected, actual, path);
-    assert_canonical_options(expected, actual, path);
-    assert_canonical_fields(expected, actual, path);
-    assert_canonical_subcommands(expected, actual, path);
-}
-
-/// Compares the identifying metadata shared by every command node.
-fn assert_canonical_identity(expected: &DocMetadata, actual: &DocMetadata, path: &str) {
-    assert_eq!(actual.ir_version, expected.ir_version, "{path}.ir_version");
-    assert_eq!(actual.app_name, expected.app_name, "{path}.app_name");
-    assert_eq!(actual.bin_name, expected.bin_name, "{path}.bin_name");
-    assert_eq!(actual.about_id, expected.about_id, "{path}.about_id");
-    assert_eq!(
-        actual.synopsis_id, expected.synopsis_id,
-        "{path}.synopsis_id"
-    );
-}
-
-/// Compares the optional sections and profiles attached to a command node.
-fn assert_canonical_options(expected: &DocMetadata, actual: &DocMetadata, path: &str) {
-    assert_eq!(actual.sections, expected.sections, "{path}.sections");
-    assert_eq!(actual.behaviour, expected.behaviour, "{path}.behaviour");
-    assert_eq!(actual.renderer, expected.renderer, "{path}.renderer");
-    assert_eq!(actual.output, expected.output, "{path}.output");
-    assert_eq!(actual.profiles, expected.profiles, "{path}.profiles");
-    assert_eq!(actual.windows, expected.windows, "{path}.windows");
-}
-
-/// Compares the projected fields of one command node, in order.
-fn assert_canonical_fields(expected: &DocMetadata, actual: &DocMetadata, path: &str) {
-    assert_eq!(
-        actual.fields.len(),
-        expected.fields.len(),
-        "{path}.fields length and order"
-    );
-    for (index, (expected_field, actual_field)) in
-        expected.fields.iter().zip(&actual.fields).enumerate()
-    {
-        assert_eq!(actual_field, expected_field, "{path}.fields[{index}]");
-    }
-}
-
-/// Recurses into the subcommands, excluding daemon passthrough nodes.
-fn assert_canonical_subcommands(expected: &DocMetadata, actual: &DocMetadata, path: &str) {
-    assert_eq!(
-        actual.subcommands.len(),
-        expected.subcommands.len(),
-        "{path}.subcommands and daemon-passthrough exclusion"
-    );
-    for (expected_child, actual_child) in expected.subcommands.iter().zip(&actual.subcommands) {
-        assert_canonical_command(
-            expected_child,
-            actual_child,
-            &format!("{path} {}", expected_child.app_name),
-        );
     }
 }

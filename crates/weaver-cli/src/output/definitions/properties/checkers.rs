@@ -184,7 +184,7 @@ pub(super) fn check_conserve(output: &str, expected: &Expected) -> Verdict {
         let start = cursor + found;
         let end = start + entry.display.len();
         for (boundary, indented) in &boundaries {
-            if start < *boundary && *boundary < end && !indented {
+            if splits_unindented(*boundary, start, end, *indented) {
                 return Err(format!(
                     "value {:?} continues on a line without the two-cell indent",
                     entry.display
@@ -204,6 +204,11 @@ pub(super) fn check_conserve(output: &str, expected: &Expected) -> Verdict {
         }
     }
     Ok(())
+}
+
+/// Reports whether a line boundary splits a value on an unindented line.
+fn splits_unindented(boundary: usize, start: usize, end: usize, indented: bool) -> bool {
+    !indented && start < boundary && boundary < end
 }
 
 /// Reports whether `text` contains `token` bounded by non-digits.

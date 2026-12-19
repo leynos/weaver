@@ -39,6 +39,7 @@ impl From<HumanRenderArgs> for PresentationOverrides {
     fn from(args: HumanRenderArgs) -> Self {
         Self {
             plain: args.plain,
+            no_pager: args.no_pager,
             width: args.width,
             color: args.color,
         }

@@ -25,6 +25,23 @@ use crate::ResolvedOutputFormat;
 /// so the exhaustive grid cannot drift from the facts `resolve` reads.
 type FactInput = HostFacts;
 
+/// Facts with every terminal-dependent field neutral.
+pub(super) const fn neutral_facts() -> FactInput {
+    FactInput {
+        in_tty: false,
+        out_tty: false,
+        out_columns: None,
+        out_rows: None,
+        env_columns: None,
+        dumb: false,
+        utf8: false,
+        no_color: false,
+        err_tty: false,
+        err_columns: None,
+        pager_present: false,
+    }
+}
+
 /// Builds the Cartesian product of two small domains.
 fn pairs<A: Copy, B: Copy>(first: &[A], second: &[B]) -> Vec<(A, B)> {
     let mut combinations = Vec::new();
@@ -49,6 +66,17 @@ fn triples<A: Copy, B: Copy, C: Copy>(first: &[A], second: &[B], third: &[C]) ->
     combinations
 }
 
+/// One settings combination in the exhaustive grid.
+#[derive(Clone, Copy)]
+struct SettingsCase {
+    /// Plain layout selected.
+    plain: bool,
+    /// Paging disabled by the setting.
+    no_pager: bool,
+    /// Explicit output width, when supplied.
+    explicit: Option<u16>,
+}
+
 /// Every fact combination the exhaustive policy check covers.
 fn fact_grid() -> Vec<FactInput> {
     let mut cases = Vec::new();
@@ -59,10 +87,11 @@ fn fact_grid() -> Vec<FactInput> {
     );
     let flag_states = triples(&[false, true], &[false, true], &[false, true]);
     let err_states = pairs(&[false, true], &[None, Some(100)]);
+    let paging_states = pager::paging_states();
     for &(out_tty, out_columns, env_columns) in &out_states {
         for &(dumb, utf8, no_color) in &flag_states {
             for &(err_tty, err_columns) in &err_states {
-                cases.push(FactInput {
+                let base = FactInput {
                     out_tty,
                     out_columns,
                     env_columns,
@@ -71,21 +100,45 @@ fn fact_grid() -> Vec<FactInput> {
                     no_color,
                     err_tty,
                     err_columns,
-                });
+                    ..neutral_facts()
+                };
+                push_paging_cases(&mut cases, base, &paging_states);
             }
         }
     }
     cases
 }
 
+/// Expands one partial fact set over the paging fact domain.
+fn push_paging_cases(
+    cases: &mut Vec<FactInput>,
+    base: FactInput,
+    states: &[(bool, Option<u16>, bool)],
+) {
+    for &(in_tty, out_rows, pager_present) in states {
+        cases.push(FactInput {
+            in_tty,
+            out_rows,
+            pager_present,
+            ..base
+        });
+    }
+}
+
 /// Builds settings from raw values.
-fn settings(plain: bool, width: Option<u16>) -> RenderSettings {
+fn settings_with(plain: bool, no_pager: bool, width: Option<u16>) -> RenderSettings {
     let config = PresentationConfig {
         plain,
+        no_pager,
         width: width.and_then(|columns| OutputColumns::new(columns).ok()),
         color: ColorChoice::Auto,
     };
     RenderSettings::new(&config, PresentationOverrides::default())
+}
+
+/// Builds settings with paging enabled from raw values.
+fn settings(plain: bool, width: Option<u16>) -> RenderSettings {
+    settings_with(plain, false, width)
 }
 
 /// Builds settings with the given colour layer and flag override.
@@ -96,11 +149,13 @@ fn color_settings(
 ) -> RenderSettings {
     let config = PresentationConfig {
         plain,
+        no_pager: false,
         width: None,
         color: config_color,
     };
     let overrides = PresentationOverrides {
         plain: None,
+        no_pager: None,
         width: None,
         color: override_color,
     };
@@ -159,13 +214,13 @@ const fn oracle_styled(
 }
 
 /// Checks one combination against the oracles and returns the policy.
-fn check(
-    plain: bool,
-    explicit: Option<u16>,
-    facts: FactInput,
-    format: ResolvedOutputFormat,
-) -> Policy {
-    let resolved = resolve(settings(plain, explicit), &facts, format);
+fn check(case: SettingsCase, facts: FactInput, format: ResolvedOutputFormat) -> Policy {
+    let SettingsCase {
+        plain,
+        no_pager,
+        explicit,
+    } = case;
+    let resolved = resolve(settings_with(plain, no_pager, explicit), &facts, format);
     let expected_width = oracle_width(explicit, plain, facts);
     let actual_width = resolved.width.columns();
     assert_eq!(
@@ -201,6 +256,18 @@ fn check(
         facts.err_columns,
         facts.dumb
     );
+    assert_eq!(
+        resolved.may_page,
+        pager::oracle_may_page(plain, no_pager, facts, format),
+        "INV-POLICY paging: plain={plain} no_pager={no_pager} in_tty={} out_tty={} err_tty={} \
+         rows={:?} pager={} dumb={} format={format:?}",
+        facts.in_tty,
+        facts.out_tty,
+        facts.err_tty,
+        facts.out_rows,
+        facts.pager_present,
+        facts.dumb
+    );
     assert!(
         actual_width.is_none_or(|columns| (MIN_OUTPUT_COLUMNS..=u16::MAX).contains(&columns)),
         "a bounded width must lie in the accepted range, got {actual_width:?}"
@@ -212,22 +279,32 @@ fn check(
 fn policy_agrees_with_the_oracles_for_every_combination() {
     let mut seen_unicode = HashSet::new();
     let mut seen_widths = HashSet::new();
+    let mut seen_paging = HashSet::new();
     let explicit_widths: [Option<u16>; 4] = [None, Some(20), Some(80), Some(65_535)];
-    let plain_and_widths = pairs(&[false, true], &explicit_widths);
+    let cases = triples(&[false, true], &[false, true], &explicit_widths)
+        .into_iter()
+        .map(|(plain, no_pager, explicit)| SettingsCase {
+            plain,
+            no_pager,
+            explicit,
+        });
     let formats = [ResolvedOutputFormat::Human, ResolvedOutputFormat::Json];
-    let facts = fact_grid();
-    for &(plain, explicit) in &plain_and_widths {
-        for &fact_input in &facts {
-            for format in formats {
-                let resolved = check(plain, explicit, fact_input, format);
-                seen_unicode.insert(resolved.unicode);
-                seen_widths.insert(resolved.width);
-            }
+    let formats_and_facts = pairs(&formats, &fact_grid());
+    for case in cases {
+        for &(format, fact_input) in &formats_and_facts {
+            let resolved = check(case, fact_input, format);
+            seen_unicode.insert(resolved.unicode);
+            seen_widths.insert(resolved.width);
+            seen_paging.insert(resolved.may_page);
         }
     }
     assert!(
         seen_unicode.contains(&true) && seen_unicode.contains(&false),
         "both glyph outcomes must occur"
+    );
+    assert!(
+        seen_paging.contains(&true) && seen_paging.contains(&false),
+        "both paging outcomes must occur"
     );
     assert!(seen_widths.contains(&Width::Unbounded));
     for expected in [20u16, 80, 100, 65_535] {
@@ -236,42 +313,6 @@ fn policy_agrees_with_the_oracles_for_every_combination() {
             "width {expected} must be produced at least once"
         );
     }
-}
-
-#[test]
-fn overrides_win_over_the_loaded_configuration() {
-    let config = PresentationConfig {
-        plain: false,
-        width: Some(OutputColumns::new(80).expect("80 is in range")),
-        color: ColorChoice::Never,
-    };
-    let overrides = PresentationOverrides {
-        plain: Some(true),
-        width: Some(OutputColumns::new(24).expect("24 is in range")),
-        color: Some(ColorChoice::Always),
-    };
-    let resolved = RenderSettings::new(&config, overrides);
-    assert!(resolved.is_plain());
-    assert_eq!(resolved.width().map(OutputColumns::get), Some(24));
-    assert_eq!(resolved.color(), ColorMode::Forced);
-    let policy = resolve(
-        resolved,
-        &FactInput {
-            out_tty: true,
-            out_columns: Some(100),
-            env_columns: None,
-            dumb: false,
-            utf8: true,
-            no_color: false,
-            err_tty: false,
-            err_columns: None,
-        },
-        ResolvedOutputFormat::Human,
-    );
-    assert!(policy.plain);
-    assert!(!policy.unicode);
-    assert!(!policy.styled, "plain removes styling even when forced");
-    assert_eq!(policy.width, Width::Bounded(24));
 }
 
 /// A deliberately faulty resolver that ignores the terminal state on standard
@@ -289,12 +330,9 @@ fn a_resolver_ignoring_the_output_terminal_is_rejected() {
         &FactInput {
             out_tty,
             out_columns: Some(100),
-            env_columns: None,
             dumb,
             utf8,
-            no_color: false,
-            err_tty: false,
-            err_columns: None,
+            ..neutral_facts()
         },
         ResolvedOutputFormat::Human,
     );
@@ -305,36 +343,7 @@ fn a_resolver_ignoring_the_output_terminal_is_rejected() {
     );
 }
 
-#[test]
-fn explicit_width_survives_redirected_and_plain_output() {
-    for plain in [false, true] {
-        for out_tty in [false, true] {
-            let policy = resolve(
-                settings(plain, Some(37)),
-                &FactInput {
-                    out_tty,
-                    out_columns: Some(100),
-                    env_columns: Some(120),
-                    dumb: false,
-                    utf8: true,
-                    no_color: false,
-                    err_tty: false,
-                    err_columns: None,
-                },
-                ResolvedOutputFormat::Human,
-            );
-            assert_eq!(policy.width, Width::Bounded(37));
-        }
-    }
-}
-
-#[test]
-fn width_limit_converts_to_cells() {
-    assert_eq!(Width::Unbounded.limit(), None);
-    assert_eq!(Width::Bounded(20).limit(), Some(20));
-    assert_eq!(Width::Bounded(65_535).limit(), Some(65_535));
-}
-
 mod colour;
+mod pager;
 mod progress;
 mod size;

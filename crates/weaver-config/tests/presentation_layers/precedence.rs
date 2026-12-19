@@ -92,6 +92,7 @@ fn width_follows_layer_precedence() {
     let override_width = "80".parse().expect("valid override width");
     let overrides = PresentationOverrides {
         plain: Some(false),
+        no_pager: None,
         width: Some(override_width),
         color: None,
     };
@@ -138,6 +139,7 @@ fn layer_presence_subsets_resolve_in_order(#[case] case: LayerCase) {
     let overrides = if has_override {
         PresentationOverrides {
             plain: Some(override_plain),
+            no_pager: None,
             width: Some("80".parse().expect("valid override width")),
             color: None,
         }
@@ -180,6 +182,7 @@ fn layer_presence_subsets_resolve_in_order(#[case] case: LayerCase) {
 /// overrides it (D21).
 #[rstest]
 #[case::file_invalid("plain = \"maybe\"\n", "plain", "configuration file")]
+#[case::file_no_pager_invalid("no_pager = \"maybe\"\n", "no_pager", "configuration file")]
 #[case::file_width_invalid("width = 5\n", "width", "configuration file")]
 fn invalid_lower_file_layer_is_reported_even_when_overridden(
     #[case] contents: &str,
@@ -198,6 +201,7 @@ fn invalid_lower_file_layer_is_reported_even_when_overridden(
     env = env.with_var("WEAVER_PLAIN", "false");
     let overrides = PresentationOverrides {
         plain: Some(false),
+        no_pager: None,
         width: Some("80".parse().expect("valid override width")),
         color: None,
     };
@@ -222,6 +226,7 @@ fn invalid_lower_file_layer_is_reported_even_when_overridden(
 /// an override supplies a valid one.
 #[rstest]
 #[case::plain("WEAVER_PLAIN", "maybe", "plain")]
+#[case::no_pager("WEAVER_NO_PAGER", "maybe", "no_pager")]
 #[case::width("WEAVER_WIDTH", "5", "width")]
 fn invalid_environment_layer_is_reported_with_provenance(
     #[case] variable: &str,
@@ -238,6 +243,7 @@ fn invalid_environment_layer_is_reported_with_provenance(
     ];
     let overrides = PresentationOverrides {
         plain: Some(false),
+        no_pager: None,
         width: Some("80".parse().expect("valid override width")),
         color: None,
     };

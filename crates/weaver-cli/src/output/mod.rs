@@ -7,12 +7,13 @@
 //! # Foreign text
 //!
 //! Human output carries foreign text: source lines, paths, daemon messages, and
-//! error reasons. [`text::neutralize`] is the only route by which such text may
-//! reach a human sink, and [`document::Document`] is the only container a
+//! error reasons. `text::neutralize` is the only route by which such text may
+//! reach a human sink, and `document::Document` is the only container a
 //! renderer may paint. Other modules in this crate must not escape, strip, or
 //! pass through characters themselves.
 
 pub(crate) mod definitions;
+pub(crate) mod delivery;
 pub(crate) mod document;
 pub(crate) mod messages;
 pub(crate) mod models;

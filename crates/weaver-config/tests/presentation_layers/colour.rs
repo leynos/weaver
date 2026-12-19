@@ -71,6 +71,7 @@ fn override_wins_over_file_and_environment_for_color() {
     let env = Arc::new(MapEnv::new().with_var("WEAVER_COLOR", "auto"));
     let overrides = PresentationOverrides {
         plain: None,
+        no_pager: None,
         width: None,
         color: Some(ColorChoice::Never),
     };
@@ -109,6 +110,7 @@ fn invalid_color_in_a_file_is_reported_even_when_overridden() {
     write_file(&path, "color = \"sometimes\"\n").expect("write fixture file");
     let overrides = PresentationOverrides {
         plain: None,
+        no_pager: None,
         width: None,
         color: Some(ColorChoice::Never),
     };

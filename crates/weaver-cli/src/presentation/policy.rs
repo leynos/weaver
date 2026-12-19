@@ -87,6 +87,8 @@ pub(crate) enum ProgressMode {
 pub(crate) struct RenderSettings {
     /// Whether plain output was selected.
     plain: bool,
+    /// Whether paging was disabled.
+    no_pager: bool,
     /// The explicit width, when one was supplied.
     width: Option<OutputColumns>,
     /// The resolved colour mode.
@@ -105,6 +107,7 @@ impl RenderSettings {
     pub(crate) fn new(config: &PresentationConfig, overrides: PresentationOverrides) -> Self {
         Self {
             plain: overrides.plain.unwrap_or(config.plain),
+            no_pager: overrides.no_pager.unwrap_or(config.no_pager),
             width: overrides.width.or(config.width),
             color: resolve_color_mode(config, overrides),
         }
@@ -113,6 +116,10 @@ impl RenderSettings {
     /// Reports whether plain output was selected.
     #[cfg(test)]
     pub(crate) const fn is_plain(self) -> bool { self.plain }
+
+    /// Reports whether paging was disabled.
+    #[cfg(test)]
+    pub(crate) const fn is_no_pager(self) -> bool { self.no_pager }
 
     /// Returns the explicit width, when one was selected.
     #[cfg(test)]
@@ -148,6 +155,10 @@ const fn resolve_color_mode(
 /// Each field is decided here and nowhere else: the renderer reads the policy
 /// rather than consulting settings or host facts itself.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent policy decisions are booleans by nature"
+)]
 pub(crate) struct Policy {
     /// Whether the plain, labelled layout is used.
     pub(crate) plain: bool,
@@ -159,6 +170,8 @@ pub(crate) struct Policy {
     pub(crate) styled: bool,
     /// How progress is shown on standard error while waiting.
     pub(crate) progress: ProgressMode,
+    /// Whether the collected document may be handed to a pager.
+    pub(crate) may_page: bool,
 }
 
 /// Resolves the presentation policy from settings, host facts, and format.
@@ -189,7 +202,29 @@ pub(crate) fn resolve(
         width: resolve_width(settings, facts),
         styled,
         progress: resolve_progress(settings, facts, format),
+        may_page: resolve_may_page(settings, facts, format),
     }
+}
+
+/// Resolves the paging clause of `INV-POLICY`.
+///
+/// Paging needs all three streams to be terminals, a usable `TERM`, known
+/// terminal rows, an enabled pager, and a non-plain human layout. Colour does
+/// not influence eligibility.
+const fn resolve_may_page(
+    settings: RenderSettings,
+    facts: &HostFacts,
+    format: ResolvedOutputFormat,
+) -> bool {
+    matches!(format, ResolvedOutputFormat::Human)
+        && facts.stdin_is_terminal()
+        && facts.stdout_is_terminal()
+        && facts.stderr_is_terminal()
+        && !facts.is_dumb()
+        && !settings.plain
+        && !settings.no_pager
+        && matches!(facts.stdout_rows(), Some(rows) if rows > 0)
+        && facts.has_pager()
 }
 
 /// Resolves the progress clause of `INV-POLICY`.
@@ -205,11 +240,16 @@ fn resolve_progress(
     if format == ResolvedOutputFormat::Json || !facts.stderr_is_terminal() {
         return ProgressMode::None;
     }
-    if !settings.plain && !facts.is_dumb() && facts.stderr_columns().is_some() {
+    if can_animate(settings, facts) {
         ProgressMode::Animated
     } else {
         ProgressMode::Static
     }
+}
+
+/// Reports whether progress may animate on this terminal.
+const fn can_animate(settings: RenderSettings, facts: &HostFacts) -> bool {
+    !settings.plain && !facts.is_dumb() && facts.stderr_columns().is_some()
 }
 
 /// Resolves the styling clause of `INV-POLICY`.

@@ -16,43 +16,30 @@
 //!
 //! ```toml
 //! plain = true
+//! no_pager = true
 //! width = 100
 //! color = "auto"
 //! ```
 //!
-//! The equivalent environment variables are `WEAVER_PLAIN`, `WEAVER_WIDTH`,
-//! and `WEAVER_COLOR`.
+//! The equivalent environment variables are `WEAVER_PLAIN`, `WEAVER_NO_PAGER`,
+//! `WEAVER_WIDTH`, and `WEAVER_COLOR`.
 
 mod boolean;
 mod color;
 mod columns;
+mod validate;
 
 use std::sync::Arc;
 
-use ortho_config::{
-    EnvSource,
-    MergeLayer,
-    MergeProvenance,
-    OrthoConfig,
-    OrthoError,
-    ScanEnvSource,
-    serde_json::Value,
-};
+use ortho_config::{EnvSource, OrthoConfig, OrthoError, ScanEnvSource};
 use serde::{Deserialize, Serialize};
 
-use self::{
-    boolean::{ACCEPTED_BOOL_VALUES, parse_boolean_value},
-    color::{ACCEPTED_COLOR_VALUES, parse_color_value},
-    columns::ACCEPTED_WIDTH_VALUES,
-};
+use self::validate::validate_layers;
 pub use self::{
     boolean::{BooleanSettingError, parse_boolean_setting},
     color::{ColorChoice, ColorChoiceError},
     columns::{MAX_OUTPUT_COLUMNS, MIN_OUTPUT_COLUMNS, OutputColumns, OutputColumnsError},
 };
-
-/// Prefix of the environment variables that carry presentation settings.
-const ENV_PREFIX: &str = "WEAVER_";
 
 /// Failure loading or validating presentation settings.
 ///
@@ -105,6 +92,14 @@ pub struct PresentationConfig {
     #[serde(default, deserialize_with = "boolean::deserialize_boolean_setting")]
     #[ortho_config(skip_cli, default = false)]
     pub plain: bool,
+    /// Disables paging for human output.
+    ///
+    /// Paging also requires terminals on standard input, output, and error, so
+    /// this setting only removes the pager; it never causes paging outside a
+    /// terminal.
+    #[serde(default, deserialize_with = "boolean::deserialize_boolean_setting")]
+    #[ortho_config(skip_cli, default = false)]
+    pub no_pager: bool,
     /// Fixes the render width in terminal columns.
     ///
     /// When absent, the width is decided from the terminal or `COLUMNS`, and
@@ -131,6 +126,8 @@ pub struct PresentationConfig {
 pub struct PresentationOverrides {
     /// Overrides `plain` when supplied.
     pub plain: Option<bool>,
+    /// Overrides `no_pager` when supplied.
+    pub no_pager: Option<bool>,
     /// Overrides `width` when supplied.
     pub width: Option<OutputColumns>,
     /// Overrides `color` when supplied.
@@ -180,6 +177,9 @@ impl PresentationConfig {
         if let Some(plain) = overrides.plain {
             self.plain = plain;
         }
+        if let Some(no_pager) = overrides.no_pager {
+            self.no_pager = no_pager;
+        }
         if let Some(width) = overrides.width {
             self.width = Some(width);
         }
@@ -192,6 +192,10 @@ impl PresentationConfig {
     #[must_use]
     pub const fn is_plain(&self) -> bool { self.plain }
 
+    /// Returns whether paging was disabled.
+    #[must_use]
+    pub const fn is_no_pager(&self) -> bool { self.no_pager }
+
     /// Returns the explicit output width, when one was supplied.
     #[must_use]
     pub const fn width(&self) -> Option<OutputColumns> { self.width }
@@ -199,195 +203,4 @@ impl PresentationConfig {
     /// Returns the selected colour choice.
     #[must_use]
     pub const fn color(&self) -> ColorChoice { self.color }
-}
-
-/// Validates every file, profile, and environment layer before merging.
-fn validate_layers(layers: &[MergeLayer<'_>]) -> Result<(), PresentationError> {
-    for layer in layers {
-        validate_layer(layer)?;
-    }
-    Ok(())
-}
-
-/// Validates the presentation keys carried by one merge layer.
-fn validate_layer(layer: &MergeLayer<'_>) -> Result<(), PresentationError> {
-    let (MergeProvenance::File | MergeProvenance::Profile | MergeProvenance::Environment) =
-        layer.provenance()
-    else {
-        return Ok(());
-    };
-    let Some(object) = layer.value().as_object() else {
-        return Ok(());
-    };
-    if let Some(value) = object.get("plain")
-        && parse_boolean_value(value).is_none()
-    {
-        return Err(invalid_setting(layer, "plain", ACCEPTED_BOOL_VALUES, value));
-    }
-    if let Some(value) = object.get("width")
-        && parse_width_value(value).is_none()
-    {
-        return Err(invalid_setting(
-            layer,
-            "width",
-            ACCEPTED_WIDTH_VALUES,
-            value,
-        ));
-    }
-    if let Some(value) = object.get("color")
-        && parse_color_value(value).is_none()
-    {
-        return Err(invalid_setting(
-            layer,
-            "color",
-            ACCEPTED_COLOR_VALUES,
-            value,
-        ));
-    }
-    Ok(())
-}
-
-/// Builds an invalid-setting error naming `layer` and `setting`.
-fn invalid_setting(
-    layer: &MergeLayer<'_>,
-    setting: &'static str,
-    accepted: &'static str,
-    value: &Value,
-) -> PresentationError {
-    PresentationError::InvalidSetting {
-        setting,
-        value: render_value(value),
-        accepted,
-        origin: describe_layer(layer, setting),
-    }
-}
-
-/// Describes the layer that supplied `setting`, naming the file or variable.
-fn describe_layer(layer: &MergeLayer<'_>, setting: &str) -> String {
-    match layer.provenance() {
-        MergeProvenance::File => describe_file("configuration file", layer.path()),
-        MergeProvenance::Profile => describe_file("profile", layer.path()),
-        MergeProvenance::Environment => {
-            format!(
-                "environment variable {ENV_PREFIX}{}",
-                setting.to_ascii_uppercase()
-            )
-        }
-        MergeProvenance::Defaults => String::from("the defaults layer"),
-        MergeProvenance::Cli => format!("command-line flag --{setting}"),
-        // `MergeProvenance` is non-exhaustive; an unknown future layer is
-        // named generically rather than silently attributed to another one.
-        _ => String::from("an unrecognised configuration layer"),
-    }
-}
-
-/// Formats a file layer description, appending the path when one is known.
-fn describe_file(kind: &str, path: Option<&camino::Utf8Path>) -> String {
-    path.map_or_else(|| String::from(kind), |known| format!("{kind} '{known}'"))
-}
-
-/// Renders a rejected JSON value for an error message.
-fn render_value(value: &Value) -> String {
-    match value {
-        Value::String(text) => text.clone(),
-        other => other.to_string(),
-    }
-}
-
-/// Parses a JSON layer value as an output width.
-fn parse_width_value(value: &Value) -> Option<OutputColumns> {
-    match value {
-        Value::Number(number) => {
-            let parsed = number.as_u64()?;
-            let columns = u16::try_from(parsed).ok()?;
-            OutputColumns::new(columns).ok()
-        }
-        Value::String(text) => text.parse::<OutputColumns>().ok(),
-        _ => None,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    //! Unit tests for layer validation helpers.
-
-    use std::borrow::Cow;
-
-    use ortho_config::serde_json::json;
-
-    use super::*;
-
-    #[test]
-    fn width_values_parse_from_numbers_and_strings_but_not_other_types() {
-        assert_eq!(
-            parse_width_value(&json!(100)).map(OutputColumns::get),
-            Some(100)
-        );
-        assert_eq!(
-            parse_width_value(&json!("100")).map(OutputColumns::get),
-            Some(100)
-        );
-        assert!(parse_width_value(&json!(19)).is_none());
-        assert!(parse_width_value(&json!(70_000)).is_none());
-        assert!(parse_width_value(&json!(-1)).is_none());
-        assert!(parse_width_value(&json!(true)).is_none());
-        assert!(parse_width_value(&json!(null)).is_none());
-    }
-
-    #[test]
-    fn render_value_shows_strings_without_quotes_and_other_types_as_json() {
-        assert_eq!(render_value(&json!("5")), "5");
-        assert_eq!(render_value(&json!(5)), "5");
-        assert_eq!(render_value(&json!(true)), "true");
-    }
-
-    #[test]
-    fn describe_file_appends_a_known_path() {
-        assert_eq!(
-            describe_file("configuration file", None),
-            "configuration file"
-        );
-        let path = camino::Utf8Path::new("/tmp/weaver.toml");
-        assert_eq!(
-            describe_file("configuration file", Some(path)),
-            "configuration file '/tmp/weaver.toml'"
-        );
-    }
-
-    #[test]
-    fn boolean_and_width_layers_are_checked_for_rejected_values() {
-        let layer = MergeLayer::environment(Cow::Owned(json!({"plain": "maybe"})));
-        let error = validate_layer(&layer).expect_err("invalid plain must fail");
-        let message = error.to_string();
-        assert!(message.contains("plain"));
-        assert!(message.contains("WEAVER_PLAIN"));
-        assert!(message.contains("true, false, 1, or 0"));
-
-        let width_layer = MergeLayer::file(
-            Cow::Owned(json!({"width": 5})),
-            Some(camino::Utf8PathBuf::from("/tmp/weaver.toml")),
-        );
-        let width_message = validate_layer(&width_layer)
-            .expect_err("invalid width must fail")
-            .to_string();
-        assert!(width_message.contains("/tmp/weaver.toml"));
-        assert!(width_message.contains("width"));
-        assert!(width_message.contains("20 and 65535"));
-    }
-
-    #[test]
-    fn valid_layers_and_non_presentation_layers_are_accepted() {
-        let layer = MergeLayer::environment(Cow::Owned(json!({
-            "plain": 1,
-            "width": 80,
-            "daemon_socket": "tcp://localhost:1"
-        })));
-        assert!(validate_layer(&layer).is_ok());
-
-        let defaults = MergeLayer::defaults(Cow::Owned(json!({"plain": "maybe"})));
-        assert!(
-            validate_layer(&defaults).is_ok(),
-            "defaults are produced by typed Rust, not validated as user input"
-        );
-    }
 }

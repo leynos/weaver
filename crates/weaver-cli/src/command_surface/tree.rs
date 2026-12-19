@@ -123,6 +123,15 @@ const DEFINITIONS_GET_ARGUMENTS: &[CommandArgument] = &[
         help: "Emit labelled plain text with no decoration, colour, or pager",
     },
     CommandArgument {
+        long: "no-pager",
+        value_name: Some("BOOL"),
+        value_kind: ValueKind::OptionalBool,
+        default: None,
+        required: false,
+        help_id: "weaver-command-definitions-get-no-pager",
+        help: "Disable the pager for human output",
+    },
+    CommandArgument {
         long: "width",
         value_name: Some("COLUMNS"),
         value_kind: ValueKind::Integer,

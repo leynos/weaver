@@ -79,15 +79,14 @@ fn projection_preserves_required_definition_arguments() {
             ("uri", true),
             ("position", true),
             ("plain", false),
+            ("no-pager", false),
             ("width", false),
             ("color", false)
         ],
     );
 }
 
-#[path = "tests/canonical_projection.rs"]
 mod canonical_projection;
-#[path = "tests/invocation_style.rs"]
 mod invocation_style;
 #[test]
 fn projection_serde_roundtrip_preserves_wire_format() {

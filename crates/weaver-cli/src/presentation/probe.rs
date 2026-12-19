@@ -12,6 +12,7 @@
 
 use mockable::Env;
 
+use super::pager_command;
 use crate::terminal::{StandardStream, StreamProbe};
 
 /// Locale variables consulted for UTF-8 support, highest precedence first.
@@ -33,10 +34,14 @@ const LOCALE_VARIABLES: [&str; 3] = ["LC_ALL", "LC_CTYPE", "LANG"];
     reason = "probed host facts are independent booleans by nature"
 )]
 pub struct HostFacts {
+    /// Whether standard input is attached to a terminal.
+    pub(super) in_tty: bool,
     /// Whether standard output is attached to a terminal.
     pub(super) out_tty: bool,
     /// Columns reported by standard output's own descriptor, when valid.
     pub(super) out_columns: Option<u16>,
+    /// Rows reported by standard output's own descriptor, when valid.
+    pub(super) out_rows: Option<u16>,
     /// Columns reported by the `COLUMNS` environment variable, when valid.
     pub(super) env_columns: Option<u16>,
     /// Whether `TERM` marks a terminal that cannot handle control sequences.
@@ -49,6 +54,8 @@ pub struct HostFacts {
     pub(super) err_tty: bool,
     /// Columns reported by standard error's own descriptor, when valid.
     pub(super) err_columns: Option<u16>,
+    /// Whether a pager command resolved from `PAGER` would run.
+    pub(super) pager_present: bool,
 }
 
 impl HostFacts {
@@ -56,7 +63,7 @@ impl HostFacts {
     ///
     /// A terminal size with a zero column or row is discarded, as is a
     /// `COLUMNS` value that is not a positive `u16`. Only standard output's
-    /// descriptor supplies [`HostFacts::stdout_columns`]; the other streams
+    /// descriptor supplies `HostFacts::stdout_columns`; the other streams
     /// answer only for themselves.
     ///
     /// # Examples
@@ -67,11 +74,13 @@ impl HostFacts {
     /// ```
     #[must_use]
     pub fn probe(environment: &impl Env, streams: &impl StreamProbe) -> Self {
+        let in_tty = streams.is_terminal(StandardStream::Input);
         let out_tty = streams.is_terminal(StandardStream::Output);
-        let out_columns = streams
+        let out_size = streams
             .size(StandardStream::Output)
-            .filter(|(columns, rows)| *columns > 0 && *rows > 0)
-            .map(|(columns, _)| columns);
+            .filter(|(columns, rows)| *columns > 0 && *rows > 0);
+        let out_columns = out_size.map(|(columns, _)| columns);
+        let out_rows = out_size.map(|(_, rows)| rows);
         let env_columns = environment
             .string("COLUMNS")
             .and_then(|raw| raw.parse::<u16>().ok())
@@ -81,15 +90,20 @@ impl HostFacts {
             .size(StandardStream::Error)
             .filter(|(columns, rows)| *columns > 0 && *rows > 0)
             .map(|(columns, _)| columns);
+        let pager_present =
+            pager_command::resolve(environment.string("PAGER").as_deref()).is_some();
         Self {
+            in_tty,
             out_tty,
             out_columns,
+            out_rows,
             env_columns,
             dumb: term_is_dumb(environment.string("TERM").as_deref()),
             utf8: locale_is_utf8(environment),
             no_color: no_color_is_set(environment),
             err_tty,
             err_columns,
+            pager_present,
         }
     }
 
@@ -107,22 +121,31 @@ impl HostFacts {
     #[must_use]
     pub const fn non_interactive() -> Self {
         Self {
+            in_tty: false,
             out_tty: false,
             out_columns: None,
+            out_rows: None,
             env_columns: None,
             dumb: true,
             utf8: false,
             no_color: false,
             err_tty: false,
             err_columns: None,
+            pager_present: false,
         }
     }
+
+    /// Reports whether standard input is attached to a terminal.
+    pub(crate) const fn stdin_is_terminal(&self) -> bool { self.in_tty }
 
     /// Reports whether standard output is attached to a terminal.
     pub(crate) const fn stdout_is_terminal(&self) -> bool { self.out_tty }
 
     /// Returns the terminal columns reported by standard output's descriptor.
     pub(crate) const fn stdout_columns(&self) -> Option<u16> { self.out_columns }
+
+    /// Returns the terminal rows reported by standard output's descriptor.
+    pub(crate) const fn stdout_rows(&self) -> Option<u16> { self.out_rows }
 
     /// Returns the columns supplied by the `COLUMNS` environment variable.
     pub(crate) const fn columns_from_env(&self) -> Option<u16> { self.env_columns }
@@ -141,6 +164,9 @@ impl HostFacts {
 
     /// Returns the terminal columns reported by standard error's descriptor.
     pub(crate) const fn stderr_columns(&self) -> Option<u16> { self.err_columns }
+
+    /// Reports whether a pager command resolved from `PAGER` would run.
+    pub(crate) const fn has_pager(&self) -> bool { self.pager_present }
 }
 
 /// Reports whether `term` marks a terminal that cannot handle control

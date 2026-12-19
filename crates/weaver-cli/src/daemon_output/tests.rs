@@ -13,7 +13,7 @@ use std::{
 
 use ortho_config::Localizer;
 
-use super::{DefinitionsRenderer, OutputMode, OutputSettings, read_daemon_messages};
+use super::{DefinitionsRenderer, OutputMode, OutputSettings, ResponseRead, read_daemon_messages};
 use crate::{
     AppError,
     HostFacts,
@@ -117,24 +117,25 @@ fn renderer(localizer: &dyn Localizer, progress: ProgressMode) -> DefinitionsRen
             width: Width::Bounded(100),
             styled: false,
             progress,
+            may_page: false,
         },
         localizer,
         sources: &SOURCES,
     }
 }
 
-/// Runs `read_daemon_messages` over `reader` and returns its outcome and text.
+/// Runs `read_daemon_messages` over `reader` and returns its response and text.
 fn run<R: Read>(
     mut reader: R,
     mode: OutputMode<'_>,
     facts: HostFacts,
-) -> (Result<i32, AppError>, String, String) {
+) -> (ResponseRead, String, String) {
     let mut stdin = io::empty();
     let mut stdout: Vec<u8> = Vec::new();
     let mut stderr: Vec<u8> = Vec::new();
     let mut streams = IoStreams::new(&mut stdin, &mut stdout, &mut stderr, facts);
     let context = OutputContext::new("observe", "definitions-get", Vec::new());
-    let result = read_daemon_messages(
+    let response = read_daemon_messages(
         &mut reader,
         &mut streams,
         OutputSettings {
@@ -144,7 +145,7 @@ fn run<R: Read>(
     );
     let stdout_text = String::from_utf8(stdout).expect("stdout is UTF-8");
     let stderr_text = String::from_utf8(stderr).expect("stderr is UTF-8");
-    (result, stdout_text, stderr_text)
+    (response, stdout_text, stderr_text)
 }
 
 /// Returns the value of a successful result, panicking on failure.
@@ -189,8 +190,8 @@ fn retryable_errors_are_ticks_throughout_the_response_and_lines_reassemble() {
         Script::Bytes(exit_tail),
     ];
     let reader = ScriptedReader::new(steps);
-    let (result, stdout, stderr) = run(reader, OutputMode::Json, HostFacts::non_interactive());
-    assert_eq!(assert_ok(result), 7);
+    let (response, stdout, stderr) = run(reader, OutputMode::Json, HostFacts::non_interactive());
+    assert_eq!(assert_ok(response.status), 7);
     assert_eq!(stdout, "hi");
     assert_eq!(stderr, "");
 }
@@ -202,16 +203,19 @@ fn a_fast_response_shows_no_progress() {
     let mut payload = stream_line("[]");
     payload.extend_from_slice(&exit_line(0));
     let reader = ScriptedReader::new([Script::Bytes(payload)]);
-    let (result, stdout, stderr) = run(
+    let (response, stdout, stderr) = run(
         reader,
         OutputMode::Definitions(&renderer),
         HostFacts::non_interactive(),
     );
-    assert_eq!(assert_ok(result), 0);
+    assert_eq!(assert_ok(response.status), 0);
     assert!(
-        !stdout.is_empty(),
-        "the rendered result must still be delivered"
+        response
+            .document
+            .is_some_and(|document| !document.text.is_empty()),
+        "the rendered result must be collected for delivery"
     );
+    assert_eq!(stdout, "", "definitions text is delivered by the caller");
     assert_eq!(stderr, "", "nothing may appear before the 300ms delay");
 }
 
@@ -225,12 +229,12 @@ fn animated_progress_is_drawn_after_the_delay_and_erased_on_finish() {
         Script::Tick(io::ErrorKind::WouldBlock, Duration::from_millis(350)),
         Script::Bytes(payload),
     ];
-    let (result, _stdout, stderr) = run(
+    let (response, _stdout, stderr) = run(
         ScriptedReader::new(steps),
         OutputMode::Definitions(&renderer),
         terminal_facts(),
     );
-    assert_eq!(assert_ok(result), 0);
+    assert_eq!(assert_ok(response.status), 0);
     assert!(
         stderr.contains(WAITING_TEXT),
         "the localized waiting text must appear: {stderr:?}"
@@ -264,12 +268,12 @@ fn static_progress_is_one_line_without_control_sequences() {
         Script::Tick(io::ErrorKind::WouldBlock, Duration::from_millis(320)),
         Script::Bytes(payload),
     ];
-    let (result, _stdout, stderr) = run(
+    let (response, _stdout, stderr) = run(
         ScriptedReader::new(steps),
         OutputMode::Definitions(&renderer),
         terminal_facts(),
     );
-    assert_eq!(assert_ok(result), 0);
+    assert_eq!(assert_ok(response.status), 0);
     assert_eq!(stderr, format!("{WAITING_TEXT}\n"));
     assert!(
         !stderr.contains('\u{1b}'),
@@ -290,12 +294,12 @@ fn timeout_ticks_after_the_first_byte_do_not_show_progress() {
         Script::Bytes(tail),
         Script::Bytes(exit_line(0)),
     ];
-    let (result, _stdout, stderr) = run(
+    let (response, _stdout, stderr) = run(
         ScriptedReader::new(steps),
         OutputMode::Definitions(&renderer),
         terminal_facts(),
     );
-    assert_eq!(assert_ok(result), 0);
+    assert_eq!(assert_ok(response.status), 0);
     assert_eq!(
         stderr, "",
         "progress is confined to waiting for the first response byte"

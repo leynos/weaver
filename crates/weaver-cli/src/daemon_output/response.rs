@@ -6,7 +6,8 @@
 //! timeout ticks are retried silently until the exit message arrives.
 //!
 //! ```text
-//! let status = read_daemon_messages(&mut connection, &mut io, settings)?;
+//! let response = read_daemon_messages(&mut connection, &mut io, settings);
+//! let status = response.status;
 //! ```
 
 use std::io::{self, BufRead};
@@ -22,12 +23,14 @@ use super::{
     check_empty_line_limit,
     process_stream,
     render_definitions,
-    write_stdout,
 };
 use crate::{
     AppError,
     IoStreams,
-    output::messages::{self, Message},
+    output::{
+        delivery::CollectedDocument,
+        messages::{self, Message},
+    },
     presentation::{
         ProgressMode,
         progress::{ProgressState, ProgressWriter, is_retryable},
@@ -114,6 +117,46 @@ fn progress_state(settings: OutputSettings<'_>) -> Option<ProgressState> {
     Some(ProgressState::new(renderer.policy.progress, text))
 }
 
+/// One step of the daemon response reading loop.
+enum NextMessage {
+    /// The stream ended or the empty-line limit was reached.
+    End,
+    /// A daemon message was read.
+    Message(DaemonMessage),
+}
+
+/// Reads response lines until a daemon message arrives or the stream ends.
+///
+/// Blank keep-alive lines are counted per call; a non-empty line resets the
+/// count in the caller's eyes because the loop stops there.
+fn next_message<R, W, E, S>(
+    reader: &mut io::BufReader<R>,
+    io: &mut IoStreams<'_, S, W, E>,
+) -> Result<NextMessage, AppError>
+where
+    R: io::Read,
+    S: io::Read,
+    W: io::Write,
+    E: io::Write,
+{
+    let mut line = String::new();
+    let mut consecutive_empty_lines = 0;
+    loop {
+        line.clear();
+        if read_bounded_line(reader, &mut line).map_err(AppError::ReadResponse)? == 0 {
+            return Ok(NextMessage::End);
+        }
+        if !line.trim().is_empty() {
+            let message = serde_json::from_str(&line).map_err(AppError::ParseMessage)?;
+            return Ok(NextMessage::Message(message));
+        }
+        consecutive_empty_lines += 1;
+        if check_empty_line_limit(consecutive_empty_lines, io)? {
+            return Ok(NextMessage::End);
+        }
+    }
+}
+
 /// Reads messages until the exit message or end of stream.
 fn read_messages<R, W, E, S>(
     reader: &mut io::BufReader<R>,
@@ -127,29 +170,12 @@ where
     W: io::Write,
     E: io::Write,
 {
-    let mut line = String::new();
-    let mut exit_status = None;
-    let mut consecutive_empty_lines = 0;
-
     loop {
-        line.clear();
-        if read_bounded_line(reader, &mut line).map_err(AppError::ReadResponse)? == 0 {
-            break;
-        }
-        if line.trim().is_empty() {
-            consecutive_empty_lines += 1;
-            if check_empty_line_limit(consecutive_empty_lines, io)? {
-                break;
-            }
-            continue;
-        }
-        consecutive_empty_lines = 0;
-        let message: DaemonMessage = serde_json::from_str(&line).map_err(AppError::ParseMessage)?;
+        let NextMessage::Message(message) = next_message(reader, io)? else {
+            return Ok(None);
+        };
         match message {
-            DaemonMessage::Exit { status } => {
-                exit_status = Some(status);
-                break;
-            }
+            DaemonMessage::Exit { status } => return Ok(Some(status)),
             DaemonMessage::Stream { stream, data } => {
                 process_stream(
                     StreamChunk {
@@ -163,51 +189,80 @@ where
             }
         }
     }
-
-    Ok(exit_status)
 }
 
-/// Delivers any held output and flushes both streams.
-fn deliver<W, E, S>(
-    io: &mut IoStreams<'_, S, W, E>,
+/// The outcome of reading one daemon response.
+pub(crate) struct ResponseRead {
+    /// The daemon's exit status, or the error that ended the stream.
+    pub(crate) status: Result<i32, AppError>,
+    /// Rendered definitions text awaiting delivery, if any.
+    pub(crate) document: Option<CollectedDocument>,
+}
+
+/// Renders collected definitions text into a deliverable document.
+fn collected_document<S: io::Read, W: io::Write, E: io::Write>(
+    io: &IoStreams<'_, S, W, E>,
     settings: OutputSettings<'_>,
     held: &mut HeldOutput,
+) -> Option<CollectedDocument> {
+    let OutputMode::Definitions(renderer) = settings.mode else {
+        return None;
+    };
+    let data = held.take()?;
+    let text = render_definitions(settings.context, renderer, &data);
+    Some(CollectedDocument {
+        text,
+        may_page: renderer.policy.may_page,
+        rows: io.host_facts().stdout_rows(),
+    })
+}
+
+/// Flushes standard output and then standard error.
+fn flush_streams<S: io::Read, W: io::Write, E: io::Write>(
+    io: &mut IoStreams<'_, S, W, E>,
+) -> Result<(), AppError> {
+    io.stdout.flush().map_err(AppError::ForwardResponse)?;
+    io.stderr.flush().map_err(AppError::ForwardResponse)
+}
+
+/// Waits for the first response byte, animating progress when enabled.
+///
+/// The progress line is finished before the first byte is read, and a socket
+/// that refuses the read timeout has already disabled progress.
+fn prepare_response<R, W, E, S>(
+    reader: &mut io::BufReader<R>,
+    io: &mut IoStreams<'_, S, W, E>,
+    settings: OutputSettings<'_>,
 ) -> Result<(), AppError>
 where
+    R: io::Read,
     S: io::Read,
     W: io::Write,
     E: io::Write,
 {
-    if let OutputMode::Definitions(renderer) = settings.mode
-        && let Some(data) = held.take()
-    {
-        let rendered = render_definitions(settings.context, renderer, &data);
-        write_stdout(io, &rendered)?;
-    }
-    io.stdout.flush().map_err(AppError::ForwardResponse)?;
-    io.stderr.flush().map_err(AppError::ForwardResponse)?;
-    Ok(())
+    let Some(state) = progress_state(settings) else {
+        return wait_for_first_byte(reader, || Ok(()));
+    };
+    let columns = io.host_facts().stderr_columns();
+    let mut writer = ProgressWriter::new(&mut *io.stderr, state, columns);
+    let waited = wait_for_first_byte(reader, || writer.tick().map_err(AppError::ForwardResponse));
+    let finished = writer.finish().map_err(AppError::ForwardResponse);
+    drop(writer);
+    waited.and(finished)
 }
 
 /// Reads JSON Lines daemon messages until the exit message arrives.
 ///
 /// Payloads are rendered or forwarded as they arrive; definitions output is
-/// collected and rendered once the exit message is read. The daemon's exit
-/// status is returned once the stream ends. Text already collected is
-/// delivered even when the stream ends in failure, so nothing is dropped.
-///
-/// # Errors
-///
-/// Returns [`AppError::ReadResponse`] when reading from the connection fails or
-/// a response line exceeds the 64 MiB bound, [`AppError::ParseMessage`] when a
-/// line is not a valid message, [`AppError::ForwardResponse`] when writing or
-/// flushing output fails, and [`AppError::MissingExit`] when the stream ends
-/// without an exit message.
+/// collected and rendered into [`ResponseRead::document`] once the exit message
+/// is read, so the caller can deliver it through one sink. The daemon's exit
+/// status is returned once the stream ends. Collected text is returned even
+/// when the stream ends in failure, so nothing is dropped.
 pub(crate) fn read_daemon_messages<R, W, E, S>(
     connection: &mut R,
     io: &mut IoStreams<'_, S, W, E>,
     settings: OutputSettings<'_>,
-) -> Result<i32, AppError>
+) -> ResponseRead
 where
     R: io::Read,
     S: io::Read,
@@ -216,30 +271,15 @@ where
 {
     let mut reader = io::BufReader::new(connection);
     let mut held = HeldOutput::default();
-    let outcome = match progress_state(settings) {
-        Some(state) => {
-            let columns = io.host_facts().stderr_columns();
-            let mut writer = ProgressWriter::new(&mut *io.stderr, state, columns);
-            let waited = wait_for_first_byte(&mut reader, || {
-                writer.tick().map_err(AppError::ForwardResponse)
-            });
-            let finished = writer.finish().map_err(AppError::ForwardResponse);
-            drop(writer);
-            match waited.and(finished) {
-                Ok(()) => read_messages(&mut reader, io, settings, &mut held),
-                Err(error) => Err(error),
-            }
-        }
-        None => match wait_for_first_byte(&mut reader, || Ok(())) {
-            Ok(()) => read_messages(&mut reader, io, settings, &mut held),
-            Err(error) => Err(error),
-        },
-    };
+    let outcome = prepare_response(&mut reader, io, settings)
+        .and_then(|()| read_messages(&mut reader, io, settings, &mut held));
 
-    match (outcome, deliver(io, settings, &mut held)) {
+    let document = collected_document(io, settings, &mut held);
+    let status = match (outcome, flush_streams(io)) {
         (Ok(exit_status), Ok(())) => exit_status.ok_or(AppError::MissingExit),
         (Err(error), _) | (Ok(_), Err(error)) => Err(error),
-    }
+    };
+    ResponseRead { status, document }
 }
 
 /// One JSON Lines message emitted by the daemon.

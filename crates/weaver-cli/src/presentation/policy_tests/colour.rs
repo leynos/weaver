@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use weaver_config::ColorChoice;
 
-use super::{FactInput, color_settings, oracle_styled, pairs, triples};
+use super::{FactInput, color_settings, neutral_facts, oracle_styled, pairs, triples};
 use crate::{
     ResolvedOutputFormat,
     presentation::policy::{ColorMode, resolve},
@@ -33,12 +33,10 @@ fn colour_truth_table_matches_d4_for_every_layer_and_terminal_state() {
             let fact_input = FactInput {
                 out_tty,
                 out_columns: Some(100),
-                env_columns: None,
                 dumb,
                 utf8: true,
                 no_color,
-                err_tty: false,
-                err_columns: None,
+                ..neutral_facts()
             };
             let policy = resolve(settings, &fact_input, ResolvedOutputFormat::Human);
             let expected = oracle_styled(plain, config_color, override_color, fact_input);
@@ -82,13 +80,9 @@ fn lower_layer_always_behaves_as_auto_on_a_piped_standard_output() {
         settings,
         &FactInput {
             out_tty: false,
-            out_columns: None,
-            env_columns: None,
             dumb: false,
             utf8: true,
-            no_color: false,
-            err_tty: false,
-            err_columns: None,
+            ..neutral_facts()
         },
         ResolvedOutputFormat::Human,
     );
@@ -98,13 +92,9 @@ fn lower_layer_always_behaves_as_auto_on_a_piped_standard_output() {
         color_settings(false, ColorChoice::Auto, Some(ColorChoice::Always)),
         &FactInput {
             out_tty: false,
-            out_columns: None,
-            env_columns: None,
             dumb: true,
             utf8: false,
-            no_color: false,
-            err_tty: false,
-            err_columns: None,
+            ..neutral_facts()
         },
         ResolvedOutputFormat::Human,
     );

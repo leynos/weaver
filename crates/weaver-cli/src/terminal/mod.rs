@@ -16,6 +16,8 @@
 
 use std::io::IsTerminal;
 
+pub(crate) mod pager;
+
 /// One of the process's standard streams.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StandardStream {

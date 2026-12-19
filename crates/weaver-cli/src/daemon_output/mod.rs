@@ -15,7 +15,7 @@ use crate::{AppError, EMPTY_LINE_LIMIT, IoStreams, OutputContext, render_human_o
 
 mod response;
 
-pub(crate) use self::response::read_daemon_messages;
+pub(crate) use self::response::{ResponseRead, read_daemon_messages};
 
 #[cfg(test)]
 mod tests;

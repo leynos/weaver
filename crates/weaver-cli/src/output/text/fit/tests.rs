@@ -174,30 +174,45 @@ fn assert_window_contract(widths: &[usize], focus: usize, limit: usize) {
             "the whole input fits with the caret: {widths:?}, focus {focus}, limit {limit}"
         );
     }
+    assert_no_wider_window_exists(widths, focus, limit, &range);
+}
 
+/// Asserts no range wider than `range` still satisfies every window clause.
+fn assert_no_wider_window_exists(
+    widths: &[usize],
+    focus: usize,
+    limit: usize,
+    range: &Range<usize>,
+) {
     for start in 0..=range.start {
         for end in range.end..=widths.len() {
             if start == range.start && end == range.end {
                 continue;
             }
-            if start > 0 && widths.get(start).copied() == Some(0) {
-                continue;
-            }
-            if focus < widths.len() && end <= focus {
-                continue;
-            }
-            if sum(widths, &(start..focus)) + 1 > limit {
-                continue;
-            }
-            if sum(widths, &(start..end)) > limit {
-                continue;
-            }
-            panic!(
+            assert!(
+                !candidate_satisfies_contract(widths, focus, limit, start..end),
                 "strict superset {start}..{end} satisfies every clause for {range:?}, focus \
                  {focus}, limit {limit}, widths {widths:?}"
             );
         }
     }
+}
+
+/// Reports whether a candidate range satisfies every window clause except
+/// maximality.
+fn candidate_satisfies_contract(
+    widths: &[usize],
+    focus: usize,
+    limit: usize,
+    candidate: Range<usize>,
+) -> bool {
+    if candidate.start > 0 && widths.get(candidate.start).copied() == Some(0) {
+        return false;
+    }
+    if focus < widths.len() && candidate.end <= focus {
+        return false;
+    }
+    sum(widths, &(candidate.start..focus)) < limit && sum(widths, &candidate) <= limit
 }
 
 #[test]

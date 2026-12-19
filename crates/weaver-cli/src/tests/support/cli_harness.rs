@@ -58,6 +58,7 @@ pub(crate) fn run_with_panicking_loader(args: Vec<OsString>) -> (ExitCode, Vec<u
         &mut stderr,
         crate::HostFacts::non_interactive(),
     );
-    let exit = run_with_loader(args, &mut io_streams, &PanickingLoader);
+    let mut pager = crate::output::delivery::NoPager;
+    let exit = run_with_loader(args, &mut io_streams, &PanickingLoader, &mut pager);
     (exit, stdout, stderr)
 }

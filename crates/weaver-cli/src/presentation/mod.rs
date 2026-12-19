@@ -11,6 +11,7 @@
 //! assert!(!policy.unicode);
 //! ```
 
+pub(crate) mod pager_command;
 mod policy;
 mod probe;
 pub(crate) mod progress;

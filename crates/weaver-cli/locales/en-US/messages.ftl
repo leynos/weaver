@@ -82,3 +82,7 @@ weaver-command-definitions-get-width = Fix the render width in terminal columns
 weaver-command-definitions-get-color = When colour is used for human output: auto, always, or never
 
 weaver-render-progress-waiting = Waiting for the daemon response...
+
+weaver-command-definitions-get-no-pager = Disable the pager for human output
+weaver-render-pager-not-started = Could not start the pager; wrote the output directly.
+weaver-render-pager-failed = The pager exited abnormally; use --no-pager to write the output directly.

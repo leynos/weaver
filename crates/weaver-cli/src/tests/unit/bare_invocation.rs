@@ -19,8 +19,8 @@ use crate::{
     Cli,
     ConfigLoader,
     IoStreams,
-    handle_preflight,
     localizer::{try_build_localizer, write_bare_help},
+    preflight::handle_preflight,
     run_with_loader,
     tests::support,
 };
@@ -179,7 +179,8 @@ fn config_only_invocation_emits_bare_help() {
         OsString::from("--config-path"),
         OsString::from("nonexistent.toml"),
     ];
-    let exit = run_with_loader(args, &mut io, &PanickingConfigOnlyLoader);
+    let mut pager = crate::output::delivery::NoPager;
+    let exit = run_with_loader(args, &mut io, &PanickingConfigOnlyLoader, &mut pager);
     let stderr_text = String::from_utf8(stderr).expect("stderr utf8");
     assert_eq!(exit, ExitCode::FAILURE);
     assert!(

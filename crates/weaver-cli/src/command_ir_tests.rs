@@ -7,5 +7,5 @@
 
 pub(crate) use crate::command_ir::*;
 
-#[path = "command_ir/tests.rs"]
+#[path = "command_ir/tests/mod.rs"]
 mod tests;

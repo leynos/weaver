@@ -7,7 +7,10 @@
 
 use std::time::Duration;
 
-use super::{Context, Fixture, RunOptions, run_command};
+use super::{
+    pty::Outcome,
+    support::{Context, Fixture, RunOptions, run_command},
+};
 
 /// How long the daemon waits before answering, comfortably past the
 /// 300-millisecond progress threshold.
@@ -21,7 +24,7 @@ fn run_delayed(
     delay: Duration,
     context: Context,
     options: RunOptions<'_>,
-) -> std::io::Result<(super::Outcome, String)> {
+) -> std::io::Result<(Outcome, String)> {
     let fixture = Fixture::start_after(delay)?;
     let outcome = run_command(&fixture, context, options)?;
     Ok((outcome, fixture.payload.clone()))

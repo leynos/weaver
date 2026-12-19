@@ -74,7 +74,7 @@ fn auto_start_failure_paths(#[case] daemon_binary: &str, #[case] expected_substr
         loader: &crate::OrthoConfigLoader,
         config_arguments: &[],
     };
-    let exit = execute_daemon_command(invocation, context, &mut io, &plan);
+    let exit = execute_daemon_command(invocation, context, &mut io, &plan).exit;
 
     assert_eq!(exit, ExitCode::FAILURE);
     let stderr_text = decode_utf8(stderr, "stderr").expect("stderr utf8");
@@ -136,7 +136,7 @@ fn auto_start_missing_binary_shows_actionable_guidance() {
         loader: &crate::OrthoConfigLoader,
         config_arguments: &[],
     };
-    let exit = execute_daemon_command(invocation, context, &mut io, &plan);
+    let exit = execute_daemon_command(invocation, context, &mut io, &plan).exit;
 
     assert_eq!(exit, ExitCode::FAILURE);
     let stderr_text = decode_utf8(stderr, "stderr").expect("stderr utf8");
@@ -289,7 +289,7 @@ fn auto_start_succeeds_and_proceeds() {
         loader: &crate::OrthoConfigLoader,
         config_arguments: &[],
     };
-    let exit = execute_daemon_command(invocation, context, &mut io, &plan);
+    let exit = execute_daemon_command(invocation, context, &mut io, &plan).exit;
 
     listener_handle
         .join()
@@ -342,7 +342,7 @@ fn auto_start_times_out_when_daemon_slow() {
         loader: &crate::OrthoConfigLoader,
         config_arguments: &[],
     };
-    let exit = execute_daemon_command(invocation, context, &mut io, &plan);
+    let exit = execute_daemon_command(invocation, context, &mut io, &plan).exit;
 
     let stderr_text = decode_utf8(stderr, "stderr").expect("stderr utf8");
     assert_eq!(exit, ExitCode::FAILURE);

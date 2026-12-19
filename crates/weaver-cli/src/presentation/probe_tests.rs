@@ -85,14 +85,17 @@ fn terminal_env(columns: Option<&str>) -> MockEnv {
 #[test]
 fn non_interactive_reports_no_terminal_or_size() {
     let facts = HostFacts::non_interactive();
+    assert!(!facts.stdin_is_terminal());
     assert!(!facts.stdout_is_terminal());
     assert_eq!(facts.stdout_columns(), None);
+    assert_eq!(facts.stdout_rows(), None);
     assert_eq!(facts.columns_from_env(), None);
     assert!(facts.is_dumb());
     assert!(!facts.is_utf8());
     assert!(!facts.is_no_color());
     assert!(!facts.stderr_is_terminal());
     assert_eq!(facts.stderr_columns(), None);
+    assert!(!facts.has_pager());
 }
 
 #[test]
@@ -102,6 +105,7 @@ fn probe_reads_output_terminal_state_and_size() {
     let facts = HostFacts::probe(&environment, &streams);
     assert!(facts.stdout_is_terminal());
     assert_eq!(facts.stdout_columns(), Some(100));
+    assert_eq!(facts.stdout_rows(), Some(30));
     assert!(!facts.is_dumb());
     assert!(facts.is_utf8());
 }
@@ -169,6 +173,7 @@ fn only_stdout_supplies_the_output_size() {
     let facts = HostFacts::probe(&environment, &streams);
     assert!(!facts.stdout_is_terminal());
     assert_eq!(facts.stdout_columns(), None);
+    assert_eq!(facts.stdout_rows(), None);
     assert!(facts.stderr_is_terminal());
     assert_eq!(facts.stderr_columns(), Some(140));
 }
@@ -185,6 +190,7 @@ fn only_stderr_supplies_the_error_columns() {
     assert!(facts.stderr_is_terminal());
     assert_eq!(facts.stderr_columns(), None);
     assert_eq!(facts.stdout_columns(), Some(100));
+    assert_eq!(facts.stdout_rows(), Some(30));
 }
 
 #[rstest]
@@ -231,4 +237,49 @@ fn columns_environment_rule(#[case] raw: Option<&str>, #[case] expected: Option<
     let streams = output_stream(false, None);
     let facts = HostFacts::probe(&environment, &streams);
     assert_eq!(facts.columns_from_env(), expected);
+}
+
+#[rstest]
+#[case::terminal(true, true)]
+#[case::pipe(false, false)]
+fn input_terminal_state_is_probed_independently(#[case] input_tty: bool, #[case] expected: bool) {
+    let environment = terminal_env(None);
+    let streams = FixedStreams::new(
+        (input_tty, input_tty.then_some((80, 24))),
+        (false, None),
+        (false, None),
+    );
+    let facts = HostFacts::probe(&environment, &streams);
+    assert_eq!(facts.stdin_is_terminal(), expected);
+    assert!(!facts.stdout_is_terminal());
+    assert_eq!(facts.stdout_rows(), None);
+}
+
+#[rstest]
+#[case::valid(Some((100, 30)), Some(30))]
+#[case::zero_columns(Some((0, 30)), None)]
+#[case::zero_rows(Some((100, 0)), None)]
+#[case::both_zero(Some((0, 0)), None)]
+#[case::no_size(None, None)]
+fn rows_rule(#[case] size: Option<(u16, u16)>, #[case] expected: Option<u16>) {
+    let environment = terminal_env(None);
+    let streams = output_stream(true, size);
+    let facts = HostFacts::probe(&environment, &streams);
+    assert_eq!(facts.stdout_rows(), expected);
+}
+
+#[rstest]
+#[case::unset(&[], true)]
+#[case::empty(&[("PAGER", "")], false)]
+#[case::blank(&[("PAGER", "  \t ")], false)]
+#[case::cat(&[("PAGER", "cat")], false)]
+#[case::cat_with_argument(&[("PAGER", "cat -n")], false)]
+#[case::less(&[("PAGER", "less")], true)]
+#[case::less_with_arguments(&[("PAGER", "less -FRX")], true)]
+#[case::custom_program(&[("PAGER", "more")], true)]
+fn pager_presence_rule(#[case] variables: &[(&str, &str)], #[case] expected: bool) {
+    let environment = mock_env(variables);
+    let streams = output_stream(true, Some((80, 24)));
+    let facts = HostFacts::probe(&environment, &streams);
+    assert_eq!(facts.has_pager(), expected);
 }
