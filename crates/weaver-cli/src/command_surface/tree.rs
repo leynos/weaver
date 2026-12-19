@@ -74,6 +74,20 @@ pub struct DomainOperations {
     pub operations: &'static [&'static str],
 }
 
+/// Renderer declaration attached to a command node.
+///
+/// Kept as a small `Copy` discriminant so the command tree stays a
+/// framework-independent `const`; `command_ir` translates it into
+/// `OrthoConfig` documentation-IR renderer metadata.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum RendererKind {
+    /// The node declares no renderer metadata.
+    #[default]
+    Undeclared,
+    /// The localized human renderer for `definitions get`.
+    DefinitionsGetHuman,
+}
+
 /// One node in Weaver's canonical command surface.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct CommandNode {
@@ -89,6 +103,8 @@ pub(crate) struct CommandNode {
     pub(crate) arguments: &'static [CommandArgument],
     /// Runtime parsing model for the node.
     pub(crate) semantics: CommandSemantics,
+    /// Presentation renderer the node declares.
+    pub(crate) renderer: RendererKind,
     /// Nested command nodes in display order.
     pub(crate) children: &'static [Self],
 }
@@ -161,6 +177,7 @@ const DEFINITIONS_CHILDREN: &[CommandNode] = &[CommandNode {
     summary: "Returns the definition location for a source position",
     arguments: DEFINITIONS_GET_ARGUMENTS,
     semantics: CommandSemantics::Structured,
+    renderer: RendererKind::DefinitionsGetHuman,
     children: &[],
 }];
 
@@ -173,6 +190,7 @@ const DAEMON_CHILDREN: &[CommandNode] = &[
         summary: "Starts the daemon and waits for readiness",
         arguments: &[],
         semantics: CommandSemantics::Structured,
+        renderer: RendererKind::Undeclared,
         children: &[],
     },
     CommandNode {
@@ -182,6 +200,7 @@ const DAEMON_CHILDREN: &[CommandNode] = &[
         summary: "Stops the daemon gracefully",
         arguments: &[],
         semantics: CommandSemantics::Structured,
+        renderer: RendererKind::Undeclared,
         children: &[],
     },
     CommandNode {
@@ -191,6 +210,7 @@ const DAEMON_CHILDREN: &[CommandNode] = &[
         summary: "Prints daemon health information",
         arguments: &[],
         semantics: CommandSemantics::Structured,
+        renderer: RendererKind::Undeclared,
         children: &[],
     },
 ];
@@ -250,6 +270,7 @@ const ROOT_CHILDREN: &[CommandNode] = &[
         summary: "Query symbol definitions",
         arguments: &[],
         semantics: CommandSemantics::Structured,
+        renderer: RendererKind::Undeclared,
         children: DEFINITIONS_CHILDREN,
     },
     CommandNode {
@@ -259,6 +280,7 @@ const ROOT_CHILDREN: &[CommandNode] = &[
         summary: "Runs daemon lifecycle commands",
         arguments: &[],
         semantics: CommandSemantics::Structured,
+        renderer: RendererKind::Undeclared,
         children: DAEMON_CHILDREN,
     },
     CommandNode {
@@ -270,6 +292,7 @@ const ROOT_CHILDREN: &[CommandNode] = &[
         semantics: CommandSemantics::DaemonPassthrough {
             domains: DOMAIN_OPERATIONS,
         },
+        renderer: RendererKind::Undeclared,
         children: &[],
     },
 ];
@@ -282,6 +305,7 @@ const ROOT: CommandNode = CommandNode {
     summary: "Semantic code intelligence tool for observing, acting on, and verifying code",
     arguments: &[],
     semantics: CommandSemantics::Structured,
+    renderer: RendererKind::Undeclared,
     children: ROOT_CHILDREN,
 };
 

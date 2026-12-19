@@ -311,6 +311,7 @@ fn deep_command_chain(depth: usize) -> &'static command_tree::CommandNode {
         summary: "leaf",
         arguments: &[],
         semantics: command_tree::CommandSemantics::Structured,
+        renderer: command_tree::RendererKind::Undeclared,
         children: &[],
     }));
     for _ in 0..depth {
@@ -321,6 +322,7 @@ fn deep_command_chain(depth: usize) -> &'static command_tree::CommandNode {
             summary: "parent",
             arguments: &[],
             semantics: command_tree::CommandSemantics::Structured,
+            renderer: command_tree::RendererKind::Undeclared,
             children: std::slice::from_ref(node),
         }));
     }

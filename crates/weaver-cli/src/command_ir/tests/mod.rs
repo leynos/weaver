@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{MAX_COMMAND_DEPTH, ProjectionError, field_metadata, project};
 use crate::{
-    command_tree::{self, CommandArgument, CommandNode, CommandSemantics, ValueKind},
+    command_tree::{self, CommandArgument, CommandNode, CommandSemantics, RendererKind, ValueKind},
     localizer::try_build_localizer,
 };
 
@@ -283,6 +283,7 @@ fn generated_tree(depth: usize, branching: usize, label: &'static str) -> &'stat
             summary: "generated command",
             arguments: &[],
             semantics: CommandSemantics::Structured,
+            renderer: RendererKind::Undeclared,
             children: &[],
         }));
     }
@@ -305,6 +306,7 @@ fn generated_tree(depth: usize, branching: usize, label: &'static str) -> &'stat
         summary: "generated command",
         arguments: &[],
         semantics: CommandSemantics::Structured,
+        renderer: RendererKind::Undeclared,
         children: child_nodes,
     }))
 }
@@ -356,6 +358,7 @@ fn chain(depth: usize) -> &'static CommandNode {
         summary: "leaf",
         arguments: &[],
         semantics: CommandSemantics::Structured,
+        renderer: RendererKind::Undeclared,
         children: &[],
     }));
     for _ in 0..depth {
@@ -366,6 +369,7 @@ fn chain(depth: usize) -> &'static CommandNode {
             summary: "parent",
             arguments: &[],
             semantics: CommandSemantics::Structured,
+            renderer: RendererKind::Undeclared,
             children: std::slice::from_ref(node),
         }));
     }

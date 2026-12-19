@@ -13,6 +13,8 @@ use ortho_config::docs::{
 
 use crate::command_tree::{CommandArgument, CommandNode, CommandSemantics, ValueKind};
 
+mod renderer;
+
 /// Maximum supported command-tree depth.
 pub(crate) const MAX_COMMAND_DEPTH: usize = 8;
 
@@ -91,7 +93,7 @@ fn project_node(
         fields: node.arguments.iter().map(field_metadata).collect(),
         subcommands: project_children(node, depth, style)?,
         behaviour: None,
-        renderer: None,
+        renderer: renderer::metadata(node.renderer),
         output: None,
         profiles: None,
         windows: None,

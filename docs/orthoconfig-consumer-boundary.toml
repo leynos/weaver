@@ -33,10 +33,10 @@ gist = "Consume recursive command metadata."
 state = "wraps"
 upstream = [{ task = "OrthoConfig 6.1", role = "metadata" }]
 shipped_in = ""
-removal_gate = "Retire the Weaver projection only when OrthoConfig also provides renderer and agent-context contracts for Weaver-specific capability and provider-policy metadata."
+removal_gate = "Retire the Weaver projection only when OrthoConfig also provides agent-context contracts for Weaver-specific capability and provider-policy metadata."
 adr_anchor = ""
 next_review_by = ""
-last_reviewed = "2026-08-22"
+last_reviewed = "2026-12-18"
 
 [[task]]
 id = "12.1.3"
@@ -62,10 +62,10 @@ upstream = [
   { task = "OrthoConfig 8.1", role = "renderer" },
 ]
 shipped_in = ""
-removal_gate = "Replace Weaver-local vocabulary, renderer, JSON, exit-code, bounded-list, mutation, and provenance checks once OrthoConfig 7.1, 7.2, and 8.1 ship those contracts."
+removal_gate = "Replace Weaver-local vocabulary, JSON, exit-code, bounded-list, mutation, and provenance checks once OrthoConfig 7.1 and 8.1 ship those contracts; renderer metadata is consumed under task 13.2.1."
 adr_anchor = ""
 next_review_by = ""
-last_reviewed = "2026-06-14"
+last_reviewed = "2026-12-18"
 
 [[task]]
 id = "12.1.5"
@@ -126,13 +126,13 @@ last_reviewed = "2026-06-14"
 [[task]]
 id = "13.2.1"
 gist = "Implement the localized human renderer for definitions get."
-state = "wraps"
+state = "consumes"
 upstream = [{ task = "OrthoConfig 7.2.2", role = "renderer" }]
-shipped_in = ""
-removal_gate = "Replace Weaver-local human renderer metadata once OrthoConfig 7.2.2 ships reusable human-renderer controls and terminal behaviour metadata."
+shipped_in = "v0.11.0"
+removal_gate = ""
 adr_anchor = ""
 next_review_by = ""
-last_reviewed = "2026-06-14"
+last_reviewed = "2026-12-18"
 
 [[task]]
 id = "13.2.2"

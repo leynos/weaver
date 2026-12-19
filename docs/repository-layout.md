@@ -42,6 +42,7 @@ In this document, Language Server Protocol (LSP) and Continuous Integration
 │   ├── weaver-cli/
 │   ├── weaver-config/
 │   ├── weaver-daemon-types/
+│   ├── weaver-docs-gate/
 │   ├── weaver-e2e/
 │   ├── weaver-graph/
 │   ├── weaver-lsp-host/
@@ -80,6 +81,7 @@ In this document, Language Server Protocol (LSP) and Continuous Integration
 | `weaverd`                     | Daemon orchestration, command dispatch, and write-operation safety harness                           | Implemented |
 | `weaver-config`               | Shared configuration schema and loading for client and daemon                                        | Implemented |
 | `weaver-daemon-types`         | Shared daemon request, response, and protocol data types                                             | Implemented |
+| `weaver-docs-gate`            | Consumer-boundary manifest validation and generated matrix rendering                                 | Implemented |
 | `weaver-lsp-host`             | Language server lifecycle, capability detection, and semantic operations                             | Implemented |
 | `weaver-syntax`               | Tree-sitter parsing and structural search or rewrite functionality                                   | Implemented |
 | `weaver-graph`                | Relational graph layer with LSP-backed call hierarchy provider                                       | Implemented |
@@ -117,6 +119,12 @@ _Table 1: Implemented crate boundaries and responsibilities._
 
 _Table 2: Implemented shared directories and their roles._
 
+The localized human renderer for `definitions get` (roadmap 13.2.1) is
+implemented in `crates/weaver-cli/src/presentation/`,
+`crates/weaver-cli/src/output/`, and `crates/weaver-cli/src/terminal/`; the
+machine renderer for that command remains planned under roadmap 13.2.2 and
+13.2.3.
+
 ## Planned components
 
 Planned components are listed in `docs/roadmap.md` and are not yet fully
@@ -124,24 +132,24 @@ implemented in this repository snapshot. The 0.1.0 command-surface reset means
 planned public commands should use the resource-first grammar from ADR 0007
 even when older designs mention `observe`, `act`, or `verify`.
 
-| Planned component                                                          | Intended location                                                          | Roadmap reference                                         |
-| -------------------------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------- |
-| Weaver command-surface adapter for semantic code-editing metadata          | `crates/weaver-cli/`, `crates/weaverd/`, and Weaver-owned metadata modules | Roadmap 13.1; depends on OrthoConfig 5.2.3, 6.1, 7.2.7    |
-| Resource-first command handlers and examples                               | `crates/weaver-cli/`, `crates/weaverd/`, and `docs/`                       | Roadmap 13.2 through 16.3                                 |
-| Human and machine renderer integration                                     | `crates/weaver-cli/` and shared output modules                             | Roadmap 13.2; depends on OrthoConfig 7.2 and 8.1          |
-| Structured context, capability, and skill surfaces                         | `crates/weaver-cli/`, `crates/weaverd/`, and future skill manifests        | Roadmap 13.3 and 18.2; depends on OrthoConfig 6.2 and 6.3 |
-| Sempai DSL and Tree-sitter backend crates                                  | `crates/sempai-dsl/` and `crates/sempai-ts/`                               | Roadmap 15 and Sempai query language technical design     |
-| Sempai selector integration in resource commands                           | `crates/weaver-cli/`, `crates/weaverd/`, and Sempai crates                 | Roadmap 15.3 and 16.2                                     |
-| Rust `symbol.move` or `symbol.extract` actuator flow                       | `crates/weaver-plugin-rust-analyzer/` and `crates/weaverd/`                | Roadmap 16.3 and 20.2                                     |
-| Rust extricate plugin overlay and Rust Analyzer (RA) orchestration modules | `crates/weaver-plugin-rust-analyzer/src/lsp/` and related plugin modules   | Proposed in Rust extricate actuator technical design      |
-| Plugin capability metadata for symbol movement and extraction              | `crates/weaver-plugins/src/manifest/mod.rs`                                | Roadmap 18.1 and 18.2                                     |
-| `srgn` specialist plugin                                                   | `crates/weaver-plugin-srgn/` (expected new crate)                          | Roadmap 18.1                                              |
-| `jedi` specialist plugin                                                   | `crates/weaver-plugin-jedi/` (expected new crate)                          | Roadmap 18.1                                              |
-| Static analysis provider for `weaver-graph`                                | `crates/weaver-graph/` provider modules                                    | Roadmap 17.1 through 17.3                                 |
-| Graph history ledger cache                                                 | `crates/weaver-graph/` and state modules                                   | Roadmap 17.4                                              |
-| Jobs, profiles, delivery, and feedback command support                     | `crates/weaver-cli/`, `crates/weaverd/`, and state/config modules          | Roadmap 19.1; depends on OrthoConfig 9.1 through 9.3      |
-| Onboarding and explicit interactive review flows                           | `crates/weaver-cli/` and `crates/weaverd/` command handlers                | Roadmap 19.2                                              |
-| Dynamic analysis ingestion provider                                        | `crates/weaver-graph/` provider modules                                    | Roadmap 19.2 and 20.2                                     |
+| Planned component                                                          | Intended location                                                          | Roadmap reference                                             |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Weaver command-surface adapter for semantic code-editing metadata          | `crates/weaver-cli/`, `crates/weaverd/`, and Weaver-owned metadata modules | Roadmap 13.1; depends on OrthoConfig 5.2.3, 6.1, 7.2.7        |
+| Resource-first command handlers and examples                               | `crates/weaver-cli/`, `crates/weaverd/`, and `docs/`                       | Roadmap 13.2 through 16.3                                     |
+| Machine renderer integration                                               | `crates/weaver-cli/` and shared output modules                             | Roadmap 13.2.2 and 13.2.3; depends on OrthoConfig 7.2 and 8.1 |
+| Structured context, capability, and skill surfaces                         | `crates/weaver-cli/`, `crates/weaverd/`, and future skill manifests        | Roadmap 13.3 and 18.2; depends on OrthoConfig 6.2 and 6.3     |
+| Sempai DSL and Tree-sitter backend crates                                  | `crates/sempai-dsl/` and `crates/sempai-ts/`                               | Roadmap 15 and Sempai query language technical design         |
+| Sempai selector integration in resource commands                           | `crates/weaver-cli/`, `crates/weaverd/`, and Sempai crates                 | Roadmap 15.3 and 16.2                                         |
+| Rust `symbol.move` or `symbol.extract` actuator flow                       | `crates/weaver-plugin-rust-analyzer/` and `crates/weaverd/`                | Roadmap 16.3 and 20.2                                         |
+| Rust extricate plugin overlay and Rust Analyzer (RA) orchestration modules | `crates/weaver-plugin-rust-analyzer/src/lsp/` and related plugin modules   | Proposed in Rust extricate actuator technical design          |
+| Plugin capability metadata for symbol movement and extraction              | `crates/weaver-plugins/src/manifest/mod.rs`                                | Roadmap 18.1 and 18.2                                         |
+| `srgn` specialist plugin                                                   | `crates/weaver-plugin-srgn/` (expected new crate)                          | Roadmap 18.1                                                  |
+| `jedi` specialist plugin                                                   | `crates/weaver-plugin-jedi/` (expected new crate)                          | Roadmap 18.1                                                  |
+| Static analysis provider for `weaver-graph`                                | `crates/weaver-graph/` provider modules                                    | Roadmap 17.1 through 17.3                                     |
+| Graph history ledger cache                                                 | `crates/weaver-graph/` and state modules                                   | Roadmap 17.4                                                  |
+| Jobs, profiles, delivery, and feedback command support                     | `crates/weaver-cli/`, `crates/weaverd/`, and state/config modules          | Roadmap 19.1; depends on OrthoConfig 9.1 through 9.3          |
+| Onboarding and explicit interactive review flows                           | `crates/weaver-cli/` and `crates/weaverd/` command handlers                | Roadmap 19.2                                                  |
+| Dynamic analysis ingestion provider                                        | `crates/weaver-graph/` provider modules                                    | Roadmap 19.2 and 20.2                                         |
 
 _Table 3: Planned components and their expected repository placement._
 

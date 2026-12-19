@@ -6,8 +6,9 @@
 //! that read it, the capability matrix built from directives, the help lookup
 //! the CLI help surfaces rely on, and the generated localization and
 //! documentation metadata that `weaver-cli` renders. It also asserts that the
-//! optional `renderer`, `output`, and `profile_field` slots stay absent, since
-//! Weaver declares none of those capabilities.
+//! optional `renderer`, `output`, and `profile_field` slots stay absent on
+//! `Config`'s own metadata, since `Config` declares none of those capabilities;
+//! the CLI's command tree declares a renderer separately.
 
 use ortho_config::{ArgLocalizationIds, OrthoConfig, OrthoConfigDocs, OrthoConfigLocalization};
 use weaver_config::{

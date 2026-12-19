@@ -22,26 +22,64 @@ fn projection_omits_undeclared_optional_metadata_from_the_wire() {
         project(command_tree::root()).expect("the built-in command tree should be bounded");
     let value = serde_json::to_value(&metadata).expect("metadata should serialize");
 
-    assert_metadata_value_omits_optional_slots(&value);
+    assert_metadata_value_omits_optional_slots(&value, "weaver");
 }
 
 /// Recursively asserts that undeclared optional metadata is absent from the
-/// serialized command tree, rather than present as a `null` key.
-fn assert_metadata_value_omits_optional_slots(value: &serde_json::Value) {
+/// serialized command tree, rather than present as a `null` key. Only
+/// `weaver definitions get` declares a renderer.
+fn assert_metadata_value_omits_optional_slots(value: &serde_json::Value, path: &str) {
     let object = value
         .as_object()
         .expect("each command node should serialize as an object");
+    let app_name = object
+        .get("app_name")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or(path);
+    if app_name == "definitions get" {
+        assert_human_renderer_on_wire(object, app_name);
+    } else {
+        assert!(
+            !object.contains_key("renderer"),
+            "renderer should be omitted on {app_name}"
+        );
+    }
     assert!(
-        !object.contains_key("renderer"),
-        "renderer should be omitted"
+        !object.contains_key("output"),
+        "output should be omitted on {path}"
     );
-    assert!(!object.contains_key("output"), "output should be omitted");
-    assert_fields_omit_profile_field(object);
-    assert_subcommands_omit_optional_slots(object);
+    assert_fields_omit_profile_field(object, app_name);
+    assert_subcommands_omit_optional_slots(object, app_name);
+}
+
+/// Asserts the serialized renderer block at `definitions get` names the human
+/// record and leaves the machine record undeclared.
+fn assert_human_renderer_on_wire(object: &serde_json::Map<String, serde_json::Value>, path: &str) {
+    let Some(renderer) = object
+        .get("renderer")
+        .and_then(serde_json::Value::as_object)
+    else {
+        panic!("renderer should be an object on {path}");
+    };
+    assert!(
+        renderer
+            .get("human")
+            .is_some_and(serde_json::Value::is_object),
+        "renderer.human should be a record on {path}"
+    );
+    assert!(
+        renderer
+            .get("machine")
+            .is_some_and(serde_json::Value::is_null),
+        "renderer.machine should be null on {path}"
+    );
 }
 
 /// Asserts that every serialized field omits the undeclared `profile_field`.
-fn assert_fields_omit_profile_field(object: &serde_json::Map<String, serde_json::Value>) {
+fn assert_fields_omit_profile_field(
+    object: &serde_json::Map<String, serde_json::Value>,
+    path: &str,
+) {
     let Some(fields) = object.get("fields").and_then(serde_json::Value::as_array) else {
         return;
     };
@@ -51,13 +89,16 @@ fn assert_fields_omit_profile_field(object: &serde_json::Map<String, serde_json:
             .expect("each field should serialize as an object");
         assert!(
             !field.contains_key("profile_field"),
-            "profile_field should be omitted"
+            "profile_field should be omitted on {path}"
         );
     }
 }
 
 /// Recurses into every serialized subcommand.
-fn assert_subcommands_omit_optional_slots(object: &serde_json::Map<String, serde_json::Value>) {
+fn assert_subcommands_omit_optional_slots(
+    object: &serde_json::Map<String, serde_json::Value>,
+    path: &str,
+) {
     let Some(subcommands) = object
         .get("subcommands")
         .and_then(serde_json::Value::as_array)
@@ -65,7 +106,11 @@ fn assert_subcommands_omit_optional_slots(object: &serde_json::Map<String, serde
         return;
     };
     for subcommand in subcommands {
-        assert_metadata_value_omits_optional_slots(subcommand);
+        let name = subcommand
+            .get("app_name")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or(path);
+        assert_metadata_value_omits_optional_slots(subcommand, name);
     }
 }
 
