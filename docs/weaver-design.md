@@ -1509,8 +1509,11 @@ instead of being resolved by enumeration order. The same rule applies at every
 depth. Documentation IR remains at 2.0; the optional `renderer`, `output`, and
 `profile_field` slots stay absent because Weaver declares none of those
 capabilities, so the serialized command metadata and man page are unchanged.
-Weaver does not generate agent context, where a `renderer` object would be
-present for every command even when undeclared.
+The compact-context build generates and validates `OUT_DIR/agent-context.json`
+from the command tree using the agent-context schema rather than the
+documentation IR, so every command carries a `renderer` object even when
+undeclared. The shipped runtime does not ship or reference that artefact; see
+§2.1.1.
 
 `ortho_config` v0.12.0 also resolves layered and overriding configuration
 sources through its dependency-graph model, so the effective merge order remains
