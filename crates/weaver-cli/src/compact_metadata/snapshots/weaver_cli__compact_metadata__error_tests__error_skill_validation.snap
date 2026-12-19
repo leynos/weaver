@@ -1,0 +1,5 @@
+---
+source: crates/weaver-cli/src/compact_metadata/error_tests.rs
+expression: error.to_string()
+---
+skill validation failed: status=Complete findings=[code-reading-loop#1:skill.unknown_flag] references=0/1 examples=0/0 bound=0/0

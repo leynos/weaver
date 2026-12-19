@@ -1304,9 +1304,9 @@ because it declares no renderer contract, structured-output declaration, or
 profile-field exposure. In documentation IR an absent slot is omitted from the
 wire, so the serialized command metadata and generated man page are unchanged.
 Agent context has a different rule: every command carries a `renderer` object
-even when it declares nothing, while `output` is omitted when absent. Weaver
-does not generate agent context, so that difference affects no artefact this
-repository ships.
+even when it declares nothing, while `output` is omitted when absent. The
+compact-context build therefore uses the agent-context schema, not the
+documentation IR, and reads `renderer` on every command rather than omitting it.
 
 An explicit CLI value takes precedence even when it equals the clap default.
 OrthoConfig derives accept an attached value for boolean fields, such as
@@ -1317,6 +1317,61 @@ is rejected. Weaver defines no `--force` option.
 duplicate capability directives there. This keeps the invariant consistent for
 both generated production loading and `Config::merge_from_layers` policy tests;
 CLI and daemon adapters must not repeat the normalization.
+
+### 15.1.1 Compact context and skill checks
+
+`cargo-orthohelp` v0.12.0 is a **build and dev dependency only** of
+`weaver-cli`. `cargo tree -p weaver-cli -e normal` must show no
+`cargo-orthohelp` edge; the runtime binary never links it.
+
+`crates/weaver-cli/src/compact_metadata/` is the build-time consumer. It is
+included by `build.rs` with `#[path]` and by the library's test build; it is
+not part of the runtime library. Its files divide by responsibility:
+
+- `build.rs` — project with `CommandNameStyle::new(true)`, bridge, resolve the
+  unique pilot record, serialize.
+- `check.rs` — the declared-link rules and the upstream `validate` call.
+- `extension.rs` — the private pairing of `AgentContext` with the pilot record.
+- `errors.rs` — the failure vocabulary.
+- `production.rs` — the production root, included by the build script and
+  tests. `mod.rs` mounts it and owns the unit-test modules: `support.rs`,
+  `claim_tests.rs`, `completeness_tests.rs`, `control_tests.rs`,
+  `error_tests.rs`, `projection_tests.rs` and `property_tests.rs`. Keeping
+  tests in `mod.rs` means a target that includes `production.rs` directly does
+  not repeat them and their module paths stay stable.
+- `tests/compact_metadata.rs` — the integration target. It includes
+  `production.rs` by `#[path]`, reads the shipped artefact, and binds the
+  `rstest-bdd` scenarios in `tests/features/compact_metadata.feature` to the
+  real builder and checker with injected inputs.
+
+The build validates the compact context before manual generation or any output
+write, then writes `OUT_DIR/agent-context.json` and publishes the path through
+`cargo:rustc-env=WEAVER_AGENT_CONTEXT_PATH`. `weaver_build_util`'s neutral
+`write_generated_file` writer serves both the manual page and this artefact.
+Regeneration is deterministic. It runs as part of any Cargo build of
+`weaver-cli`; the script re-executes when `src/command_surface/mod.rs`,
+`src/command_ir/mod.rs`, or `src/compact_metadata/mod.rs` changes, because each
+is a registered `cargo:rerun-if-changed` input. Formatting targets such as
+`make fmt` never run it, since they do not invoke the compiler.
+
+The production check runs the upstream validator with `PolicyMode::Off` and an
+empty root-global surface. The pilot flags (`uri`, `position`) are not yet in
+the upstream canonical vocabulary that policy advice enforces, and that work
+belongs to roadmap 12.1.4, so `Deny` would fail on policy advice rather than on
+a broken claim. The CLI also resolves its configuration flags (`config-path`,
+`daemon-socket`, `log-filter`, `log-format`, `capability-overrides`, `locale`)
+only ahead of the command tokens, so none is declared as a global option and a
+claim naming one on the pilot is reported as an unknown flag rather than
+validated. `ROOT_ONLY_CONFIG_FLAGS` records that restriction and the
+`debug_assert!` in `run_validation` keeps the surface honest. `Deny` is
+exercised only by tests, proving the mode is honoured without making the
+shipped build depend on vocabulary it does not yet declare.
+
+Ownership and re-use are deliberately narrow. The module has no callers outside
+the build script and its tests, exports nothing from the runtime library, and
+must not grow a second registry: it reads `command_surface::PILOT_COMMAND` and
+`READ_ONLY_COMMANDS` rather than duplicating them. Adding a new read-only pilot
+means updating that record, not this module.
 
 ### 15.2 Configuration test boundary
 

@@ -14,7 +14,7 @@ use crate::{
     CliCommand,
     DefinitionsAction,
     cli::DefinitionGetArgs,
-    command_surface::{CommandSurfaceRecord, DEFINITIONS_GET, find_read_only_command},
+    command_surface::{CommandSurfaceRecord, PILOT_COMMAND, find_read_only_command},
 };
 
 /// A CLI request normalised into the daemon's domain and operation form.
@@ -69,7 +69,7 @@ impl CommandInvocation {
             CliCommand::Definitions {
                 action: DefinitionsAction::Get(args),
             } => {
-                let adapter_record = &DEFINITIONS_GET;
+                let adapter_record = PILOT_COMMAND;
                 let record =
                     find_read_only_command(adapter_record.resource_path, adapter_record.verb)
                         .ok_or_else(|| AppError::MissingCommandSurfaceRecord {
