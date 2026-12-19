@@ -43,6 +43,7 @@ const ALL: &[Message] = &[
     Message::ProgressWaiting,
     Message::PagerNotStarted,
     Message::PagerFailed,
+    Message::PayloadMalformed,
 ];
 
 /// A localizer that rewrites every identifier it is given.

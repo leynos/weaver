@@ -150,7 +150,8 @@ Adopt option B. The presentation decisions are as follows.
   the exit message, concatenates it, then renders and delivers it. The
   collected text is capped at 16 MiB; beyond it the held text is written
   neutralized and streaming continues unpaged. One response line is bounded at
-  64 MiB.
+  64 MiB for this human definitions collection only; machine output and other
+  human modes keep the unbounded reader so their bytes remain unchanged (C1).
 - **D18.** `IoStreams::new` takes `HostFacts`; its non-interactive default has
   no terminal and no pager, so no in-process test can start a real pager.
 - **D19.** When progress may appear, a 120-millisecond read timeout is set

@@ -244,15 +244,49 @@ fn a_hostile_unknown_operation_is_neutralized() {
 
 #[test]
 fn a_malformed_response_is_neutralized_and_reported() {
-    let (stdout, _stderr) = run_definitions_get(Reply {
+    let (stdout, stderr) = run_definitions_get(Reply {
         stream: "stdout",
         data: String::from("not json \u{1b}[2J"),
         status: 0,
     })
     .expect("run definitions get");
 
-    assert!(
-        !stdout.contains('\u{1b}'),
-        "a malformed payload is neutralized: {stdout:?}"
+    assert_neutralized(&stdout, "<U+001B>[2J", "malformed response stdout");
+    assert_neutralized(
+        &stderr,
+        "Could not parse the definitions payload",
+        "malformed response stderr",
     );
+}
+
+#[test]
+fn a_hostile_weaver_toml_is_neutralized() {
+    let temp = TempDir::new().expect("temporary directory");
+    write_fixture_path(&temp, "weaver.toml", "plain = \"maybe\\u001B[31m\"\n")
+        .expect("write hostile configuration");
+    let binary = weaver_binary_path().expect("resolve weaver binary");
+    let home = std::env::temp_dir().join(format!("weaver-hostile-{}", std::process::id()));
+    let output = Command::new(binary)
+        .args(["--daemon-socket", "tcp://127.0.0.1:1"])
+        .args(["--output", "human"])
+        .args([
+            "definitions",
+            "get",
+            "--uri",
+            "file:///nonexistent.rs",
+            "--position",
+            "1:1",
+        ])
+        .current_dir(temp.path())
+        .env_clear()
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", home.join("xdg-config"))
+        .env("XDG_CACHE_HOME", home.join("xdg-cache"))
+        .output()
+        .expect("run weaver");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    assert!(!stdout.contains('\u{1b}'));
+    assert_neutralized(&stderr, "<U+001B>[31m", "hostile configuration stderr");
 }

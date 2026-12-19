@@ -3403,3 +3403,8 @@ fixture with a fake daemon, source files, and an isolated environment;
 cases. `Session` records the terminal's local line-discipline modes before the
 child starts and exposes the current modes so the interrupt test can assert
 that the pager restored them.
+
+The harness requires a Unix host. `weaver-cli` uses `terminal_size` for stream
+sizes and, on Unix, `rustix` and `signal-hook` for terminal and pager
+behaviour; the `weaver-e2e` dev-dependencies enable `rustix`'s `pty`,
+`termios`, and `process` features under `cfg(unix)`.

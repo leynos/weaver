@@ -67,6 +67,8 @@ pub(crate) enum Message {
     PagerNotStarted,
     /// The note shown when the pager exited abnormally.
     PagerFailed,
+    /// The note shown when the definitions payload cannot be parsed.
+    PayloadMalformed,
 }
 
 impl Message {
@@ -97,6 +99,7 @@ impl Message {
             Self::ProgressWaiting => "weaver-render-progress-waiting",
             Self::PagerNotStarted => "weaver-render-pager-not-started",
             Self::PagerFailed => "weaver-render-pager-failed",
+            Self::PayloadMalformed => "weaver-render-payload-malformed",
         }
     }
 
@@ -128,6 +131,9 @@ impl Message {
             Self::PagerNotStarted => "Could not start the pager; wrote the output directly.",
             Self::PagerFailed => {
                 "The pager exited abnormally; use --no-pager to write the output directly."
+            }
+            Self::PayloadMalformed => {
+                "Could not parse the definitions payload; showing its neutralized text."
             }
         }
     }

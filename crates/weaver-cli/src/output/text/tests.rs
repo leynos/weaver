@@ -104,6 +104,14 @@ fn a_lone_carriage_return_is_neutralized() {
 }
 
 #[test]
+fn a_trailing_carriage_return_without_line_feed_is_neutralized() {
+    let lines = neutralize_lines("one\r\ntwo\r");
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines.first().map(SafeText::as_str), Some("one"));
+    assert_eq!(lines.get(1).map(SafeText::as_str), Some("two<U+000D>"));
+}
+
+#[test]
 fn literal_text_measures_and_keeps_pieces() {
     let safe = SafeText::literal("abc");
     assert_eq!(safe.width(), 3);
