@@ -254,6 +254,10 @@ fn startup_aborted_guidance(path: &Path) -> ActionableGuidance {
 
 /// Writes actionable guidance to the given writer using the three-part template.
 ///
+/// Every fragment is neutralized before it reaches the writer: a guidance line
+/// can carry a binary path, a socket path, or a lifecycle error message, all of
+/// which are foreign text.
+///
 /// # Errors
 ///
 /// Returns `io::Error` if writing to the underlying stream fails.
@@ -262,21 +266,24 @@ pub(crate) fn write_actionable_guidance<W: Write>(
     guidance: &ActionableGuidance,
 ) -> io::Result<()> {
     // Part 1: Problem statement
-    writeln!(writer, "error: {}", guidance.problem)?;
+    writeln!(writer, "error: {}", safe(&guidance.problem))?;
     writeln!(writer)?;
 
     // Part 2: Alternatives block
     for line in &guidance.alternatives {
-        writeln!(writer, "{line}")?;
+        writeln!(writer, "{}", safe(line))?;
     }
     writeln!(writer)?;
 
     // Part 3: Next command
     writeln!(writer, "Next command:")?;
-    writeln!(writer, "  {}", guidance.next_command)?;
+    writeln!(writer, "  {}", safe(&guidance.next_command))?;
 
     Ok(())
 }
+
+/// Neutralizes `text` for a human sink.
+fn safe(text: &str) -> String { crate::output::text::neutralize(text).as_str().to_owned() }
 
 /// Writes actionable guidance for bare invocation (no arguments).
 pub(crate) fn write_bare_invocation_guidance<W: Write>(

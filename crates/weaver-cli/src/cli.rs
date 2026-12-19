@@ -4,6 +4,7 @@
 //! both the runtime parser and the build script for manpage generation.
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use weaver_config::{ColorChoice, OutputColumns};
 
 /// Output format selection for domain command responses.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
@@ -102,6 +103,60 @@ pub(crate) struct DefinitionGetArgs {
     /// The 1-indexed line:column position to resolve.
     #[arg(long)]
     pub(crate) position: String,
+    /// The presentation flags shared by human-rendered commands.
+    #[command(flatten)]
+    pub(crate) render: HumanRenderArgs,
+}
+
+/// Presentation flags shared by commands with a human renderer.
+///
+/// A separate `Args` type so a later resource command flattens the same surface
+/// without restating it. Every value is optional, so "not supplied" stays
+/// distinct from a supplied default: an absent flag is no override, and the
+/// file or environment layer decides.
+#[derive(Args, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct HumanRenderArgs {
+    /// Emit labelled plain text with no decoration, colour, or pager.
+    ///
+    /// Wins over every other presentation setting. Supply `--plain=false` to
+    /// override a configuration file that enabled it.
+    #[arg(
+        long,
+        value_name = "BOOL",
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "true",
+        value_parser = weaver_config::parse_boolean_setting
+    )]
+    pub(crate) plain: Option<bool>,
+    /// Disable the pager for human output.
+    ///
+    /// Paging requires terminals on standard input, output, and error, so this
+    /// flag only removes the pager. Supply `--no-pager=false` to override a
+    /// configuration file that disabled it.
+    #[arg(
+        long = "no-pager",
+        id = "no-pager",
+        value_name = "BOOL",
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "true",
+        value_parser = weaver_config::parse_boolean_setting
+    )]
+    pub(crate) no_pager: Option<bool>,
+    /// Fix the render width in terminal columns.
+    ///
+    /// Accepted values are 20 to 65535. When omitted, the width comes from
+    /// the configuration layers, then the terminal, then `COLUMNS`.
+    #[arg(long, value_name = "COLUMNS")]
+    pub(crate) width: Option<OutputColumns>,
+    /// When colour is used for human output.
+    ///
+    /// `auto` follows the terminal, `NO_COLOR`, and `TERM`. `always` forces
+    /// colour unless `--plain` is set, and works outside a terminal too.
+    /// `never` removes colour.
+    #[arg(long, value_enum, value_name = "WHEN")]
+    pub(crate) color: Option<ColorChoice>,
 }
 
 /// Daemon lifecycle actions.

@@ -64,6 +64,10 @@ readers can find the source of truth without scanning the whole tree.
   graph-slice](adrs/adr-0015-handler-local-adapter-ports-for-graph-slice.md)
   - Accepted decision for isolating graph-slice infrastructure behind
     handler-private source and backend ports.
+- [Architectural decision record (ADR) 0016: Human renderer presentation
+  policy](adrs/adr-0016-human-renderer-presentation-policy.md)
+  - Accepted decision for the human renderer's settings ownership, terminal
+    policy, safe text, pager outcomes, progress, and declared metadata.
 - [OrthoConfig consumer boundary matrix](orthoconfig-consumer-boundary.md)
   - Generated matrix classifying every command-contract roadmap task as an
     OrthoConfig consumer, temporary wrapper, pending dependency, or deliberate

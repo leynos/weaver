@@ -16,7 +16,6 @@ use ortho_config::{
         HeadingIds,
         ORTHO_DOCS_IR_VERSION,
         OrthoConfigDocs,
-        ValueType,
     },
 };
 use proptest::prelude::*;
@@ -24,7 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{MAX_COMMAND_DEPTH, ProjectionError, field_metadata, project};
 use crate::{
-    command_tree::{self, CommandArgument, CommandNode, CommandSemantics},
+    command_tree::{self, CommandArgument, CommandNode, CommandSemantics, RendererKind, ValueKind},
     localizer::try_build_localizer,
 };
 
@@ -76,11 +75,17 @@ fn projection_preserves_required_definition_arguments() {
             .iter()
             .map(|field| (field.name.as_str(), field.required))
             .collect::<Vec<_>>(),
-        [("uri", true), ("position", true)],
+        [
+            ("uri", true),
+            ("position", true),
+            ("plain", false),
+            ("no-pager", false),
+            ("width", false),
+            ("color", false)
+        ],
     );
 }
 
-#[path = "tests/canonical_projection.rs"]
 mod canonical_projection;
 #[test]
 fn projection_serde_roundtrip_preserves_wire_format() {
@@ -119,9 +124,16 @@ fn hand_assembled_argument_metadata_matches_the_upstream_derive() {
 /// fixture argument, so the hand-assembled projection can be compared against
 /// the real derive. Returns `None` when the argument has no CLI metadata.
 fn derived_field(long: &'static str, value_name: Option<&'static str>) -> Option<FieldMetadata> {
+    let value_kind = if value_name.is_some() {
+        ValueKind::String
+    } else {
+        ValueKind::OptionalBool
+    };
     let mut field = field_metadata(&CommandArgument {
         long,
         value_name,
+        value_kind,
+        default: None,
         required: true,
         help_id: if long == "uri" {
             "weaver-args-uri-help"
@@ -131,21 +143,8 @@ fn derived_field(long: &'static str, value_name: Option<&'static str>) -> Option
         help: "derived fixture fallback",
     });
     field.long_help_id = Some(format!("weaver-args-{long}-long_help"));
-    field.value = Some(if value_name.is_some() {
-        ValueType::String
-    } else {
-        ValueType::Bool
-    });
-    let is_boolean = value_name.is_none();
-    field.required = true;
     let cli = field.cli.as_mut()?;
     cli.short = long.chars().next();
-    cli.value_optional = is_boolean;
-    if is_boolean {
-        cli.value_name = Some("BOOL".to_owned());
-        cli.takes_value = true;
-        cli.possible_values = vec!["true".to_owned(), "false".to_owned()];
-    }
     field.env = Some(EnvMetadata {
         var_name: format!("WEAVER_{}", long.to_ascii_uppercase()),
     });
@@ -283,6 +282,7 @@ fn generated_tree(depth: usize, branching: usize, label: &'static str) -> &'stat
             summary: "generated command",
             arguments: &[],
             semantics: CommandSemantics::Structured,
+            renderer: RendererKind::Undeclared,
             children: &[],
         }));
     }
@@ -305,6 +305,7 @@ fn generated_tree(depth: usize, branching: usize, label: &'static str) -> &'stat
         summary: "generated command",
         arguments: &[],
         semantics: CommandSemantics::Structured,
+        renderer: RendererKind::Undeclared,
         children: child_nodes,
     }))
 }
@@ -356,6 +357,7 @@ fn chain(depth: usize) -> &'static CommandNode {
         summary: "leaf",
         arguments: &[],
         semantics: CommandSemantics::Structured,
+        renderer: RendererKind::Undeclared,
         children: &[],
     }));
     for _ in 0..depth {
@@ -366,6 +368,7 @@ fn chain(depth: usize) -> &'static CommandNode {
             summary: "parent",
             arguments: &[],
             semantics: CommandSemantics::Structured,
+            renderer: RendererKind::Undeclared,
             children: std::slice::from_ref(node),
         }));
     }
