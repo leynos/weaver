@@ -37,10 +37,13 @@ request or a green check alone does not authorize implementation.
 - [x] EP-M2 validates skill links and capability associations.
   - The declared-link check rejects a manifest the pilot record does not name,
     and a manifest that does not cite the pilot path.
-  - 45 compact-metadata unit tests and 26 integration-target checks pass,
+  - 64 compact-metadata unit tests and 26 integration-target checks pass,
     including proptest over flag subsets (including the empty flag list),
     declaration order, irrelevant registry records and capability isolation,
-    and focused insta snapshots for the empty and linked compact documents.
+    direct tests of the completeness count guards and the root-only
+    `debug_assert!`, focused snapshots for the empty and linked compact
+    documents, and focused insta snapshots for every `CompactContextError`
+    variant's rendered diagnostic.
   - The pilot record lookup is unique-counting and agrees with the runtime
     `find_read_only_command` before the pilot is accepted.
 - [x] EP-M3 reconciles documentation, gates and completion evidence.
@@ -69,6 +72,21 @@ request or a green check alone does not authorize implementation.
     unit, integration and doc-test steps, 0 failed), `make check-fmt`,
     `make markdownlint` (including `make spelling`), `make nixie`, `cs delta`
     with `--error-on-warnings`, and `git diff --check`.
+  - The 2026-12-19 pre-merge repair round added direct tests for the three
+    count guards in `is_complete_report`, a `#[should_panic]` control for the
+    root-only `debug_assert!`, focused `insta` snapshots for all ten
+    `CompactContextError` variants, and product-level replacements for the
+    fixture-only assertions. After deduplicating the example-binding cases
+    into one parameterized test, local gates on the repaired tree exit 0:
+    `make lint` (log `/tmp/lint-weaver-12-1-3-repairs14.out`),
+    `make test TEST_CMD=test` (2,095 passed, 0 failed; the compact metadata
+    unit suite has 64 tests), `make check-fmt`, `make markdownlint` (including
+    spelling; 0 issues), `make nixie`, `cs delta --error-on-warnings`, and
+    `git diff --check`. Removing each count guard in turn makes its matching
+    completeness test fail: removing the declared-reference guard fails both
+    reference-count cases, removing the resolved-reference guard fails the
+    fewer-resolved case, and removing the bound-example guard fails both
+    example-binding cases.
 
 ## Context and orientation
 
@@ -398,31 +416,38 @@ main), excluding `docs/execplans/**`:
   (89 additions, 15 deletions) of `Cargo.lock` churn from the new
   `cargo-orthohelp` build and dev edge plus `camino` and `googletest`, within
   the 300 + 300 budget and two of five files.
-- Documentation: 101 lines (92 additions, 9 deletions) over five files —
+- Documentation: 127 lines (118 additions, 9 deletions) over five files —
   `docs/weaver-design.md`, `docs/developers-guide.md`,
   `docs/orthoconfig-consumer-boundary.toml`, its generated `.md` matrix, and
   `docs/roadmap.md` — within the 180 + 120 budget and the six-file allowance.
-- Snapshots: two artefacts, 217 and 236 lines (453 total), which is **153
-  lines over** the 300-line contingency.
-- Code excluding snapshots: 3,285 additions and 53 deletions (3,338 total)
-  over 27 files against the 900-line, 18-file limit. That is **2,438 lines
-  over** the code budget and **nine files over** the file allowance. Taking
-  snapshots in the same pool, 3,791 lines over 29 files are **2,591 lines and
-  11 files over** the 900 + 300 = 1,200 budget.
+- Snapshots: two compact documents of 217 and 236 lines plus ten focused
+  error-diagnostic snapshots of 50 lines total (503 total over 12 files), which
+  is **203 lines over** the 300-line contingency.
+- Code excluding snapshots: 3,643 additions and 53 deletions (3,696 total)
+  over 29 files against the 900-line, 18-file limit. That is **2,796 lines
+  over** the code budget and **11 files over** the file allowance. Taking
+  snapshots in the same pool, 4,199 lines over 41 files are **2,999 lines and
+  23 files over** the 900 + 300 = 1,200 budget.
 
-Production code is 979 additions and 53 deletions (1,032 total) over 13 files:
-the compact-context modules and production/test split, build-script wiring, the
-private `CommandNameStyle`, the neutral `write_generated_file` rename, and
-small touch-ups in `command.rs` and `lib.rs`. Test code is 2,306 lines over 14
-files: `projection_tests`, `claim_tests`, `property_tests`, `control_tests`,
-the shared `support` fixture, the moved projection tests, the integration
-target and its artefact/scenario/world modules, and the feature file. The
-2026-12-18 hosted assessment required the integration-target scenarios, named
-scenario bindings, linked snapshot, deeper-path and injected-registry controls,
-and direct artefact comparisons; removing them would drop required verification
-obligations. The follow-up assessment asked for an irrelevant-record proptest
-and the empty flag-subset case. The remainder of the repair was deduplicating
-the two registry controls into one parameterised case to satisfy CodeScene.
+Production code is 1,052 additions and 53 deletions (1,105 total) over 14
+files: the compact-context modules and production/test split, build-script
+wiring, the private `CommandNameStyle`, the neutral `write_generated_file`
+rename, and small touch-ups in `command.rs` and `lib.rs`. Test code is 2,591
+additions over 15 files: `projection_tests`, `claim_tests`, `property_tests`,
+`control_tests`, `completeness_tests`, `error_tests`, the shared `support`
+fixture, the moved projection tests, the integration target and its
+artefact/scenario/world modules, the feature file, and two small invocation
+style helpers. The 2026-12-18 hosted assessment required the integration-target
+scenarios, named scenario bindings, linked snapshot, deeper-path and
+injected-registry controls, and direct artefact comparisons; removing them
+would drop required verification obligations. The follow-up assessment asked
+for an irrelevant-record proptest and the empty flag-subset case. The remainder
+of the repair was deduplicating the two registry controls into one
+parameterised case to satisfy CodeScene. The 2026-12-19 pre-merge repair added
+direct completeness-guard and `debug_assert!` tests, rewrote fixture-only
+assertions, and added the focused error-diagnostic snapshots; these changes
+shifted the cumulative accounting by 422 code lines (additions plus deletions),
+50 snapshot lines and 34 documentation lines.
 
 The plan mandates `rstest`, `proptest`, matcher-based findings assertions and
 `insta` coverage for this milestone; repository policy adds `rstest-bdd`
@@ -441,9 +466,10 @@ end your turn until implementation is complete and the PR is merged." The
 owner's direction therefore is to meet the plan's and hosted assessment's
 verification obligations and carry the change through merge, recording the
 breach here rather than holding the milestone; the owner can still reverse it
-by cutting coverage. This repair round added 1,089 code lines and 236 snapshot
-lines to satisfy the 2026-12-18 reassessment findings; no production line
-depends on the overrun.
+by cutting coverage. The 2026-12-18 reassessment repair round added 1,089 code
+lines and 236 snapshot lines; the 2026-12-19 pre-merge repair added 422 code
+lines, 50 snapshot lines and 34 documentation lines; no production line depends
+on the overrun.
 
 ## Risks
 
@@ -518,6 +544,28 @@ The v0.12.0 bridge derives child paths from whole application names. The
 canonical Weaver fixture deliberately includes spaces in those names.
 Configuration options also arrive after projection. Direct reuse of the display
 tree would misstate both the path and the scope of validated inputs.
+
+The build-script ordering guarantee — that a failed compact-context check
+leaves neither a refreshed manual page nor `agent-context.json` — is not
+testable end to end through Cargo without adding a production seam. The shipped
+document declares no `skill_manifests`, so `build.rs` has no external invalid
+input, and a cargo-driven fixture would recursively rebuild the same package
+and target. Injecting a test-only failure hook into the build script would add
+runtime surface the plan forbids. The ordering is therefore enforced
+structurally in `crates/weaver-cli/build.rs` (the check returns before the
+manual page is rendered or any file is written), the failure paths themselves
+are covered by the unit and integration tests, and the limitation is recorded
+here rather than solved by widening the build interface.
+
+The same boundary limits a `trybuild` compile-time refusal test: `trybuild`
+does not run a package's build script (it only compiles fixture source files
+against their dependencies), and the shipped build has no skill manifest it
+could make invalid without a test-only production seam. The refusals are tested
+at the production checker boundary and their rendered diagnostics are pinned by
+focused `insta` snapshots in `error_tests.rs`; the 2026-12-19 pre-merge
+report's diagnostic-snapshot recommendation is therefore satisfied, and its
+build-script fixture request is recorded here as impractical under the approved
+plan.
 
 ## Decision log
 

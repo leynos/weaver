@@ -6,14 +6,15 @@
 
 use cargo_orthohelp::skill_validation::{ExampleExtraction, NormalizedExample, ValidationStatus};
 use googletest::prelude::*;
-use ortho_config::SkillManifest;
+use ortho_config::{AgentContext, SkillManifest};
 use rstest::rstest;
 
 use super::{
     CompactContextError,
     PILOT_SKILL_ID,
+    build,
     check_skill_links,
-    declared_manifests,
+    serialize_context,
     support::{build_extension, linked_claiming, manifest_claiming, pilot_path, suffix},
 };
 use crate::command_surface::PILOT_COMMAND;
@@ -47,11 +48,14 @@ fn a_linked_manifest_resolves_with_positive_coverage() {
 #[test]
 fn a_linked_manifest_preserves_its_declared_schema_version() {
     let linked = linked_claiming(&["uri"]);
-    let declared = linked
-        .context()
+    check_skill_links(&linked, &[]).expect("a correct pilot claim must validate");
+    let bytes = serialize_context(linked.context()).expect("the linked context must serialize");
+    let document: AgentContext =
+        serde_json::from_slice(&bytes).expect("the produced document must parse");
+    let declared = document
         .skill_manifests
         .first()
-        .expect("the linked claim declares one manifest");
+        .expect("the produced document declares one manifest");
 
     assert_eq!(declared.id, PILOT_SKILL_ID);
     assert_eq!(declared.manifest_schema_version, "v1");
@@ -197,8 +201,11 @@ fn a_bound_example_reaches_its_option_checks() {
 #[test]
 fn the_pilot_record_names_a_skill_but_supplies_no_manifest() {
     assert!(PILOT_COMMAND.skill_refs.contains(&PILOT_SKILL_ID));
+    let bytes = build().expect("the production build must succeed");
+    let document: AgentContext =
+        serde_json::from_slice(&bytes).expect("the production document must parse");
     assert!(
-        declared_manifests().is_empty(),
+        document.skill_manifests.is_empty(),
         "an identifier alone supplies neither a path nor a version"
     );
 }

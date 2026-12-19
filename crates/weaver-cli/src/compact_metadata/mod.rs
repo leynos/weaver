@@ -14,6 +14,8 @@ mod production;
 // `production.rs` to avoid an unused re-export there.
 #[cfg(test)]
 pub(crate) use production::build::{unique_pilot_record, unique_pilot_record_from};
+#[cfg(test)]
+pub(crate) use production::check::{ensure_complete, is_complete_report};
 pub(crate) use production::*;
 
 #[cfg(test)]
@@ -34,3 +36,11 @@ mod property_tests;
 #[cfg(test)]
 #[path = "control_tests.rs"]
 mod control_tests;
+
+#[cfg(test)]
+#[path = "completeness_tests.rs"]
+mod completeness_tests;
+
+#[cfg(test)]
+#[path = "error_tests.rs"]
+mod error_tests;

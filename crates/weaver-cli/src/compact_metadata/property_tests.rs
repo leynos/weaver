@@ -107,20 +107,32 @@ fn declaration_order_does_not_change_resolution(#[case] first_uses_uri: bool) {
     assert_eq!(report.coverage.resolved_command_references, 2);
 }
 
-/// Guards the case list against a new pilot flag arriving without a case.
+/// Guards the declared pilot flags against the shipped command surface.
 ///
-/// The `rstest` cases are written out so each names a readable scenario; this
-/// ties them back to the pilot's declared flags, so adding a flag without a case
-/// fails here rather than passing unnoticed.
+/// The pilot's flags are read from the context the build really produces, not
+/// from the test fixture list, so a new flag on the pilot is visible here even
+/// if no case names it yet.
 #[test]
-fn every_pilot_flag_has_a_single_flag_case() {
-    let single_flag_cases = ["uri", "position"];
+fn the_pilot_flags_match_the_shipped_command_surface() {
+    let extension = build_extension(PILOT_COMMAND).expect("context must build");
+    let path = pilot_path(&extension);
+    let command = extension
+        .context()
+        .commands
+        .iter()
+        .find(|command| command.path == path)
+        .expect("the pilot command must have an entry");
+    let mut shipped = command
+        .inputs
+        .iter()
+        .filter_map(|input| input.long.as_deref())
+        .collect::<Vec<_>>();
+    shipped.sort_unstable();
 
-    assert_eq!(
-        single_flag_cases.as_slice(),
-        PILOT_FLAGS,
-        "add a `#[case]` for each new pilot flag and update this list",
-    );
+    let mut expected = PILOT_FLAGS.to_vec();
+    expected.sort_unstable();
+
+    assert_eq!(shipped, expected, "update the flag cases with the surface");
 }
 
 proptest! {

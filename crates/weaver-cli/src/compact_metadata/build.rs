@@ -159,11 +159,3 @@ pub(crate) fn unique_pilot_record() -> Result<&'static CommandSurfaceRecord, Com
 pub(crate) fn pilot_capability() -> Result<&'static str, CompactContextError> {
     unique_pilot_record().map(|record| record.capability_id)
 }
-
-/// Returns the manifests the pilot record's own skills can justify.
-///
-/// A record that names only skill identifiers contributes no manifest: the
-/// upstream schema models manifests with a path and version, and inventing
-/// either would publish a link the repository does not declare.
-#[cfg(test)]
-pub(crate) const fn declared_manifests() -> [ortho_config::SkillManifest; 0] { [] }

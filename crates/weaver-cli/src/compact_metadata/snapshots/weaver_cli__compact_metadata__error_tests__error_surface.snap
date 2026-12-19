@@ -1,0 +1,5 @@
+---
+source: crates/weaver-cli/src/compact_metadata/error_tests.rs
+expression: error.to_string()
+---
+failed to validate skill claims against the command surface: command surface entry 0 has an empty path

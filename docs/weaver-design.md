@@ -516,6 +516,19 @@ pilot, so linking it would publish a claim the skill does not honour. The
 populated route is proved by tests that inject a manifest citing the real pilot
 path and flags.
 
+The production check runs the upstream validator with `PolicyMode::Off` and an
+empty root-global surface. The pilot flags (`uri`, `position`) are not yet in
+the canonical vocabulary that policy advice would enforce, and that vocabulary
+work belongs to roadmap 12.1.4, so `Deny` would fail on policy advice rather
+than on a broken claim. The CLI also splits its configuration flags
+(`config-path`, `daemon-socket`, `log-filter`, `log-format`,
+`capability-overrides`, `locale`) out of the argument list before parsing and
+honours them only ahead of the command tokens, so none is offered as a global
+option: a claim naming one on the pilot is reported as an unknown flag rather
+than validated. `Deny` is exercised only by tests, which proves the mode is
+honoured without making the shipped build depend on vocabulary it does not yet
+declare.
+
 The build writes the validated bytes to a private `OUT_DIR/agent-context.json`
 and publishes the path to tests through `cargo:rustc-env`. It is a build
 artefact only: nothing in the shipped binary references it, and

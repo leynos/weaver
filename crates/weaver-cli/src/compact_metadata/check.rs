@@ -184,7 +184,7 @@ fn surface_offers_root_only_flags(surface: &EffectiveCommandSurface) -> bool {
 /// counts disagree — for example if a future validator stopped counting a
 /// reference it silently skipped — so the supplied claim count is compared
 /// with the resolved and bound totals independently.
-fn ensure_complete(
+pub(crate) fn ensure_complete(
     report: &SkillValidationReport,
     supplied: &SkillValidationInput,
 ) -> Result<(), CompactContextError> {
@@ -206,7 +206,7 @@ fn ensure_complete(
 /// Early-return guards keep each condition within the lint's branch limit
 /// while naming every check it performs: no findings, complete status,
 /// matching reference counts, and every supplied example bound.
-fn is_complete_report(
+pub(crate) fn is_complete_report(
     report: &SkillValidationReport,
     expected_references: usize,
     supplied_examples: usize,

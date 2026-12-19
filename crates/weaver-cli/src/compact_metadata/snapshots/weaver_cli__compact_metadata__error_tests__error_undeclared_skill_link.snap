@@ -1,0 +1,5 @@
+---
+source: crates/weaver-cli/src/compact_metadata/error_tests.rs
+expression: error.to_string()
+---
+manifest `unlisted-skill` is not declared by the pilot record's skill references ["code-reading-loop"]

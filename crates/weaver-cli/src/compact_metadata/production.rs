@@ -35,7 +35,7 @@ pub(crate) use build::build;
 // The build script only needs `build`. Everything else is reached by the tests,
 // which include this production module but exercise its parts directly.
 #[cfg(test)]
-pub(crate) use build::{build_extension, declared_manifests, pilot_capability, serialize_context};
+pub(crate) use build::{build_extension, pilot_capability, serialize_context};
 #[cfg(test)]
 pub(crate) use check::{check_skill_links, check_skill_links_with_policy};
 pub(crate) use errors::CompactContextError;

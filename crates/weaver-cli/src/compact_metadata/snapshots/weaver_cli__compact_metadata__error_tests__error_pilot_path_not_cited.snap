@@ -1,0 +1,5 @@
+---
+source: crates/weaver-cli/src/compact_metadata/error_tests.rs
+expression: error.to_string()
+---
+manifest `code-reading-loop` does not cite the pilot command path `weaver definitions get`

@@ -1335,10 +1335,10 @@ not part of the runtime library. Its files divide by responsibility:
 - `errors.rs` — the failure vocabulary.
 - `production.rs` — the production root, included by the build script and
   tests. `mod.rs` mounts it and owns the unit-test modules: `support.rs`,
-  `claim_tests.rs`, `projection_tests.rs`, `property_tests.rs` and
-  `control_tests.rs`. Keeping tests in `mod.rs` means a target that includes
-  `production.rs` directly does not repeat them and their module paths stay
-  stable.
+  `claim_tests.rs`, `completeness_tests.rs`, `control_tests.rs`,
+  `error_tests.rs`, `projection_tests.rs` and `property_tests.rs`. Keeping
+  tests in `mod.rs` means a target that includes `production.rs` directly does
+  not repeat them and their module paths stay stable.
 - `tests/compact_metadata.rs` — the integration target. It includes
   `production.rs` by `#[path]`, reads the shipped artefact, and binds the
   `rstest-bdd` scenarios in `tests/features/compact_metadata.feature` to the
@@ -1353,6 +1353,19 @@ Regeneration is deterministic. It runs as part of any Cargo build of
 `src/command_ir/mod.rs`, or `src/compact_metadata/mod.rs` changes, because each
 is a registered `cargo:rerun-if-changed` input. Formatting targets such as
 `make fmt` never run it, since they do not invoke the compiler.
+
+The production check runs the upstream validator with `PolicyMode::Off` and an
+empty root-global surface. The pilot flags (`uri`, `position`) are not yet in
+the upstream canonical vocabulary that policy advice enforces, and that work
+belongs to roadmap 12.1.4, so `Deny` would fail on policy advice rather than on
+a broken claim. The CLI also resolves its configuration flags (`config-path`,
+`daemon-socket`, `log-filter`, `log-format`, `capability-overrides`, `locale`)
+only ahead of the command tokens, so none is declared as a global option and a
+claim naming one on the pilot is reported as an unknown flag rather than
+validated. `ROOT_ONLY_CONFIG_FLAGS` records that restriction and the
+`debug_assert!` in `run_validation` keeps the surface honest. `Deny` is
+exercised only by tests, proving the mode is honoured without making the
+shipped build depend on vocabulary it does not yet declare.
 
 Ownership and re-use are deliberately narrow. The module has no callers outside
 the build script and its tests, exports nothing from the runtime library, and

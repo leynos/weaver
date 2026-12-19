@@ -1,0 +1,5 @@
+---
+source: crates/weaver-cli/src/compact_metadata/error_tests.rs
+expression: error.to_string()
+---
+2 read-only records declare the pilot `definitions get`

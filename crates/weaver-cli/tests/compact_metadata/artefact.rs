@@ -181,10 +181,6 @@ fn the_build_omits_passthrough_domains_inactive_records_and_manifests() -> Resul
         context.skill_manifests.is_empty(),
         "the real build declares no downstream manifest"
     );
-    ensure!(
-        compact_metadata::declared_manifests().is_empty(),
-        "the pilot record must declare no downstream manifest"
-    );
     Ok(())
 }
 
