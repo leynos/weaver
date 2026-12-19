@@ -535,9 +535,18 @@ filtered observe stream remain a trustworthy act input.
 The default renderer is for humans. It emits localized, readable output with
 stable headings, examples, recovery guidance, terminal-width-aware layouts, and
 accessible plain-output fallbacks. Human output must not convey meaning by
-colour alone. ANSI styling, spinners, and pagers are disabled outside terminal
-contexts unless explicitly forced. Progress and diagnostics go to stderr.
-Primary command results go to stdout.
+colour alone.
+
+`--plain` removes all styling. Otherwise only `--color always` given on the
+command line forces styling over `NO_COLOR` or outside a terminal; an `always`
+from a file or the environment behaves as `auto`, because a file may come from
+an untrusted repository. Automatic styling needs a terminal on standard output,
+an empty or absent `NO_COLOR`, a usable `TERM`, and a colour other than
+`never`. Nothing forces a pager or animation outside terminal contexts. Unicode
+decoration needs a terminal on standard output, a UTF-8 locale, a usable
+`TERM`, and plain mode off. Progress and diagnostics go to stderr. Primary
+command results go to stdout. The full policy is recorded in
+[ADR 0016](adrs/adr-0016-human-renderer-presentation-policy.md).
 
 Human rendering flags are:
 
@@ -900,6 +909,13 @@ the human context-block requirement but replaces `--output json` with universal
 renderer follows `miette`-style ASCII output even when a direct `miette`
 dependency is not used.
 
+The implemented renderer follows the presentation policy in
+[ADR 0016](adrs/adr-0016-human-renderer-presentation-policy.md): plain mode
+uses spoken labelled blocks; decorated output uses colour only as permitted by
+§2.1.3; decoration falls back to ASCII when a UTF-8 terminal is unavailable;
+and no pager or animation runs outside terminal contexts. Context blocks are
+rendered by Weaver without a `miette` dependency.
+
 Context blocks are required because line-and-column tuples alone are
 insufficient for fast triage. The renderer should show a labelled header with
 the path and coordinate, a small window of surrounding source (defaulting to
@@ -948,6 +964,9 @@ the CLI rebuilds the localizer if `Config::locale` resolves to a different
 value. This means early clap-only paths can honour the explicit CLI flag and
 the Weaver-scoped environment override immediately, while file-backed locale
 selection becomes authoritative only after the full config load completes.
+Locale selection and bootstrap await OrthoConfig 11.3 and are tracked as
+leynos/weaver#451; localized parse errors and command help are carried by
+roadmap 13.3.3.
 
 Bootstrap locale handling should distinguish explicit overrides from inherited
 process hints. Malformed `--locale` and `WEAVER_LOCALE` values are hard errors

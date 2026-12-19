@@ -214,7 +214,7 @@ through 3.3.4 and 11.3.1 through 11.3.4. See `docs/weaver-design.md` §§2.1.3,
 2.1.7, 2.1.10, and 2.1.11. Boundary classifications for these tasks are tracked
 in the [OrthoConfig consumer boundary matrix](orthoconfig-consumer-boundary.md).
 
-- [ ] 13.2.1. Implement the localized human renderer for `definitions get`.
+- [x] 13.2.1. Implement the localized human renderer for `definitions get`.
   - Requires 13.1.2 and depends on OrthoConfig 7.2.2.
   - Include `--plain`, `--color`, `--no-pager`, `--width`, TTY-sensitive
     progress, table headings, narrow-width labelled blocks, and ASCII
@@ -256,6 +256,8 @@ tasks are tracked in the
 - [ ] 13.3.3. Implement `weaver help`, command help, manpage input, shell
       completions, and `weaver skill-path` from the same metadata.
   - Requires 13.3.1 and depends on OrthoConfig 6.3 and 8.1.
+  - Includes locale selection and bootstrap (leynos/weaver#451), localized
+    parse errors, and localized command help. Shell completions stay here.
   - Success: generated references, localized help, skills, and completion
     fixtures fail CI when they mention unknown commands or flags.
 - [ ] 13.3.4. Add command-surface drift gates for the pilot.

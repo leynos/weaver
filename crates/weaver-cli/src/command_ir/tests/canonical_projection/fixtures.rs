@@ -4,18 +4,28 @@
 //! regression in that code cannot silently rewrite what the tests assert.
 
 use ortho_config::docs::{
+    AccessibilityPolicy,
     CliMetadata,
+    ClosedStdinPolicy,
     DocMetadata,
     FieldMetadata,
     HeadingIds,
+    InheritancePolicy,
     ORTHO_DOCS_IR_VERSION,
+    PlainPolicy,
+    RenderWidth,
+    RendererField,
+    RendererFieldLocalization,
+    RendererMetadata,
+    RendererRecord,
     SectionsMetadata,
+    StreamContent,
+    TogglePolicy,
+    TtyPolicy,
     ValueType,
 };
 
 /// Builds the expected metadata for the built-in command tree by hand.
-/// Keeping the expectation independent of the production projection means a
-/// regression in that code cannot silently rewrite what the test asserts.
 pub(super) fn canonical_projection() -> DocMetadata {
     command(
         ("weaver", Some("weaver"), "weaver-command-root"),
@@ -24,21 +34,27 @@ pub(super) fn canonical_projection() -> DocMetadata {
             command(
                 ("definitions", None, "weaver-command-definitions"),
                 vec![],
-                vec![command(
-                    ("definitions get", None, "weaver-command-definitions-get"),
-                    vec![
-                        field("uri", "weaver-command-definitions-get-uri", "URI"),
-                        field(
-                            "position",
-                            "weaver-command-definitions-get-position",
-                            "LINE:COLUMN",
-                        ),
-                        optional_bool_field("plain", "weaver-command-definitions-get-plain"),
-                        optional_bool_field("no-pager", "weaver-command-definitions-get-no-pager"),
-                        column_width_field("width", "weaver-command-definitions-get-width"),
-                        color_choice_field("color", "weaver-command-definitions-get-color"),
-                    ],
-                    vec![],
+                vec![with_renderer(
+                    command(
+                        ("definitions get", None, "weaver-command-definitions-get"),
+                        vec![
+                            field("uri", "weaver-command-definitions-get-uri", "URI"),
+                            field(
+                                "position",
+                                "weaver-command-definitions-get-position",
+                                "LINE:COLUMN",
+                            ),
+                            optional_bool_field("plain", "weaver-command-definitions-get-plain"),
+                            optional_bool_field(
+                                "no-pager",
+                                "weaver-command-definitions-get-no-pager",
+                            ),
+                            column_width_field("width", "weaver-command-definitions-get-width"),
+                            color_choice_field("color", "weaver-command-definitions-get-color"),
+                        ],
+                        vec![],
+                    ),
+                    human_renderer(),
                 )],
             ),
             command(
@@ -64,6 +80,50 @@ pub(super) fn canonical_projection() -> DocMetadata {
             ),
         ],
     )
+}
+
+/// Attaches the expected renderer declaration to a command fixture.
+fn with_renderer(mut metadata: DocMetadata, renderer: RendererMetadata) -> DocMetadata {
+    metadata.renderer = Some(renderer);
+    metadata
+}
+
+/// Builds the declared human renderer for `definitions get`, with the machine
+/// record left undeclared until 13.2.2.
+fn human_renderer() -> RendererMetadata {
+    RendererMetadata {
+        human: Some(RendererRecord {
+            supported: Some(true),
+            tty: Some(TtyPolicy::Adapts),
+            closed_stdin: Some(ClosedStdinPolicy::Ignored),
+            colour: Some(TogglePolicy::Auto),
+            emoji: Some(TogglePolicy::Never),
+            progress: Some(TogglePolicy::Auto),
+            pager: Some(TogglePolicy::Auto),
+            width: Some(RenderWidth::Terminal),
+            accessibility: Some(AccessibilityPolicy::TextEquivalent),
+            plain: Some(PlainPolicy::Available),
+            stdout: Some(StreamContent::Text),
+            stderr: Some(StreamContent::Text),
+            progress_inheritance: Some(InheritancePolicy::Forbidden),
+            subprocess_inheritance: Some(InheritancePolicy::Allowed),
+            fields: vec![
+                renderer_field("path", RendererFieldLocalization::NonLocalized),
+                renderer_field("line", RendererFieldLocalization::NonLocalized),
+                renderer_field("column", RendererFieldLocalization::NonLocalized),
+                renderer_field("label", RendererFieldLocalization::Localized),
+            ],
+        }),
+        machine: None,
+    }
+}
+
+/// Builds one declaration of whether an output field may be localized.
+fn renderer_field(id: &str, localization: RendererFieldLocalization) -> RendererField {
+    RendererField {
+        id: id.to_owned(),
+        localization,
+    }
 }
 
 /// Assembles one expected command node with the shared canonical sections and

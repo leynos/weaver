@@ -188,25 +188,31 @@ Roadmap owner: `roadmap.md` 19.1.3 and 19.1.4.
 
 ## Human-interface gaps
 
-The reset must not turn Weaver into an agent-only appliance. The current
-prototype still lacks several human-facing guarantees that the target command
-contract must supply:
+The reset must not turn Weaver into an agent-only appliance. The prototype
+lacked several human-facing guarantees that the target command contract must
+supply.
 
-- Default output must remain readable and localized. Humans should not need
-  `jq` for ordinary success or failure paths.
+Roadmap 13.2.1 has now implemented the human renderer for `definitions get`:
+localized default output, `--plain`, `--color auto|always|never`, `--no-pager`,
+and `--width`; a headed summary table with narrow labelled-block fallbacks;
+ASCII decoration fallbacks; source context grouped by file; safe text at every
+human sink; and terminal-sensitive progress and paging, so no pager or spinner
+control flow appears outside terminal contexts. `--locale` selection and
+bootstrap remain open under leynos/weaver#451 and roadmap 13.3.3.
+
+Remaining human-interface gaps:
+
+- Default output for the rest of the public command family must become readable
+  and localized in the same way; only `definitions get` carries this renderer
+  today.
 - Help must be available through `weaver --help`, `weaver help`, command-level
-  help, generated manpages, shell completions, and copy-pasteable examples.
-- `--plain`, `--color auto|always|never`, `--no-pager`, `--width`, and
-  `--locale` must be stable human-renderer controls rather than alternate
-  protocol shapes.
-- Human output must not rely on colour alone. Tables need headings, narrow
-  terminals need labelled-block fallbacks, Unicode decoration needs ASCII
-  fallbacks, and progress belongs on stderr only when stderr is a terminal.
+  help, generated manpages, shell completions, and copy-pasteable examples,
+  with localized help once the locale bootstrap lands.
 - Interactive review remains valuable, but it must be explicit through
   `--interactive` or a dedicated review command and must fail fast without a
   terminal.
 
-These gaps are primarily owned by `roadmap.md` 13.2.1 and 19.2.2. They depend
+These gaps are primarily owned by `roadmap.md` 13.3.3 and 19.2.2. They depend
 on OrthoConfig behavioural metadata, but the human layouts and recovery text
 are Weaver-owned because they must explain semantic code work.
 
