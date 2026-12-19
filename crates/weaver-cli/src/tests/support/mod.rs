@@ -199,11 +199,13 @@ impl TestWorld {
                     built as &dyn ortho_config::Localizer
                 })
         };
+        let mut pager = crate::output::delivery::NoPager;
         let exit = run_with_daemon_binary(
             args,
             &mut io,
             &loader,
             daemon_binary,
+            &mut pager,
             localizer,
             |invocation, context, output| self.lifecycle.handle(&invocation, context, output),
         );

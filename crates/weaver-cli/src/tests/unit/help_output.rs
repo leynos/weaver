@@ -141,7 +141,13 @@ fn config_flag_after_domain_is_not_extracted_as_config_argument() {
         .iter()
         .map(OsString::from)
         .collect();
-    let exit = run_with_loader(argv, &mut io, &TrackingLoader(load_called_clone));
+    let mut pager = crate::output::delivery::NoPager;
+    let exit = run_with_loader(
+        argv,
+        &mut io,
+        &TrackingLoader(load_called_clone),
+        &mut pager,
+    );
 
     assert!(
         load_called.load(Ordering::SeqCst),

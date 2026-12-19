@@ -29,7 +29,6 @@ use crate::{
     CommandRequest,
     ConfigLoader,
     DaemonAction,
-    EMPTY_LINE_LIMIT,
     IoStreams,
     OutputContext,
     OutputFormat,
@@ -176,59 +175,6 @@ fn exit_code_from_status_out_of_range_defaults_to_failure() {
     assert_eq!(exit_code_from_status(300), ExitCode::FAILURE);
 }
 
-fn test_read_daemon_messages(input: Vec<u8>) -> (Result<i32, AppError>, Vec<u8>, Vec<u8>) {
-    let mut cursor = Cursor::new(input);
-    let mut stdin = Cursor::new(Vec::new());
-    let mut stdout = Vec::new();
-    let mut stderr = Vec::new();
-    let mut io = IoStreams::new(
-        &mut stdin,
-        &mut stdout,
-        &mut stderr,
-        crate::HostFacts::non_interactive(),
-    );
-    let context = OutputContext::new("observe", "get-definition", Vec::new());
-    let result = read_daemon_messages(
-        &mut cursor,
-        &mut io,
-        OutputSettings {
-            mode: OutputMode::Json,
-            context: &context,
-        },
-    );
-    (result, stdout, stderr)
-}
-
-#[test]
-fn read_daemon_messages_errors_without_exit() {
-    let input = b"{\"kind\":\"stream\",\"stream\":\"stdout\",\"data\":\"hi\"}\n".to_vec();
-    let (error, stdout, _stderr) = test_read_daemon_messages(input);
-    let missing_exit = error.expect_err("expected missing-exit error");
-    assert!(matches!(missing_exit, AppError::MissingExit));
-    let stdout_text = decode_utf8(stdout, "stdout").expect("decode stdout");
-    assert_eq!(stdout_text, "hi");
-}
-
-#[test]
-fn read_daemon_messages_warns_after_empty_lines() {
-    let mut payload = Vec::new();
-    for _ in 0..EMPTY_LINE_LIMIT {
-        payload.extend_from_slice(b"\n");
-    }
-    let (error, _stdout, stderr) = test_read_daemon_messages(payload);
-    let missing_exit = error.expect_err("expected missing-exit error");
-    assert!(matches!(missing_exit, AppError::MissingExit));
-    let warning = decode_utf8(stderr, "stderr").expect("decode stderr");
-    assert!(warning.contains("Warning: received"));
-}
-
-#[test]
-fn read_daemon_messages_fails_on_malformed_json() {
-    let (error, _stdout, _stderr) = test_read_daemon_messages(Vec::from("this is not json\n"));
-    let parse_error = error.expect_err("expected parse-message error");
-    assert!(matches!(parse_error, AppError::ParseMessage(_)));
-}
-
 #[test]
 fn run_with_loader_filters_configuration_arguments() {
     struct RecordingLoader {
@@ -260,6 +206,7 @@ fn run_with_loader_filters_configuration_arguments() {
         &mut stderr,
         crate::HostFacts::non_interactive(),
     );
+    let mut pager = crate::output::delivery::NoPager;
     let exit = run_with_loader(
         vec![
             OsString::from("weaver"),
@@ -274,6 +221,7 @@ fn run_with_loader_filters_configuration_arguments() {
         ],
         &mut io,
         &loader,
+        &mut pager,
     );
 
     assert_eq!(exit, ExitCode::FAILURE);
@@ -333,7 +281,8 @@ where
             mode: OutputMode::Json,
             context: &context,
         },
-    )?;
+    )
+    .status?;
     ensure!(status == 17, "daemon exit status was {status}, expected 17");
 
     handle
@@ -409,6 +358,7 @@ mod after_help;
 mod auto_start;
 mod bare_invocation;
 mod command_surface;
+mod daemon_messages;
 mod discoverability;
 mod help_output;
 mod help_surface;

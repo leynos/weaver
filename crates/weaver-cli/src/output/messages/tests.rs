@@ -41,6 +41,8 @@ const ALL: &[Message] = &[
     Message::SourceLineOutOfRange,
     Message::SourceEmpty,
     Message::ProgressWaiting,
+    Message::PagerNotStarted,
+    Message::PagerFailed,
 ];
 
 /// A localizer that rewrites every identifier it is given.

@@ -7,6 +7,7 @@
 
 mod colour;
 mod helpers;
+mod pager_setting;
 mod precedence;
 
 use std::sync::Arc;

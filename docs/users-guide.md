@@ -634,15 +634,15 @@ to the path and range with an explanation of why context could not be shown.
 
 Text that comes from outside Weaver — source lines, file paths, daemon
 messages, and error details — never reaches a terminal with active control
-characters. Any scalar a terminal would act on or hide, such as an escape
-byte, a bidirectional control, or a zero-width character beyond a short run,
-is replaced by its visible `<U+XXXX>` spelling, and a tab expands to the next
+characters. Any scalar a terminal would act on or hide, such as an escape byte,
+a bidirectional control, or a zero-width character beyond a short run, is
+replaced by its visible `<U+XXXX>` spelling, and a tab expands to the next
 four-column stop. Ordinary text is unchanged.
 
 ### Human presentation for `definitions get`
 
-`weaver definitions get` has an accessible plain-text form. Pass `--plain`,
-or an explicit boolean as `--plain[=BOOL]`, after the operation:
+`weaver definitions get` has an accessible plain-text form. Pass `--plain`, or
+an explicit boolean as `--plain[=BOOL]`, after the operation:
 
 ```sh
 weaver definitions get \
@@ -650,13 +650,13 @@ weaver definitions get \
 ```
 
 Plain mode prints labelled blocks (`Definition 1 of 2`, `File:`, `Line:`, and
-`Column:`) followed by spoken source lines (`Source line 42 (definition):`).
-It uses no box drawing, caret, colour, pager, or animation, so a screen reader
-can read the result in order.
+`Column:`) followed by spoken source lines (`Source line 42 (definition):`). It
+uses no box drawing, caret, colour, pager, or animation, so a screen reader can
+read the result in order.
 
 Plain output can also be selected through the presentation settings, which
-share the configuration file and the `WEAVER_` environment prefix with the
-rest of the configuration. Set `plain = true` in `weaver.toml`, or set
+share the configuration file and the `WEAVER_` environment prefix with the rest
+of the configuration. Set `plain = true` in `weaver.toml`, or set
 `WEAVER_PLAIN=true` in the environment. The precedence is command line, then
 environment, then configuration file, then the default of decorated output; a
 supplied `--plain=false` overrides a file or environment that enabled plain
@@ -674,8 +674,8 @@ operation, or with `width = N` in `weaver.toml` or `WEAVER_WIDTH=N` in the
 environment; accepted values are 20 to 65,535 columns. Redirection and plain
 output are unbounded unless a width is supplied explicitly.
 
-Decorated output uses colour only when standard output is a terminal, `TERM`
-is usable, and `NO_COLOR` is unset or empty. The colour choices are `auto`,
+Decorated output uses colour only when standard output is a terminal, `TERM` is
+usable, and `NO_COLOR` is unset or empty. The colour choices are `auto`,
 `always`, and `never`: set `--color <WHEN>` after the operation, or
 `color = "auto"` in `weaver.toml`, or `WEAVER_COLOR=auto` in the environment.
 `--color never` removes colour, as does a non-empty `NO_COLOR`. Only the
@@ -687,9 +687,26 @@ and yellow for notes—and never carries meaning alone.
 
 `weaver --help` lists these settings in its `Presentation:` section, and the
 manual page generated from the same command definition repeats them. The
-presentation flags and settings apply only to human output: `--output json`,
-and `--output auto` when standard output is redirected, forward the daemon
-payload unchanged.
+presentation flags and settings apply only to human output: `--output json`, and
+`--output auto` when standard output is redirected, forward the daemon payload
+unchanged.
+
+When the human output exceeds the terminal height, Weaver pages it. Paging
+needs standard input, standard output, and standard error all attached to
+terminals, a usable `TERM`, a known terminal height, and a successful response;
+`--plain` disables it. The pager command comes from `PAGER`, split on ASCII
+whitespace without a shell, or from `less` when `PAGER` is unset. An empty
+`PAGER` or one whose first word is `cat` disables paging. When `LESS` is unset,
+the pager receives `LESS=FRX`. The program is never read from a configuration
+file. Disable paging with `--no-pager`, or as an explicit boolean with
+`--no-pager[=BOOL]`, or set `no_pager = true` in `weaver.toml`, or set
+`WEAVER_NO_PAGER=true` in the environment.
+
+If the pager cannot start, Weaver writes the output directly and reports it on
+standard error; a missing implicit `less` falls back silently. If a configured
+pager exits abnormally, Weaver prints one line naming `--no-pager` and does not
+repeat the output. A pager that closes its input early is treated as delivered.
+The pager outcome never changes Weaver's exit status.
 
 Example JSONL envelope:
 

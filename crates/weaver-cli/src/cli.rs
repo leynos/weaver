@@ -129,6 +129,21 @@ pub(crate) struct HumanRenderArgs {
         value_parser = weaver_config::parse_boolean_setting
     )]
     pub(crate) plain: Option<bool>,
+    /// Disable the pager for human output.
+    ///
+    /// Paging requires terminals on standard input, output, and error, so this
+    /// flag only removes the pager. Supply `--no-pager=false` to override a
+    /// configuration file that disabled it.
+    #[arg(
+        long = "no-pager",
+        id = "no-pager",
+        value_name = "BOOL",
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "true",
+        value_parser = weaver_config::parse_boolean_setting
+    )]
+    pub(crate) no_pager: Option<bool>,
     /// Fix the render width in terminal columns.
     ///
     /// Accepted values are 20 to 65535. When omitted, the width comes from

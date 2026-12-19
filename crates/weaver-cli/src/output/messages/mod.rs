@@ -63,6 +63,10 @@ pub(crate) enum Message {
     SourceEmpty,
     /// The progress line shown while waiting for the daemon response.
     ProgressWaiting,
+    /// The note shown when the configured pager could not be started.
+    PagerNotStarted,
+    /// The note shown when the pager exited abnormally.
+    PagerFailed,
 }
 
 impl Message {
@@ -91,6 +95,8 @@ impl Message {
             Self::SourceLineOutOfRange => "weaver-render-source-line-out-of-range",
             Self::SourceEmpty => "weaver-render-source-empty",
             Self::ProgressWaiting => "weaver-render-progress-waiting",
+            Self::PagerNotStarted => "weaver-render-pager-not-started",
+            Self::PagerFailed => "weaver-render-pager-failed",
         }
     }
 
@@ -119,6 +125,10 @@ impl Message {
             Self::SourceLineOutOfRange => "the target line is outside the file",
             Self::SourceEmpty => "the source file is empty",
             Self::ProgressWaiting => "Waiting for the daemon response...",
+            Self::PagerNotStarted => "Could not start the pager; wrote the output directly.",
+            Self::PagerFailed => {
+                "The pager exited abnormally; use --no-pager to write the output directly."
+            }
         }
     }
 

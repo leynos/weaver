@@ -105,59 +105,92 @@ pub(crate) fn window(widths: &[usize], focus: usize, limit: usize) -> Range<usiz
         return 0..len;
     }
 
-    let mut start = focus_index;
-    let mut end = if focus_index < len {
-        focus_index + 1
-    } else {
-        focus_index
-    };
-    let mut total: usize = if focus_index < len {
-        widths.get(focus_index).copied().unwrap_or(0)
-    } else {
-        0
-    };
-    let mut before = 0usize;
+    let mut bounds = WindowBounds::around(widths, focus_index);
+    expand_left(widths, &mut bounds, limit);
+    expand_right(widths, &mut bounds, limit);
+    bounds.start..bounds.end
+}
 
-    // Expand left over a unit: the nearest non-zero piece plus any zero-width
-    // pieces between it and the current start. A lone zero-width piece never
-    // becomes the start unless the range opens at piece zero.
-    loop {
-        if start == 0 {
-            break;
-        }
-        let mut base = start;
-        while base > 0 && widths.get(base - 1).copied().unwrap_or(1) == 0 {
-            base -= 1;
-        }
-        let (next_start, cost) = if base > 0 {
-            let index = base - 1;
-            (index, widths.get(index).copied().unwrap_or(0))
+/// Mutable bounds of the window while it grows around the focus.
+struct WindowBounds {
+    /// First visible piece.
+    start: usize,
+    /// One past the last visible piece.
+    end: usize,
+    /// Cells used by `start..end`.
+    total: usize,
+    /// Cells between the given start and the focus caret.
+    before: usize,
+}
+
+impl WindowBounds {
+    /// Starts at the focus piece, or after the last piece when focus is at end.
+    fn around(widths: &[usize], focus_index: usize) -> Self {
+        let (end, total) = if focus_index < widths.len() {
+            (
+                focus_index + 1,
+                widths.get(focus_index).copied().unwrap_or(0),
+            )
         } else {
-            (0, 0)
+            (focus_index, 0)
         };
-        if before.saturating_add(cost).saturating_add(1) > limit || total + cost > limit {
+        Self {
+            start: focus_index,
+            end,
+            total,
+            before: 0,
+        }
+    }
+}
+
+/// Moves `start` back over zero-width pieces preceding it.
+fn zero_run_start(widths: &[usize], mut start: usize) -> usize {
+    while start > 0 && widths.get(start - 1).copied().unwrap_or(1) == 0 {
+        start -= 1;
+    }
+    start
+}
+
+/// Returns the piece index and width of the next unit left of `base`.
+fn left_unit(widths: &[usize], base: usize) -> (usize, usize) {
+    if base > 0 {
+        let index = base - 1;
+        (index, widths.get(index).copied().unwrap_or(0))
+    } else {
+        (0, 0)
+    }
+}
+
+/// Expands the window left over whole units while the limit allows.
+///
+/// A unit is the nearest non-zero piece plus any zero-width pieces between it
+/// and the current start. A lone zero-width piece never becomes the start
+/// unless the range opens at piece zero.
+fn expand_left(widths: &[usize], bounds: &mut WindowBounds, limit: usize) {
+    while bounds.start > 0 {
+        let base = zero_run_start(widths, bounds.start);
+        let (next_start, cost) = left_unit(widths, base);
+        if bounds.before.saturating_add(cost).saturating_add(1) > limit
+            || bounds.total + cost > limit
+        {
             break;
         }
-        start = next_start;
-        before += cost;
-        total += cost;
+        bounds.start = next_start;
+        bounds.before += cost;
+        bounds.total += cost;
     }
+}
 
-    // Expand right; zero-width pieces are free and always included.
-    while end < len {
-        let width = widths.get(end).copied().unwrap_or(0);
-        if width == 0 {
-            end += 1;
-            continue;
-        }
-        if total + width > limit {
+/// Expands the window right; zero-width pieces are free and always included.
+fn expand_right(widths: &[usize], bounds: &mut WindowBounds, limit: usize) {
+    while bounds.end < widths.len() {
+        let width = widths.get(bounds.end).copied().unwrap_or(0);
+        if width != 0 && bounds.total + width > limit {
             break;
         }
-        total += width;
-        end += 1;
+        bounds.total += width;
+        bounds.end += 1;
     }
-
-    start..end
 }
 
 #[cfg(test)]

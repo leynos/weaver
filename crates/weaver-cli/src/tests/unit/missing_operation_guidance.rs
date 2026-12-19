@@ -285,6 +285,7 @@ fn complete_command_still_reports_configuration_failures() {
         &mut stderr,
         crate::HostFacts::non_interactive(),
     );
+    let mut pager = crate::output::delivery::NoPager;
     let exit = run_with_loader(
         vec![
             OsString::from("weaver"),
@@ -293,6 +294,7 @@ fn complete_command_still_reports_configuration_failures() {
         ],
         &mut io,
         &FailingLoader,
+        &mut pager,
     );
 
     let output = PreflightOutput {

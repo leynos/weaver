@@ -77,13 +77,13 @@ const MINIMUM_TRANSLATED_MESSAGES: usize = 35;
 /// Source message IDs carried untranslated in every catalogue.
 ///
 /// Roadmap 13.2.1 added the `weaver-render-*` renderer messages and the
-/// `--plain` command-help message. They are carried in English so the
-/// catalogue contract — ID and placeable parity — holds, and they are excluded
-/// from the right-to-left leading-character rule and from the copy-ratio
-/// ratchet until a translator supplies them. Removing an ID from this list is
-/// how a translation is declared complete, so the list is a worklist, not a
-/// permanent exemption. Every entry must name a real source message; the test
-/// below asserts that.
+/// `--plain`, `--no-pager`, `--width`, and `--color` command-help messages.
+/// They are carried in English so the catalogue contract — ID and placeable
+/// parity — holds, and they are excluded from the right-to-left
+/// leading-character rule and from the copy-ratio ratchet until a translator
+/// supplies them. Removing an ID from this list is how a translation is
+/// declared complete, so the list is a worklist, not a permanent exemption.
+/// Every entry must name a real source message; the test below asserts that.
 const PENDING_TRANSLATION: &[&str] = &[
     "weaver-render-count-one",
     "weaver-render-count-many",
@@ -110,6 +110,9 @@ const PENDING_TRANSLATION: &[&str] = &[
     "weaver-command-definitions-get-width",
     "weaver-command-definitions-get-color",
     "weaver-render-progress-waiting",
+    "weaver-command-definitions-get-no-pager",
+    "weaver-render-pager-not-started",
+    "weaver-render-pager-failed",
 ];
 
 /// Reports whether `id` is awaiting translation.

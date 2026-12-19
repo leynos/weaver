@@ -9,24 +9,28 @@
 
 #[path = "support/fake_daemon.rs"]
 mod fake_daemon;
+#[path = "terminal_contexts/fixture_files.rs"]
+mod fixture_files;
 #[path = "support/fixture_io.rs"]
 mod fixture_io;
+#[path = "terminal_contexts/pager/mod.rs"]
+mod pager;
 #[path = "terminal_contexts/progress.rs"]
 mod progress;
 #[path = "support/pty.rs"]
 mod pty;
+#[path = "support/pty_io.rs"]
+mod pty_io;
+#[path = "terminal_contexts/support.rs"]
+mod support;
 #[path = "support/weaver_binary.rs"]
 mod weaver_binary;
 
-use std::{ffi::OsString, time::Duration};
+use std::ffi::OsString;
 
-use fake_daemon::{FakeDaemon, Reply};
-use fixture_io::write_fixture_path;
-use pty::{LaunchSpec, Outcome, Session, StreamMode};
-use tempfile::TempDir;
-
-/// How long one CLI invocation may run before the harness kills its group.
-const RUN_TIMEOUT: Duration = Duration::from_secs(30);
+use pty::{LaunchSpec, Session, StreamMode};
+use support::{Context, Fixture, RunOptions, run};
+use weaver_binary::resolve_or_build_weaver_binary_path;
 
 /// The SGR sequences Table 4 permits.
 const TABLE_4_SEQUENCES: [&str; 5] = [
@@ -36,165 +40,6 @@ const TABLE_4_SEQUENCES: [&str; 5] = [
     "\u{1b}[33m",
     "\u{1b}[0m",
 ];
-
-/// One prepared fixture: a source file, its URI, and a daemon that answers
-/// with one definition at the first cell.
-struct Fixture {
-    /// Keeps the temporary directory alive for the run.
-    directory: TempDir,
-    /// The payload the daemon sends on standard output.
-    payload: String,
-    /// Daemon serving the payload once.
-    daemon: FakeDaemon,
-}
-
-impl Fixture {
-    /// Writes `source.rs` and starts the one-shot daemon.
-    fn start() -> std::io::Result<Self> { Self::start_after(Duration::ZERO) }
-
-    /// Writes `source.rs` and starts a daemon that answers after `delay`.
-    fn start_after(delay: Duration) -> std::io::Result<Self> {
-        let directory = TempDir::new()?;
-        let path = write_fixture_path(
-            &directory,
-            "source.rs",
-            "pub fn load() -> Settings {\n    Settings::default()\n}\n",
-        )?;
-        let uri = format!("file://{}", path.display());
-        let payload = serde_json::json!([{"uri": uri, "line": 1, "column": 1}]).to_string();
-        let daemon = FakeDaemon::start(vec![Reply {
-            stream: "stdout",
-            data: payload.clone(),
-            status: 0,
-        }])?;
-        daemon.respond_after(delay);
-        Ok(Self {
-            directory,
-            payload,
-            daemon,
-        })
-    }
-
-    /// Returns the fixture directory path.
-    fn directory(&self) -> &std::path::Path { self.directory.path() }
-
-    /// Returns the fixture URI.
-    fn uri(&self) -> String {
-        let path = self.directory.path().join("source.rs");
-        format!("file://{}", path.display())
-    }
-}
-
-/// How the child's three streams are attached.
-#[derive(Clone, Copy)]
-enum Context {
-    /// All three streams are the pseudo-terminal.
-    Terminal,
-    /// All three streams are pipes.
-    Piped,
-    /// Standard output is a terminal while standard error is a pipe.
-    PipedStderr,
-    /// Standard error is a terminal while standard output is a pipe.
-    TerminalStderr,
-}
-
-/// Options for one CLI invocation beyond its terminal context.
-#[derive(Clone, Copy)]
-struct RunOptions<'a> {
-    /// Value passed to `--output`.
-    output: &'a str,
-    /// Extra command-line arguments after the position.
-    arguments: &'a [&'a str],
-    /// Extra environment entries for the child.
-    environment: &'a [(&'a str, &'a str)],
-}
-
-impl Default for RunOptions<'_> {
-    fn default() -> Self {
-        Self {
-            output: "human",
-            arguments: &[],
-            environment: &[],
-        }
-    }
-}
-
-/// Runs one CLI invocation with a freshly prepared fixture.
-fn run(context: Context, options: RunOptions<'_>) -> std::io::Result<Outcome> {
-    let fixture = Fixture::start()?;
-    run_command(&fixture, context, options)
-}
-
-/// Runs the CLI against `fixture` with the requested output format.
-fn run_command(
-    fixture: &Fixture,
-    context: Context,
-    options: RunOptions<'_>,
-) -> std::io::Result<Outcome> {
-    let binary =
-        weaver_binary::resolve_or_build_weaver_binary_path().map_err(std::io::Error::other)?;
-    let endpoint = fixture.daemon.endpoint();
-    let mut arguments: Vec<OsString> = vec![
-        OsString::from("--daemon-socket"),
-        OsString::from(endpoint),
-        OsString::from("--output"),
-        OsString::from(options.output),
-        OsString::from("definitions"),
-        OsString::from("get"),
-        OsString::from("--uri"),
-        OsString::from(fixture.uri()),
-        OsString::from("--position"),
-        OsString::from("1:1"),
-    ];
-    for extra in options.arguments {
-        arguments.push(OsString::from(*extra));
-    }
-    let home = fixture.directory().to_path_buf();
-    let mut environment = base_environment(&home);
-    for (key, value) in options.environment {
-        environment.push((OsString::from(*key), OsString::from(*value)));
-    }
-    let mut spec = LaunchSpec::piped(binary, &arguments, &environment);
-    spec.columns = 100;
-    spec.rows = 30;
-    match context {
-        Context::Terminal => {
-            spec.stdin = StreamMode::Terminal;
-            spec.stdout = StreamMode::Terminal;
-            spec.stderr = StreamMode::Terminal;
-        }
-        Context::Piped => {}
-        Context::PipedStderr => spec.stdout = StreamMode::Terminal,
-        Context::TerminalStderr => spec.stderr = StreamMode::Terminal,
-    }
-    let mut session = Session::spawn(&spec)?;
-    let outcome = session.wait(RUN_TIMEOUT)?;
-    if outcome.timed_out {
-        return Err(std::io::Error::other(
-            "weaver did not finish before the deadline",
-        ));
-    }
-    Ok(outcome)
-}
-
-/// Builds the isolated environment shared by every child.
-fn base_environment(home: &std::path::Path) -> Vec<(OsString, OsString)> {
-    let mut environment: Vec<(OsString, OsString)> = vec![
-        (OsString::from("HOME"), home.as_os_str().to_owned()),
-        (
-            OsString::from("XDG_CONFIG_HOME"),
-            home.join("xdg-config").into_os_string(),
-        ),
-        (
-            OsString::from("XDG_CACHE_HOME"),
-            home.join("xdg-cache").into_os_string(),
-        ),
-        (OsString::from("TERM"), OsString::from("xterm-256color")),
-        (OsString::from("LANG"), OsString::from("en_GB.UTF-8")),
-    ];
-    environment.shrink_to_fit();
-    environment
-}
 
 /// Asserts that `text` carries at least one Table 4 sequence and no other
 /// escape sequence.
@@ -356,9 +201,8 @@ fn lower_layer_always_behaves_as_auto() {
 #[test]
 fn json_output_ignores_presentation_settings() {
     let fixture = Fixture::start().expect("start fixture");
-    let binary =
-        weaver_binary::resolve_or_build_weaver_binary_path().expect("resolve the weaver binary");
-    let endpoint = fixture.daemon.endpoint();
+    let binary = resolve_or_build_weaver_binary_path().expect("resolve the weaver binary");
+    let endpoint = fixture.endpoint();
     let uri = fixture.uri();
     let arguments: Vec<OsString> = [
         "--daemon-socket",
@@ -378,13 +222,13 @@ fn json_output_ignores_presentation_settings() {
     .into_iter()
     .map(OsString::from)
     .collect();
-    let environment = base_environment(fixture.directory());
+    let environment = support::base_environment(fixture.directory());
     let mut spec = LaunchSpec::piped(binary, &arguments, &environment);
     spec.stdout = StreamMode::Terminal;
     spec.columns = 100;
     spec.rows = 30;
     let mut session = Session::spawn(&spec).expect("spawn weaver");
-    let outcome = session.wait(RUN_TIMEOUT).expect("wait for weaver");
+    let outcome = session.wait(support::RUN_TIMEOUT).expect("wait for weaver");
     assert!(
         !outcome.timed_out,
         "weaver did not finish before the deadline"

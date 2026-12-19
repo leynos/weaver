@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use weaver_config::ColorChoice;
 
-use super::{FactInput, color_settings, pairs, settings, triples};
+use super::{FactInput, color_settings, neutral_facts, pairs, settings, triples};
 use crate::{
     ResolvedOutputFormat,
     presentation::policy::{ProgressMode, resolve},
@@ -23,24 +23,32 @@ pub(super) const fn oracle_progress(
     if matches!(format, ResolvedOutputFormat::Json) || !facts.err_tty {
         return ProgressMode::None;
     }
-    if !plain && !facts.dumb && facts.err_columns.is_some() {
+    if oracle_can_animate(plain, &facts) {
         ProgressMode::Animated
     } else {
         ProgressMode::Static
     }
 }
 
+/// Reports whether the oracle expects an animated progress line.
+const fn oracle_can_animate(plain: bool, facts: &FactInput) -> bool {
+    !plain && !facts.dumb && facts.err_columns.is_some()
+}
+
 /// Builds facts with the given stderr state and otherwise neutral values.
 const fn facts(err_tty: bool, err_columns: Option<u16>, dumb: bool) -> FactInput {
     FactInput {
+        in_tty: false,
         out_tty: false,
         out_columns: None,
+        out_rows: None,
         env_columns: None,
         dumb,
         utf8: false,
         no_color: false,
         err_tty,
         err_columns,
+        pager_present: false,
     }
 }
 
@@ -89,12 +97,12 @@ fn progress_ignores_colour_and_standard_output_facts() {
             let fact_input = FactInput {
                 out_tty,
                 out_columns: out_tty.then_some(100),
-                env_columns: None,
                 dumb: false,
                 utf8: true,
                 no_color,
                 err_tty: true,
                 err_columns: Some(80),
+                ..neutral_facts()
             };
             let resolved = resolve(render_settings, &fact_input, ResolvedOutputFormat::Human);
             assert_eq!(

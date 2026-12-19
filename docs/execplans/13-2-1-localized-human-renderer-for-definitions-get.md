@@ -495,7 +495,61 @@ the main omissions in earlier estimates.
     net lines** against 190, and **136 unique non-ExecPlan files**. The
     breach is recorded for the retrospective and the work continues under the
     user's `/goal` instruction.
-- [ ] `EP-M7` pager and `--no-pager`.
+- [x] (2026-12-19) `EP-M7` pager and `--no-pager`. Evidence, on this
+  worktree with the Makefile's standard `RUSTFLAGS`:
+  - `make lint` — clean: `cargo doc --no-deps --workspace`, workspace
+    `cargo clippy --all-targets --all-features -- -D warnings`, and
+    `whitaker --all -- --workspace --all-targets --all-features` all pass.
+    Whitaker found complexity debt from earlier milestones (bumpy-road
+    clusters in `daemon_output/response.rs`, cognitive complexity in
+    `output::text::fit::window` and its contract test, over-wide conditions
+    in the policy, the read-timeout helper, the pager signal predicate,
+    `strategies`, `checkers`, and the progress oracle, and the 419-line
+    `tests/unit` module). Each was repaired by extracting
+    intention-revealing helpers and moving the daemon-message unit tests to
+    `tests/unit/daemon_messages.rs`; no lint was suppressed.
+  - `make check-fmt` — clean after `cargo fmt --all`.
+  - `cargo test -p weaver-cli --lib` — **440 passed, 0 failed, 3 ignored**.
+    `cargo test -p weaver-cli --tests` — lib plus `configuration_selector`
+    (5), `localization_catalogues` (7), `main_entry` (14),
+    `missing_docs_policy` (4), `presentation_selector` (2), and
+    `renderer_layouts` (4), each passing.
+  - `cargo build -p weaver-cli --bin weaver` succeeded, and
+    `cargo test -p weaver-e2e --test terminal_contexts --test hostile_text`
+    — **37** and **18** passed, including every Table 5 pager row, every D6
+    outcome case, and `LESS=FRX` preservation.
+  - `make test TEST_CMD=test` ran 57 test binaries with **0 failures**
+    (including `weaver-e2e` `terminal_contexts` 37, `weaver-docs-gate`
+    `boundary_manifest` 15 and `load_manifest` 12, and `weaver-plugins`
+    `compile_time` 1), plus the `weaver-sandbox` custom harness (5 cases
+    ok). The background command reached its two-hour limit while the
+    queue-bound `weaverd` `compile_time` trybuild target was still
+    compiling; rerunning that target alone passed (**1 passed** in 1725 s).
+    `cargo test --doc --workspace --all-features` — **20 doctest groups, 0
+    failures**, exit 0.
+  - What landed: `output/delivery/` (`Pager` port, `CollectedDocument`,
+    single-sink `Deliverer`, `PagerOutcome`); `terminal/pager.rs`
+    (`ProcessPager` with inherited descriptors, conditional default signal
+    handlers, `LESS=FRX` default, and exit-status classification);
+    `presentation/pager_command.rs`; `PresentationConfig::no_pager`, with
+    validation moved to `presentation/validate.rs`; `--no-pager[=BOOL]`,
+    `WEAVER_NO_PAGER`, and the command-tree and help rows; `runner.rs`
+    split from `lib.rs`; `runner_glue.rs` returning `DaemonOutcome`;
+    `daemon_output/response.rs` collecting definitions output for one sink;
+    localized pager messages in all 35 catalogues and the translation
+    worklist; the PTY pager tests; the users'-guide pager paragraphs; and the
+    `command_ir` test modules split so the canonical-projection test has its
+    own `mod.rs` and `fixtures.rs` below the 400-line cap.
+  - Tolerance overrun (recorded, not hidden): since `5f3fa8c9`, code is
+    **+2,666 net lines** against the `EP-M7` limit of 840; configuration is
+    **+142** against 30 (three Fluent messages across 35 catalogues plus
+    manifest lines); documentation is **+17** against 100; 99 non-ExecPlan
+    files changed against the 90-file trigger. Branch totals now stand at
+    **15,010 code net lines** against 7,130, **1,300 configuration net
+    lines** against 190, **82 documentation net lines** against 930, and
+    **166 unique non-ExecPlan files**. The breach is recorded for the
+    retrospective and the work continues under the user's `/goal`
+    instruction.
 - [ ] `EP-M8` renderer metadata and closure.
 
 ### Environment note: two-hour compile queues

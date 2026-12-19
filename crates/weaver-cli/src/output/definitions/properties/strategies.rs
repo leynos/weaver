@@ -112,6 +112,7 @@ impl CasePolicy {
             width,
             styled: !self.plain && self.styled,
             progress: ProgressMode::None,
+            may_page: false,
         }
     }
 }
@@ -303,7 +304,7 @@ pub(super) fn expected_plain_context(materialised: &Materialised) -> (Vec<Vec<St
             continue;
         };
         let total = u32::try_from(text.lines().count()).unwrap_or(u32::MAX);
-        if total == 0 || definition.line == 0 || definition.line > total {
+        if definition.line == 0 || definition.line > total {
             notes += 1;
             continue;
         }
@@ -370,5 +371,6 @@ pub(super) fn caret_policy(case: &CaretCase) -> Policy {
         width,
         styled: false,
         progress: ProgressMode::None,
+        may_page: false,
     }
 }
