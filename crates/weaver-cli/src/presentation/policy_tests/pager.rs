@@ -23,14 +23,20 @@ pub(super) const fn oracle_may_page(
     format: ResolvedOutputFormat,
 ) -> bool {
     matches!(format, ResolvedOutputFormat::Human)
-        && facts.in_tty
-        && facts.out_tty
-        && facts.err_tty
-        && !facts.dumb
         && !plain
         && !no_pager
-        && matches!(facts.out_rows, Some(rows) if rows > 0)
-        && facts.pager_present
+        && oracle_terminals_ready(facts)
+        && oracle_pager_ready(facts)
+}
+
+/// Reports whether all streams are terminals on a capable TERM.
+const fn oracle_terminals_ready(facts: FactInput) -> bool {
+    facts.in_tty && facts.out_tty && facts.err_tty && !facts.dumb
+}
+
+/// Reports whether a pager and a positive terminal height are present.
+const fn oracle_pager_ready(facts: FactInput) -> bool {
+    facts.pager_present && matches!(facts.out_rows, Some(rows) if rows > 0)
 }
 
 /// Builds the paging-fact combinations for the exhaustive paging check.

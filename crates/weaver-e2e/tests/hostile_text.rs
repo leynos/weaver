@@ -160,6 +160,23 @@ fn assert_neutralized(text: &str, expected: &str, context: &str) {
     );
 }
 
+/// Runs `definitions get` for a missing file against a daemon serving `reply`.
+fn run_definitions_get(reply: Reply) -> Result<(String, String), String> {
+    let daemon =
+        OneShotDaemon::start(vec![reply]).map_err(|error| format!("start fake daemon: {error}"))?;
+    run_weaver(
+        &daemon,
+        &[
+            "definitions",
+            "get",
+            "--uri",
+            "file:///nonexistent.rs",
+            "--position",
+            "1:1",
+        ],
+    )
+}
+
 #[test]
 fn a_hostile_source_line_is_shown_as_code_points() {
     let temp = TempDir::new().expect("temporary directory");
@@ -190,25 +207,12 @@ fn a_hostile_source_line_is_shown_as_code_points() {
 
 #[test]
 fn a_hostile_daemon_diagnostic_is_neutralized_on_stderr() {
-    let daemon = OneShotDaemon::start(vec![Reply {
+    let (stdout, stderr) = run_definitions_get(Reply {
         stream: "stderr",
         data: String::from("\u{1b}[2J\u{1b}[Hdaemon says hi"),
         status: 1,
-    }])
-    .expect("start fake daemon");
-
-    let (stdout, stderr) = run_weaver(
-        &daemon,
-        &[
-            "definitions",
-            "get",
-            "--uri",
-            "file:///nonexistent.rs",
-            "--position",
-            "1:1",
-        ],
-    )
-    .expect("run weaver");
+    })
+    .expect("run definitions get");
 
     assert!(stdout.is_empty() || !stdout.contains('\u{1b}'));
     assert_neutralized(&stderr, "<U+001B>[2J", "stderr");
@@ -240,25 +244,12 @@ fn a_hostile_unknown_operation_is_neutralized() {
 
 #[test]
 fn a_malformed_response_is_neutralized_and_reported() {
-    let daemon = OneShotDaemon::start(vec![Reply {
+    let (stdout, _stderr) = run_definitions_get(Reply {
         stream: "stdout",
         data: String::from("not json \u{1b}[2J"),
         status: 0,
-    }])
-    .expect("start fake daemon");
-
-    let (stdout, _stderr) = run_weaver(
-        &daemon,
-        &[
-            "definitions",
-            "get",
-            "--uri",
-            "file:///nonexistent.rs",
-            "--position",
-            "1:1",
-        ],
-    )
-    .expect("run weaver");
+    })
+    .expect("run definitions get");
 
     assert!(
         !stdout.contains('\u{1b}'),

@@ -97,23 +97,28 @@ pub(super) struct CasePolicy {
 
 impl CasePolicy {
     /// Converts to the production policy type.
-    ///
-    /// # Panics
-    ///
-    /// Panics if a generated width lies outside the accepted range; the
-    /// strategy never produces one.
     pub(super) fn to_policy(self) -> Policy {
-        let width = self.width.map_or(Width::Unbounded, |columns| {
-            Width::Bounded(u16::try_from(columns).expect("generated width fits in u16"))
-        });
-        Policy {
-            plain: self.plain,
-            unicode: self.unicode,
-            width,
-            styled: !self.plain && self.styled,
-            progress: ProgressMode::None,
-            may_page: false,
-        }
+        generated_policy(self.width, self.plain, self.unicode, self.styled)
+    }
+}
+
+/// Builds a production policy from a generated case's fields.
+///
+/// # Panics
+///
+/// Panics if a generated width lies outside the accepted range; the strategy
+/// never produces one.
+fn generated_policy(width: Option<usize>, plain: bool, unicode: bool, styled: bool) -> Policy {
+    let resolved_width = width.map_or(Width::Unbounded, |columns| {
+        Width::Bounded(u16::try_from(columns).expect("generated width fits in u16"))
+    });
+    Policy {
+        plain,
+        unicode,
+        width: resolved_width,
+        styled: !plain && styled,
+        progress: ProgressMode::None,
+        may_page: false,
     }
 }
 
@@ -295,40 +300,54 @@ pub(super) fn expected_plain_context(materialised: &Materialised) -> (Vec<Vec<St
     let mut blocks = Vec::new();
     let mut notes = 0usize;
     for definition in &materialised.case {
-        let source = match &definition.uri {
-            Uri::File(path) => materialised.sources.read(Path::new(path)).ok(),
-            Uri::Unresolved(_) => None,
-        };
-        let Some(text) = source else {
-            notes += 1;
-            continue;
-        };
-        let total = u32::try_from(text.lines().count()).unwrap_or(u32::MAX);
-        if definition.line == 0 || definition.line > total {
-            notes += 1;
-            continue;
+        match plain_context_block(materialised, definition) {
+            Some(lines) => blocks.push(lines),
+            None => notes += 1,
         }
-        let start = definition.line.saturating_sub(2).max(1);
-        let end = definition.line.saturating_add(2).min(total);
-        let mut lines = Vec::new();
-        let count = end.saturating_sub(start).saturating_add(1);
-        for offset in 0..count {
-            let number = start.saturating_add(offset);
-            let index = usize::try_from(number.saturating_sub(1)).unwrap_or(usize::MAX);
-            let source_line = text.lines().nth(index).unwrap_or_default();
-            let marker = if number == definition.line {
-                " (definition)"
-            } else {
-                ""
-            };
-            lines.push(format!(
-                "Source line {number}{marker}: {}",
-                neutralize(source_line).as_str()
-            ));
-        }
-        blocks.push(lines);
     }
     (blocks, notes)
+}
+
+/// Builds one readable definition's plain context lines, or `None` for a note.
+fn plain_context_block(materialised: &Materialised, definition: &CaseDef) -> Option<Vec<String>> {
+    let text = readable_source(materialised, definition)?;
+    let total = u32::try_from(text.lines().count()).unwrap_or(u32::MAX);
+    if definition.line == 0 || definition.line > total {
+        return None;
+    }
+    Some(context_lines(&text, definition.line, total))
+}
+
+/// Returns the source text for a readable definition.
+fn readable_source(materialised: &Materialised, definition: &CaseDef) -> Option<String> {
+    match &definition.uri {
+        Uri::File(path) => materialised.sources.read(Path::new(path)).ok(),
+        Uri::Unresolved(_) => None,
+    }
+}
+
+/// Renders the exact plain context lines for `target` within `total` lines.
+fn context_lines(text: &str, target: u32, total: u32) -> Vec<String> {
+    let start = target.saturating_sub(2).max(1);
+    let end = target.saturating_add(2).min(total);
+    (start..=end)
+        .map(|number| context_line(text, number, target))
+        .collect()
+}
+
+/// Renders one plain context line with its spoken marker on the target line.
+fn context_line(text: &str, number: u32, target: u32) -> String {
+    let index = usize::try_from(number.saturating_sub(1)).unwrap_or(usize::MAX);
+    let source_line = text.lines().nth(index).unwrap_or_default();
+    let marker = if number == target {
+        " (definition)"
+    } else {
+        ""
+    };
+    format!(
+        "Source line {number}{marker}: {}",
+        neutralize(source_line).as_str()
+    )
 }
 
 /// A generated single-line caret case.
@@ -362,15 +381,5 @@ pub(super) fn caret_strategy() -> impl Strategy<Value = CaretCase> {
 
 /// Converts a caret case into its production policy.
 pub(super) fn caret_policy(case: &CaretCase) -> Policy {
-    let width = case.width.map_or(Width::Unbounded, |columns| {
-        Width::Bounded(u16::try_from(columns).expect("generated width fits in u16"))
-    });
-    Policy {
-        plain: false,
-        unicode: case.unicode,
-        width,
-        styled: false,
-        progress: ProgressMode::None,
-        may_page: false,
-    }
+    generated_policy(case.width, false, case.unicode, false)
 }

@@ -1,7 +1,7 @@
 //! Command-surface parity checks between clap, the command tree, and docs.
 
 use crate::{
-    command_tree::{self, CommandNode, CommandSemantics},
+    command_tree::{self, CommandArgument, CommandNode, CommandSemantics, ValueKind},
     help,
 };
 
@@ -136,12 +136,7 @@ const fn is_builtin_help_action(action: &clap::ArgAction) -> bool {
 /// excluded. Arity, requiredness, value placeholder, and the presence of an
 /// optional value must match exactly.
 fn assert_argument_parity(command: &clap::Command, node: &CommandNode) {
-    let clap_arguments: Vec<(&str, &clap::Arg)> = command
-        .get_arguments()
-        .filter(|argument| !argument.is_global_set())
-        .filter(|argument| !is_builtin_help_action(argument.get_action()))
-        .filter_map(|argument| argument.get_long().map(|long| (long, argument)))
-        .collect();
+    let clap_arguments = projected_clap_arguments(command);
 
     for argument in node.arguments {
         let Some((_, clap_argument)) = clap_arguments
@@ -153,53 +148,7 @@ fn assert_argument_parity(command: &clap::Command, node: &CommandNode) {
                 node.verb, argument.long
             );
         };
-        assert_eq!(
-            clap_argument.is_required_set(),
-            argument.required,
-            "command {:?} --{} requiredness",
-            node.verb,
-            argument.long,
-        );
-        let expected_value_name = argument.value_name;
-        let actual_value_name = clap_argument
-            .get_value_names()
-            .and_then(|names| names.first().map(clap::builder::Str::as_str));
-        assert_eq!(
-            actual_value_name, expected_value_name,
-            "command {:?} --{} value placeholder",
-            node.verb, argument.long,
-        );
-        // Clap leaves `num_args` unset for an argument that takes one value,
-        // inserting the default range only when the command is built; the
-        // parity check therefore reads an absent range as `(1, 1)`.
-        let actual_range = clap_argument
-            .get_num_args()
-            .map_or((1, 1), |range| (range.min_values(), range.max_values()));
-        let expected_range = match argument.value_kind {
-            crate::command_tree::ValueKind::String
-            | crate::command_tree::ValueKind::Integer
-            | crate::command_tree::ValueKind::Enum { .. } => (1, 1),
-            crate::command_tree::ValueKind::OptionalBool => (0, 1),
-        };
-        assert_eq!(
-            actual_range, expected_range,
-            "command {:?} --{} arity",
-            node.verb, argument.long,
-        );
-        if let crate::command_tree::ValueKind::Enum { variants } = argument.value_kind {
-            let possible_values = clap_argument.get_possible_values();
-            let actual_variants: Vec<&str> = possible_values
-                .iter()
-                .map(clap::builder::PossibleValue::get_name)
-                .collect();
-            assert_eq!(
-                actual_variants,
-                variants.to_vec(),
-                "command {:?} --{} accepted values",
-                node.verb,
-                argument.long,
-            );
-        }
+        assert_argument_matches(node, argument, clap_argument);
     }
 
     for (long, _) in &clap_arguments {
@@ -209,6 +158,80 @@ fn assert_argument_parity(command: &clap::Command, node: &CommandNode) {
             node.verb,
         );
     }
+}
+
+/// Collects clap's named non-global, non-builtin arguments for parity checks.
+fn projected_clap_arguments(command: &clap::Command) -> Vec<(&str, &clap::Arg)> {
+    command
+        .get_arguments()
+        .filter(|argument| !argument.is_global_set())
+        .filter(|argument| !is_builtin_help_action(argument.get_action()))
+        .filter_map(|argument| argument.get_long().map(|long| (long, argument)))
+        .collect()
+}
+
+/// Asserts one projected argument agrees with its clap declaration.
+fn assert_argument_matches(
+    node: &CommandNode,
+    argument: &CommandArgument,
+    clap_argument: &clap::Arg,
+) {
+    assert_eq!(
+        clap_argument.is_required_set(),
+        argument.required,
+        "command {:?} --{} requiredness",
+        node.verb,
+        argument.long,
+    );
+    let expected_value_name = argument.value_name;
+    let actual_value_name = clap_argument
+        .get_value_names()
+        .and_then(|names| names.first().map(clap::builder::Str::as_str));
+    assert_eq!(
+        actual_value_name, expected_value_name,
+        "command {:?} --{} value placeholder",
+        node.verb, argument.long,
+    );
+    // Clap leaves `num_args` unset for an argument that takes one value,
+    // inserting the default range only when the command is built; the parity
+    // check therefore reads an absent range as `(1, 1)`.
+    let actual_range = clap_argument
+        .get_num_args()
+        .map_or((1, 1), |range| (range.min_values(), range.max_values()));
+    let expected_range = expected_arity(argument.value_kind);
+    assert_eq!(
+        actual_range, expected_range,
+        "command {:?} --{} arity",
+        node.verb, argument.long,
+    );
+    assert_enum_values(node, argument, clap_argument);
+}
+
+/// Returns the expected `(min, max)` arity for one argument kind.
+const fn expected_arity(value_kind: ValueKind) -> (usize, usize) {
+    match value_kind {
+        ValueKind::OptionalBool => (0, 1),
+        ValueKind::String | ValueKind::Integer | ValueKind::Enum { .. } => (1, 1),
+    }
+}
+
+/// Asserts a closed enum argument declares the same accepted values in clap.
+fn assert_enum_values(node: &CommandNode, argument: &CommandArgument, clap_argument: &clap::Arg) {
+    let ValueKind::Enum { variants } = argument.value_kind else {
+        return;
+    };
+    let possible_values = clap_argument.get_possible_values();
+    let actual_variants: Vec<&str> = possible_values
+        .iter()
+        .map(clap::builder::PossibleValue::get_name)
+        .collect();
+    assert_eq!(
+        actual_variants,
+        variants.to_vec(),
+        "command {:?} --{} accepted values",
+        node.verb,
+        argument.long,
+    );
 }
 
 #[test]

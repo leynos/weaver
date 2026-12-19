@@ -40,14 +40,8 @@ fn sum(widths: &[usize], range: &Range<usize>) -> usize {
         .map_or(0, |slice| slice.iter().sum())
 }
 
-/// Asserts the stated `wrap` contract for one input.
-fn assert_wrap_contract(widths: &[usize], first: usize, rest: usize) {
-    let ranges = wrap(widths, first, rest);
-    if widths.is_empty() {
-        assert!(ranges.is_empty(), "empty input yields no range");
-        return;
-    }
-
+/// Asserts the wrapped ranges cover the input contiguously.
+fn assert_wrap_partition(widths: &[usize], ranges: &[Range<usize>]) {
     assert_eq!(ranges.first().map(|range| range.start), Some(0));
     assert_eq!(ranges.last().map(|range| range.end), Some(widths.len()));
     for pair in ranges.windows(2) {
@@ -57,6 +51,17 @@ fn assert_wrap_contract(widths: &[usize], first: usize, rest: usize) {
             "ranges are contiguous: {ranges:?}"
         );
     }
+}
+
+/// Asserts the stated `wrap` contract for one input.
+fn assert_wrap_contract(widths: &[usize], first: usize, rest: usize) {
+    let ranges = wrap(widths, first, rest);
+    if widths.is_empty() {
+        assert!(ranges.is_empty(), "empty input yields no range");
+        return;
+    }
+
+    assert_wrap_partition(widths, &ranges);
 
     for (index, range) in ranges.iter().enumerate() {
         let limit = if index == 0 { first } else { rest };

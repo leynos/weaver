@@ -190,7 +190,7 @@ fn faulty_double_with_colour_in_text_is_rejected() {
         "an undeclared colour sequence must be rejected even when styled"
     );
     assert!(
-        check_erase(&format!("{real}x"), &real).is_err(),
+        check_erase(format!("{real}x"), &real).is_err(),
         "visible text added by styling must be rejected"
     );
 }

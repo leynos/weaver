@@ -62,7 +62,7 @@ pub(crate) use errors::{AppError, is_daemon_not_running};
 pub(crate) use output::{OutputContext, RenderPlan, ResolvedOutputFormat, render_human_output};
 pub use presentation::HostFacts;
 #[cfg(test)]
-pub(crate) use runner::{run_with_daemon_binary, run_with_loader};
+pub(crate) use runner::{TestRunnerConfig, run_with_daemon_binary, run_with_loader};
 #[cfg(test)]
 pub(crate) use runner_glue::build_request;
 pub(crate) use runner_glue::execute_daemon_command;

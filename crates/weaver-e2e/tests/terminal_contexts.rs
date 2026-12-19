@@ -61,12 +61,38 @@ fn assert_styled(text: &str, context: &str) {
     }
 }
 
+/// Reports whether `text` carries no escape byte.
+fn unstyled_verdict(text: &str, context: &str) -> Result<(), String> {
+    if text.contains('\u{1b}') {
+        Err(format!("{context}: styling must be absent in {text:?}"))
+    } else {
+        Ok(())
+    }
+}
+
 /// Asserts that `text` carries no escape byte.
 fn assert_unstyled(text: &str, context: &str) {
-    assert!(
-        !text.contains('\u{1b}'),
-        "{context}: styling must be absent in {text:?}"
-    );
+    if let Err(message) = unstyled_verdict(text, context) {
+        panic!("{message}");
+    }
+}
+
+/// Runs one invocation and asserts its visible output is unstyled.
+fn assert_unstyled_run(
+    context: Context,
+    options: RunOptions<'_>,
+    label: &str,
+) -> Result<(), String> {
+    let outcome = run(context, options).map_err(|error| format!("{label}: {error}"))?;
+    let status = &outcome.status;
+    if !status.success() {
+        return Err(format!("{label}: weaver must succeed: {status:?}"));
+    }
+    let text = match context {
+        Context::Terminal => outcome.terminal_text(),
+        _ => outcome.stdout_text(),
+    };
+    unstyled_verdict(&text, label)
 }
 
 #[test]
@@ -112,36 +138,50 @@ fn colour_is_forced_on_piped_output_only_with_color_always() {
 }
 
 #[test]
-fn no_color_and_never_disable_colour_on_a_terminal() {
-    let no_color = run(
-        Context::Terminal,
-        RunOptions {
-            environment: &[("NO_COLOR", "1")],
-            ..RunOptions::default()
-        },
-    )
-    .expect("run weaver");
-    assert!(
-        no_color.status.success(),
-        "weaver must succeed: {:?}",
-        no_color.status
-    );
-    assert_unstyled(&no_color.terminal_text(), "PTY with NO_COLOR");
+fn no_color_never_and_lower_layer_settings_cannot_force_colour() {
+    let terminal_disablers = [
+        (
+            Context::Terminal,
+            RunOptions {
+                environment: &[("NO_COLOR", "1")],
+                ..RunOptions::default()
+            },
+            "PTY with NO_COLOR",
+        ),
+        (
+            Context::Terminal,
+            RunOptions {
+                arguments: &["--color", "never"],
+                ..RunOptions::default()
+            },
+            "PTY with --color never",
+        ),
+    ];
+    for (context, options, label) in terminal_disablers {
+        assert_unstyled_run(context, options, label).expect("run weaver");
+    }
 
-    let never = run(
-        Context::Terminal,
-        RunOptions {
-            arguments: &["--color", "never"],
-            ..RunOptions::default()
-        },
-    )
-    .expect("run weaver");
-    assert!(
-        never.status.success(),
-        "weaver must succeed: {:?}",
-        never.status
-    );
-    assert_unstyled(&never.terminal_text(), "PTY with --color never");
+    let lower_layer_settings = [
+        (
+            Context::Piped,
+            RunOptions {
+                environment: &[("WEAVER_COLOR", "always")],
+                ..RunOptions::default()
+            },
+            "piped with WEAVER_COLOR=always",
+        ),
+        (
+            Context::Terminal,
+            RunOptions {
+                environment: &[("WEAVER_COLOR", "never")],
+                ..RunOptions::default()
+            },
+            "PTY with WEAVER_COLOR=never",
+        ),
+    ];
+    for (context, options, label) in lower_layer_settings {
+        assert_unstyled_run(context, options, label).expect("run weaver");
+    }
 }
 
 #[test]
@@ -160,42 +200,6 @@ fn plain_removes_colour_even_when_forced() {
         outcome.status
     );
     assert_unstyled(&outcome.terminal_text(), "PTY with --plain --color always");
-}
-
-#[test]
-fn lower_layer_always_behaves_as_auto() {
-    let forced_lower = run(
-        Context::Piped,
-        RunOptions {
-            environment: &[("WEAVER_COLOR", "always")],
-            ..RunOptions::default()
-        },
-    )
-    .expect("run weaver");
-    assert!(
-        forced_lower.status.success(),
-        "weaver must succeed: {:?}",
-        forced_lower.status
-    );
-    assert_unstyled(
-        &forced_lower.stdout_text(),
-        "piped with WEAVER_COLOR=always",
-    );
-
-    let never_lower = run(
-        Context::Terminal,
-        RunOptions {
-            environment: &[("WEAVER_COLOR", "never")],
-            ..RunOptions::default()
-        },
-    )
-    .expect("run weaver");
-    assert!(
-        never_lower.status.success(),
-        "weaver must succeed: {:?}",
-        never_lower.status
-    );
-    assert_unstyled(&never_lower.terminal_text(), "PTY with WEAVER_COLOR=never");
 }
 
 #[test]

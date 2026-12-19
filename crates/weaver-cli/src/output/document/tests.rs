@@ -15,24 +15,26 @@ fn strip_sgr(text: &str) -> String {
     let mut output = String::with_capacity(text.len());
     let mut characters = text.chars().peekable();
     while let Some(character) = characters.next() {
-        if character != '\u{1b}' {
-            output.push(character);
+        if character == '\u{1b}' && characters.peek() == Some(&'[') {
+            characters.next();
+            consume_sgr_body(&mut characters);
             continue;
         }
-        // An SGR sequence is ESC `[`, parameters, and a final `m`. Any other
-        // escape is a defect in this module, so leave it visible.
-        if characters.peek() != Some(&'[') {
-            output.push(character);
-            continue;
-        }
-        characters.next();
-        for parameter in characters.by_ref() {
-            if parameter == 'm' {
-                break;
-            }
-        }
+        output.push(character);
     }
     output
+}
+
+/// Consumes an SGR parameter run, including its terminating `m`.
+///
+/// A non-SGR escape is left in the output by the caller so a defect in this
+/// module stays visible.
+fn consume_sgr_body<I: Iterator<Item = char>>(characters: &mut std::iter::Peekable<I>) {
+    for parameter in characters.by_ref() {
+        if parameter == 'm' {
+            break;
+        }
+    }
 }
 
 /// Reports whether `text` carries any SGR sequence.
