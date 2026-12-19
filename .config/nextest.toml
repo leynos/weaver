@@ -17,18 +17,20 @@ experimental = ["setup-scripts"]
 # CI applied before this file existed. This governs every test no override
 # matches; none of them starts a compiler.
 slow-timeout = { period = "60s", terminate-after = 3 }
-# The whole run, kept below the coverage job's 20-minute limit and its cargo
-# watchdog so nextest reports the overrun itself rather than the job being
-# cancelled. Measured: the workspace's 1,558 tests took 234 s on CI.
-global-timeout = "15m"
+# The whole run, kept below the coverage action's 30-minute cargo watchdog
+# (`cargo-wait-timeout` defaults to 1,800 s) and the CI job's 60-minute limit,
+# so nextest reports the overrun itself rather than the job being cancelled.
+# The workspace's suite took 234 s on CI before `compact_build_gate` was added;
+# its fresh-target nested build is allowed up to 1,440 s in the override below.
+global-timeout = "29m"
 
 [test-groups.nested-cargo-builds]
 # These tests start a child `cargo` or `rustc` of their own: the trybuild
-# suites, a downstream-crate build, and the manifest renderer example. Each
-# pays for Cargo's package-cache and build-directory locks and for compiler
-# work inside its own allowance, so run beside each other they block on the
-# same locks and a cold build looks like a hang. One at a time, each is bounded
-# by its own work.
+# suites, a downstream-crate build, the manifest renderer example, and the
+# fresh-target build-script gate. Each pays for Cargo's package-cache and
+# build-directory locks and for compiler work inside its own allowance, so run
+# beside each other they block on the same locks and a cold build looks like a
+# hang. One at a time, each is bounded by its own work.
 max-threads = 1
 
 [[profile.default.overrides]]
@@ -45,6 +47,20 @@ max-threads = 1
 filter = 'binary(=load_manifest) | binary(=compile_time) | binary(=missing_docs_policy)'
 test-group = "nested-cargo-builds"
 slow-timeout = { period = "120s", terminate-after = 5 }
+
+[[profile.default.overrides]]
+# `compact_build_gate` copies the workspace and runs a nested `cargo check` in
+# a fresh isolated target every time. It measured 93.5 s on CI with a warm
+# compiler cache and 1,408 s locally under shared admission contention, so it
+# gets twelve 120-second periods (1,440 s) rather than the group's 600 s.
+filter = 'binary(=compact_build_gate)'
+test-group = "nested-cargo-builds"
+slow-timeout = { period = "120s", terminate-after = 12 }
+
+# `compact_build_gate` intentionally has no setup script: it creates and
+# removes a fresh isolated target on every run, so a warm-up execution cannot
+# prepare the timed run's target and would only repeat the cold build. Its
+# override allowance above bounds that build directly.
 
 # Every test binary selected below compiles something in a nested cargo or
 # trybuild build inside its own timed body. If nothing has filled those build

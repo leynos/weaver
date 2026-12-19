@@ -149,20 +149,27 @@ which does not touch the lock). Run `cargo fetch --locked` once before running
 the e2e tests offline.
 
 Some tests start a child `cargo` or `rustc` of their own: the `weaver-docs-gate`
-`load_manifest` binary runs the renderer example through `cargo`, and the
+`load_manifest` binary runs the renderer example through `cargo`; the
 `compile_time` binaries (`weaver-config`, `weaver-docs-gate`, `weaver-plugins`
-and `weaverd`, each with its own warm-up script) build fixtures. Run beside
-each other they contend for Cargo's package-cache and build-directory locks,
-and a cold build then looks like a hang. `.config/nextest.toml` therefore puts
-those binaries in the `nested-cargo-builds` test group, which runs one test at
-a time, and gives them a longer allowance than the default:
+and `weaverd`, each with its own warm-up script) build fixtures; and
+`crates/weaver-cli/tests/compact_build_gate.rs` copies the workspace under
+`target/tmp` and runs `cargo check --locked --offline -p weaver-cli` in a fresh
+isolated `CARGO_TARGET_DIR`. Run beside each other they contend for Cargo's
+package-cache and build-directory locks, and a cold build then looks like a
+hang. `.config/nextest.toml` therefore puts those binaries in the
+`nested-cargo-builds` test group, which runs one test at a time, and gives them
+a longer allowance than the default:
 
 - The default profile warns after 60 seconds and terminates a test after 180
-  seconds (three periods), and the whole run after 15 minutes, which is below
-  the coverage job's own limit.
-- The `nested-cargo-builds` group terminates after 600 seconds (five
-  120-second periods). On CI the slowest of these tests took 26, 39 and 85
-  seconds; an instrumented from-scratch build is slower.
+  seconds (three periods), and the whole run after 29 minutes, which is below
+  the coverage action's 30-minute cargo watchdog and the CI job's 60-minute
+  limit.
+- The `nested-cargo-builds` group terminates after 600 seconds (five 120-second
+  periods). On CI the slowest trybuild and renderer tests took 26, 39 and 85
+  seconds; an instrumented from-scratch build is slower. `compact_build_gate`
+  has its own override in the same group with twelve 120-second periods (1,440
+  seconds): it took 93.5 seconds on CI with a warm compiler cache and 1,408
+  seconds locally under shared admission contention.
 
 The end-to-end binaries can also run `cargo build` to find the `weaver` binary,
 but only when it is missing and at most once per process, so they stay in the
@@ -174,10 +181,10 @@ builds it with the other targets before any test starts.
 `tests/workflow_contracts/nextest_config_test.py` reads the file with `tomllib`
 and checks the group, the override and the timeouts; it starts no `cargo`. The
 Concordat `nested-cargo-nextest` rule (NC-004, NC-005) holds the same property
-from outside. A new test binary that starts a compiler needs two entries in
-`.config/nextest.toml`, and leaving either out leaves it unprepared:
+from outside. A new test binary that starts a compiler needs an entry in the
+override's `filter`, which puts it in the serial group. If its nested or
+trybuild build directory survives across invocations, it also needs a warm-up:
 
-- Add it to the override's `filter`, which puts it in the serial group.
 - Add a `[scripts.setup.warm-…]` script that runs it with
   `cargo test --frozen --all-features -p <package> --test <binary>`, and a
   `[[profile.default.scripts]]` rule whose `filter` selects that binary with
@@ -185,6 +192,11 @@ from outside. A new test binary that starts a compiler needs two entries in
   where it cannot follow an intersection. The script pays for the nested or
   trybuild build once, before any selected test starts, so the timed body finds
   it built.
+- `compact_build_gate` is the exception: every execution creates and removes
+  its own fresh isolated target, so a warm-up execution cannot prepare the
+  timed run's target and would only repeat the cold build. It therefore has no
+  setup script; its 1,440-second override allowance bounds its cold build
+  directly.
 
 Each warm-up script has its own allowance of 300 seconds per period and
 terminates after three periods. A test in a warm-up that fails makes its script

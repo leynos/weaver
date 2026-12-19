@@ -18,7 +18,7 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[2]
 GROUP = "nested-cargo-builds"
 #: Test binaries that start a compiler, by nextest binary name.
-SPAWNING_BINARIES = ("load_manifest", "compile_time")
+SPAWNING_BINARIES = ("load_manifest", "compile_time", "compact_build_gate")
 
 
 def _config() -> dict:

@@ -100,7 +100,18 @@ request or a green check alone does not authorize implementation.
     registry, sees `PilotRecord` with count 2 and no generated outputs, then
     restores the clean copy and sees both `agent-context.json` and `weaver.1`;
     it exercises pilot-record refusal rather than an invalid skill-manifest
-    refusal.
+    refusal. The nextest follow-up put `compact_build_gate` in the
+    `nested-cargo-builds` serial group with its own 1,440-second override and
+    raised the whole-run timeout to 29 minutes, below the coverage action's
+    30-minute cargo watchdog; the developers' guide records why it has no
+    warm-up script. A focused
+    `cargo nextest run -p weaver-cli --test compact_build_gate` passed in
+    1,282.82 s on the final tree under shared admission contention (log
+    `/tmp/nextest-compact-build-gate-12-1-3-final.out`). On the follow-up
+    tree, `make test-workflow-contracts` passed 181 tests, and
+    `make check-fmt`, `make markdownlint` (including spelling),
+    `make nixie`, `cs delta --error-on-warnings` and `git diff --check`
+    exit 0.
 
 ## Context and orientation
 
@@ -426,44 +437,47 @@ to BLOCKED and obtain owner direction before proceeding.
 Measured against `ed64c1e1` (the branch's comparison base after rebasing onto
 main), excluding `docs/execplans/**`:
 
-- Configuration: 5 lines for `crates/weaver-cli/Cargo.toml` and 104 lines
+- Configuration: 5 lines for `crates/weaver-cli/Cargo.toml`, 104 lines
   (89 additions, 15 deletions) of `Cargo.lock` churn from the new
-  `cargo-orthohelp` build and dev edge plus `camino` and `googletest`, within
-  the 300 + 300 budget and two of five files.
-- Documentation: 134 lines (123 additions, 11 deletions) over five files —
+  `cargo-orthohelp` build and dev edge plus `camino` and `googletest`, and 34
+  lines (25 additions, 9 deletions) for `.config/nextest.toml`, within the
+  300-line base and 300-line contingency budget, and three of five files.
+- Documentation: 174 lines (149 additions, 25 deletions) over five files —
   `docs/weaver-design.md`, `docs/developers-guide.md`,
   `docs/orthoconfig-consumer-boundary.toml`, its generated `.md` matrix, and
   `docs/roadmap.md` — within the 180 + 120 budget and the six-file allowance.
 - Snapshots: two compact documents of 217 and 236 lines plus ten focused
   error-diagnostic snapshots of 50 lines total (503 total over 12 files), which
   is **203 lines over** the 300-line contingency.
-- Code excluding snapshots: 3,865 additions and 53 deletions (3,918 total)
-  over 30 files against the 900-line, 18-file limit. That is **3,018 lines
-  over** the code budget and **12 files over** the file allowance. Taking
-  snapshots in the same pool, 4,421 lines over 42 files are **3,221 lines and
-  24 files over** the 900 + 300 = 1,200 budget.
+- Code excluding snapshots: 3,868 additions and 54 deletions (3,922 total)
+  over 31 files against the 900-line, 18-file limit. That is **3,022 lines
+  over** the code budget and **13 files over** the file allowance. Taking
+  snapshots in the same pool, 4,425 lines over 43 files are **3,225 lines and
+  25 files over** the 900 + 300 = 1,200 budget.
 
 Production code is 1,052 additions and 53 deletions (1,105 total) over 14
 files: the compact-context modules and production/test split, build-script
 wiring, the private `CommandNameStyle`, the neutral `write_generated_file`
-rename, and small touch-ups in `command.rs` and `lib.rs`. Test code is 2,813
-additions over 16 files: `projection_tests`, `claim_tests`, `property_tests`,
-`control_tests`, `completeness_tests`, `error_tests`, the shared `support`
-fixture, the moved projection tests, the integration target and its
-artefact/scenario/world modules, the feature file, two small invocation style
-helpers, and the cargo-driven `compact_build_gate` integration test. The
-2026-12-18 hosted assessment required the integration-target scenarios, named
-scenario bindings, linked snapshot, deeper-path and injected-registry controls,
-and direct artefact comparisons; removing them would drop required verification
-obligations. The follow-up assessment asked for an irrelevant-record proptest
-and the empty flag-subset case. The remainder of the repair was deduplicating
-the two registry controls into one parameterised case to satisfy CodeScene. The
+rename, and small touch-ups in `command.rs` and `lib.rs`. Test code is 2,816
+additions and 1 deletion over 17 files: `projection_tests`, `claim_tests`,
+`property_tests`, `control_tests`, `completeness_tests`, `error_tests`, the
+shared `support` fixture, the moved projection tests, the integration target
+and its artefact/scenario/world modules, the feature file, two small invocation
+style helpers, the cargo-driven `compact_build_gate` integration test, and the
+workflow-contract spawning-binary tuple. The 2026-12-18 hosted assessment
+required the integration-target scenarios, named scenario bindings, linked
+snapshot, deeper-path and injected-registry controls, and direct artefact
+comparisons; removing them would drop required verification obligations. The
+follow-up assessment asked for an irrelevant-record proptest and the empty
+flag-subset case. The remainder of the repair was deduplicating the two
+registry controls into one parameterised case to satisfy CodeScene. The
 2026-12-19 pre-merge repair added direct completeness-guard and `debug_assert!`
 tests, rewrote fixture-only assertions, and added the focused error-diagnostic
-snapshots; its follow-up added the cargo-driven build-gate test and corrected
-the remaining design and plan contradictions. Together these changes shifted
-the cumulative accounting by 644 code lines (additions plus deletions), 50
-snapshot lines and 41 documentation lines.
+snapshots; its follow-up added the cargo-driven build-gate test, the nextest
+configuration and documentation, and corrected the remaining design and plan
+contradictions. Together these changes shifted the cumulative accounting by 648
+code lines (additions plus deletions), 50 snapshot lines, 34 configuration
+lines and 81 documentation lines.
 
 The plan mandates `rstest`, `proptest`, matcher-based findings assertions and
 `insta` coverage for this milestone; repository policy adds `rstest-bdd`
@@ -484,8 +498,8 @@ verification obligations and carry the change through merge, recording the
 breach here rather than holding the milestone; the owner can still reverse it
 by cutting coverage. The 2026-12-18 reassessment repair round added 1,089 code
 lines and 236 snapshot lines; the 2026-12-19 pre-merge repair and its follow-up
-added 644 code lines, 50 snapshot lines and 41 documentation lines; no
-production line depends on the overrun.
+added 648 code lines, 50 snapshot lines, 34 configuration lines and 81
+documentation lines; no production line depends on the overrun.
 
 ## Risks
 
@@ -580,10 +594,13 @@ manifest. `trybuild` does not run a package build script, the shipped build has
 no external invalid skill manifest, and adding a test-only hook or seam to
 production remains forbidden. Skill-manifest refusals stay covered at the
 production checker boundary and by the focused `insta` snapshots in
-`error_tests.rs`, which the 2026-12-19 pre-merge report accepted. The runtime
-cost is a nested Cargo dependency build in a fresh target directory (several
-minutes under the shared admission queue, shorter with sccache); CI has a
-60-minute job budget and a warm registry cache, and the test uses
+`error_tests.rs`, which the 2026-12-19 pre-merge report accepted. The test took
+93.5 s on CI with the warm compiler cache and 1,408.39 s locally under shared
+admission contention. `.config/nextest.toml` places it in `nested-cargo-builds`
+with a 1,440-second override and raises the whole-run timeout to 29 minutes,
+below the coverage action's 30-minute cargo watchdog; a warm-up script cannot
+help because each execution creates and removes its own fresh target, which the
+developers' guide records as an explicit exception. The test uses
 `--locked --offline` so it performs no network access.
 
 ## Decision log
@@ -630,6 +647,11 @@ minutes under the shared admission queue, shorter with sccache); CI has a
   no-write ordering through the real build script; invalid skill-manifest
   refusal remains a documented limitation covered at the checker boundary and
   by diagnostic snapshots.
+- 2026-12-19. Put `compact_build_gate` in the `nested-cargo-builds` serial group
+  with a 1,440-second override and raise the whole-run timeout to 29 minutes,
+  below the coverage action's 30-minute cargo watchdog. Do not add a warm-up
+  script for it: every execution creates and removes its own fresh target, so a
+  warm-up cannot prepare the timed run and would only repeat the cold build.
 
 ## Outcomes & retrospective
 
