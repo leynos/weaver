@@ -230,10 +230,20 @@ pub(crate) fn neutralize(line: &str) -> SafeText {
 /// assert_eq!(lines[1].as_str(), "two");
 /// ```
 pub(crate) fn neutralize_lines(text: &str) -> Vec<SafeText> {
-    text.split('\n')
-        .map(|line| line.strip_suffix('\r').unwrap_or(line))
-        .map(neutralize)
-        .collect()
+    let mut lines = Vec::new();
+    let mut remainder = text;
+    loop {
+        let (line, remainder_after) = match remainder.split_once('\n') {
+            Some((line, rest)) => (line.strip_suffix('\r').unwrap_or(line), Some(rest)),
+            None => (remainder, None),
+        };
+        lines.push(neutralize(line));
+        match remainder_after {
+            Some(rest) => remainder = rest,
+            None => break,
+        }
+    }
+    lines
 }
 
 /// Accumulates pieces while tracking the state neutralization depends on.

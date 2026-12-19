@@ -37,8 +37,12 @@ use crate::{
     },
 };
 
-/// Largest single response line accepted, sized for JSON escaping.
-const MAX_RESPONSE_LINE_BYTES: usize = 64 * 1024 * 1024;
+/// Largest single response line accepted for human definitions collection,
+/// sized for JSON escaping.
+///
+/// Machine and other human modes keep the previous unbounded line reader so
+/// machine output remains byte-for-byte compatible (C1).
+pub(super) const MAX_RESPONSE_LINE_BYTES: usize = 64 * 1024 * 1024;
 
 /// Builds the error for a response line over the 64 MiB bound.
 fn line_too_long() -> io::Error {
@@ -48,45 +52,78 @@ fn line_too_long() -> io::Error {
     )
 }
 
-/// Reads one daemon line through the response-line bound, retrying timeout
-/// ticks throughout the response (D19).
-fn read_bounded_line<R: BufRead>(reader: &mut R, line: &mut String) -> io::Result<usize> {
-    let mut bytes: Vec<u8> = Vec::new();
+/// Splits `available` after its first newline, if any.
+fn split_at_newline(available: &[u8]) -> (usize, bool) {
+    available
+        .iter()
+        .position(|byte| *byte == b'\n')
+        .map_or((available.len(), false), |index| (index + 1, true))
+}
+
+/// Appends one buffered chunk to `bytes`, returning `true` when more of the
+/// line remains.
+fn append_next_chunk<R: BufRead>(
+    reader: &mut R,
+    bytes: &mut Vec<u8>,
+    limit: usize,
+) -> io::Result<bool> {
     loop {
-        let (take, complete) = {
+        let (take, more) = {
             let available = match reader.fill_buf() {
                 Ok(available) => available,
                 Err(error) if is_retryable(&error) => continue,
                 Err(error) => return Err(error),
             };
             if available.is_empty() {
-                break;
+                return Ok(false);
             }
-            let newline = available.iter().position(|byte| *byte == b'\n');
-            let take = newline.map_or(available.len(), |index| index + 1);
-            if bytes.len().saturating_add(take) > MAX_RESPONSE_LINE_BYTES {
+            let (take, has_newline) = split_at_newline(available);
+            if bytes.len().saturating_add(take) > limit {
                 return Err(line_too_long());
             }
             bytes.extend_from_slice(available.get(..take).unwrap_or_default());
-            (take, newline.is_some())
+            (take, !has_newline)
         };
         reader.consume(take);
-        if complete {
-            break;
-        }
+        return Ok(more);
     }
-    if bytes.is_empty() {
-        return Ok(0);
-    }
-    let text = String::from_utf8(bytes).map_err(|_| {
+}
+
+/// Decodes one complete response line as UTF-8.
+fn decode_line(bytes: Vec<u8>) -> io::Result<String> {
+    String::from_utf8(bytes).map_err(|_| {
         io::Error::new(
             io::ErrorKind::InvalidData,
             "daemon response line is not valid UTF-8",
         )
-    })?;
+    })
+}
+
+/// Reads one daemon line, enforcing `limit` (`usize::MAX` disables the bound)
+/// and retrying timeout ticks throughout the response (D19).
+fn read_bounded_line<R: BufRead>(
+    reader: &mut R,
+    line: &mut String,
+    limit: usize,
+) -> io::Result<usize> {
+    let mut bytes: Vec<u8> = Vec::new();
+    while append_next_chunk(reader, &mut bytes, limit)? {}
+    if bytes.is_empty() {
+        return Ok(0);
+    }
+    let text = decode_line(bytes)?;
     let read = text.len();
     line.push_str(&text);
     Ok(read)
+}
+
+/// Returns the response-line bound for `mode`; other modes remain unbounded
+/// for byte-for-byte compatibility (C1).
+const fn response_line_limit(mode: OutputMode<'_>) -> usize {
+    match mode {
+        OutputMode::Definitions(_) => MAX_RESPONSE_LINE_BYTES,
+        OutputMode::Json | OutputMode::Human => usize::MAX,
+    }
 }
 
 /// Waits until the buffered reader holds at least one byte or reaches end of
@@ -132,6 +169,7 @@ enum NextMessage {
 fn next_message<R, W, E, S>(
     reader: &mut io::BufReader<R>,
     io: &mut IoStreams<'_, S, W, E>,
+    line_limit: usize,
 ) -> Result<NextMessage, AppError>
 where
     R: io::Read,
@@ -143,7 +181,7 @@ where
     let mut consecutive_empty_lines = 0;
     loop {
         line.clear();
-        if read_bounded_line(reader, &mut line).map_err(AppError::ReadResponse)? == 0 {
+        if read_bounded_line(reader, &mut line, line_limit).map_err(AppError::ReadResponse)? == 0 {
             return Ok(NextMessage::End);
         }
         if !line.trim().is_empty() {
@@ -170,8 +208,9 @@ where
     W: io::Write,
     E: io::Write,
 {
+    let line_limit = response_line_limit(settings.mode);
     loop {
-        let NextMessage::Message(message) = next_message(reader, io)? else {
+        let NextMessage::Message(message) = next_message(reader, io, line_limit)? else {
             return Ok(None);
         };
         match message {
@@ -201,20 +240,22 @@ pub(crate) struct ResponseRead {
 
 /// Renders collected definitions text into a deliverable document.
 fn collected_document<S: io::Read, W: io::Write, E: io::Write>(
-    io: &IoStreams<'_, S, W, E>,
+    io: &mut IoStreams<'_, S, W, E>,
     settings: OutputSettings<'_>,
     held: &mut HeldOutput,
-) -> Option<CollectedDocument> {
+) -> Result<Option<CollectedDocument>, AppError> {
     let OutputMode::Definitions(renderer) = settings.mode else {
-        return None;
+        return Ok(None);
     };
-    let data = held.take()?;
-    let text = render_definitions(settings.context, renderer, &data);
-    Some(CollectedDocument {
+    let Some(data) = held.take() else {
+        return Ok(None);
+    };
+    let text = render_definitions(settings.context, renderer, &data, &mut *io.stderr)?;
+    Ok(Some(CollectedDocument {
         text,
         may_page: renderer.policy.may_page,
         rows: io.host_facts().stdout_rows(),
-    })
+    }))
 }
 
 /// Flushes standard output and then standard error.
@@ -274,8 +315,11 @@ where
     let outcome = prepare_response(&mut reader, io, settings)
         .and_then(|()| read_messages(&mut reader, io, settings, &mut held));
 
-    let document = collected_document(io, settings, &mut held);
-    let status = match (outcome, flush_streams(io)) {
+    let (document, flush) = match collected_document(io, settings, &mut held) {
+        Ok(document) => (document, flush_streams(io)),
+        Err(error) => (None, Err(error)),
+    };
+    let status = match (outcome, flush) {
         (Ok(exit_status), Ok(())) => exit_status.ok_or(AppError::MissingExit),
         (Err(error), _) | (Ok(_), Err(error)) => Err(error),
     };

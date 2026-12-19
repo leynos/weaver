@@ -70,27 +70,45 @@ impl<W: Write, E: Write> LifecycleOutput<W, E> {
     /// Bundles the output writers used by lifecycle handlers.
     pub const fn new(stdout: W, stderr: E) -> Self { Self { stdout, stderr } }
 
-    /// Writes one formatted line to standard output and flushes it.
+    /// Writes one formatted, terminal-safe line to standard output.
+    ///
+    /// Every formatted argument is foreign text and is neutralized before it
+    /// reaches the terminal; line feeds split lines as in the renderer.
     ///
     /// # Errors
     ///
     /// Returns [`LifecycleError::Io`] when the write or flush fails.
     pub fn stdout_line(&mut self, args: fmt::Arguments<'_>) -> Result<(), LifecycleError> {
-        self.stdout.write_fmt(args).map_err(LifecycleError::Io)?;
-        self.stdout.write_all(b"\n").map_err(LifecycleError::Io)?;
-        self.stdout.flush().map_err(LifecycleError::Io)
+        write_safe_line(&mut self.stdout, &format!("{args}"))
     }
 
-    /// Writes one formatted line to standard error and flushes it.
+    /// Writes one formatted, terminal-safe line to standard error.
     ///
     /// # Errors
     ///
     /// Returns [`LifecycleError::Io`] when the write or flush fails.
     pub fn stderr_line(&mut self, args: fmt::Arguments<'_>) -> Result<(), LifecycleError> {
-        self.stderr.write_fmt(args).map_err(LifecycleError::Io)?;
-        self.stderr.write_all(b"\n").map_err(LifecycleError::Io)?;
-        self.stderr.flush().map_err(LifecycleError::Io)
+        write_safe_line(&mut self.stderr, &format!("{args}"))
     }
+}
+
+/// Writes one neutralized line to `stream`, preserving embedded line breaks.
+fn write_safe_line<W: Write>(stream: &mut W, rendered: &str) -> Result<(), LifecycleError> {
+    let mut payload = String::with_capacity(rendered.len() + 1);
+    for (index, line) in crate::output::text::neutralize_lines(rendered)
+        .iter()
+        .enumerate()
+    {
+        if index > 0 {
+            payload.push('\n');
+        }
+        payload.push_str(line.as_str());
+    }
+    payload.push('\n');
+    stream
+        .write_all(payload.as_bytes())
+        .map_err(LifecycleError::Io)?;
+    stream.flush().map_err(LifecycleError::Io)
 }
 
 impl From<DaemonAction> for LifecycleCommand {
@@ -100,5 +118,32 @@ impl From<DaemonAction> for LifecycleCommand {
             DaemonAction::Stop => Self::Stop,
             DaemonAction::Status => Self::Status,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Unit tests for lifecycle output neutralization.
+
+    use super::*;
+
+    #[test]
+    fn lifecycle_output_neutralizes_foreign_arguments() {
+        let mut output = LifecycleOutput::new(Vec::new(), Vec::new());
+        output
+            .stdout_line(format_args!("pid path {}", "a\u{1b}[31m"))
+            .expect("write stdout line");
+        output
+            .stderr_line(format_args!("path {}", "b\r\nc"))
+            .expect("write stderr line");
+
+        assert_eq!(
+            String::from_utf8(output.stdout).expect("stdout is UTF-8"),
+            "pid path a<U+001B>[31m\n"
+        );
+        assert_eq!(
+            String::from_utf8(output.stderr).expect("stderr is UTF-8"),
+            "path b\nc\n"
+        );
     }
 }

@@ -39,8 +39,12 @@ enum Script {
 
 /// A reader that replays a fixed sequence of ticks and byte chunks.
 struct ScriptedReader {
-    /// Remaining steps, with a partially consumed chunk pushed back to front.
+    /// Remaining steps.
     steps: VecDeque<Script>,
+    /// Bytes of the current chunk not yet returned.
+    current: Vec<u8>,
+    /// Offset of the next unread byte in `current`.
+    offset: usize,
 }
 
 impl ScriptedReader {
@@ -48,31 +52,49 @@ impl ScriptedReader {
     fn new(steps: impl IntoIterator<Item = Script>) -> Self {
         Self {
             steps: steps.into_iter().collect(),
+            current: Vec::new(),
+            offset: 0,
         }
+    }
+
+    /// Copies the next slice of the current chunk into `buf`.
+    fn read_current(&mut self, buf: &mut [u8]) -> usize {
+        let remaining = self.current.get(self.offset..).unwrap_or_default();
+        let count = buf.len().min(remaining.len());
+        if count == 0 {
+            return 0;
+        }
+        let Some(target) = buf.get_mut(..count) else {
+            return 0;
+        };
+        let Some(source) = remaining.get(..count) else {
+            return 0;
+        };
+        target.copy_from_slice(source);
+        self.offset += count;
+        if self.offset == self.current.len() {
+            self.current.clear();
+            self.offset = 0;
+        }
+        count
     }
 }
 
 impl Read for ScriptedReader {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.offset < self.current.len() {
+            return Ok(self.read_current(buf));
+        }
         match self.steps.pop_front() {
             Some(Script::Tick(kind, delay)) => {
                 std::thread::sleep(delay);
                 Err(io::Error::new(kind, "scripted tick"))
             }
-            Some(Script::Bytes(mut bytes)) => {
-                let count = buf.len().min(bytes.len());
-                if count == 0 {
-                    return Ok(0);
-                }
-                let remaining = bytes.split_off(count);
-                let Some(target) = buf.get_mut(..count) else {
-                    return Ok(0);
-                };
-                target.copy_from_slice(&bytes);
-                if !remaining.is_empty() {
-                    self.steps.push_front(Script::Bytes(remaining));
-                }
-                Ok(count)
+            Some(Script::Bytes(bytes)) if bytes.is_empty() => Ok(0),
+            Some(Script::Bytes(bytes)) => {
+                self.current = bytes;
+                self.offset = 0;
+                Ok(self.read_current(buf))
             }
             None => Ok(0),
         }
@@ -305,3 +327,5 @@ fn timeout_ticks_after_the_first_byte_do_not_show_progress() {
         "progress is confined to waiting for the first response byte"
     );
 }
+
+mod edge_cases;

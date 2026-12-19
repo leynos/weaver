@@ -1,9 +1,9 @@
 //! Exhaustive and sampled checks for the wrap and window kernels.
 //!
 //! The bounded enumeration covers every width sequence to length eight over
-//! `{0, 1, 2}` and every limit from 3 to 12; the wrap enumeration keeps its
-//! original length of six. Beyond that bound the claim is sampled with
-//! `proptest`, not proved; the plan records that limit.
+//! `{0, 1, 2}` and every limit from 3 to 12 for both kernels. Beyond that
+//! bound the claim is sampled with `proptest`, not proved; the plan records
+//! that limit.
 
 use proptest::prelude::*;
 use rstest::rstest;
@@ -40,56 +40,130 @@ fn sum(widths: &[usize], range: &Range<usize>) -> usize {
         .map_or(0, |slice| slice.iter().sum())
 }
 
-/// Asserts the wrapped ranges cover the input contiguously.
-fn assert_wrap_partition(widths: &[usize], ranges: &[Range<usize>]) {
-    assert_eq!(ranges.first().map(|range| range.start), Some(0));
-    assert_eq!(ranges.last().map(|range| range.end), Some(widths.len()));
-    for pair in ranges.windows(2) {
-        assert_eq!(
-            pair.first().map(|range| range.end),
-            pair.get(1).map(|range| range.start),
-            "ranges are contiguous: {ranges:?}"
-        );
+/// One `wrap` input paired with the ranges under inspection.
+struct WrapContract<'a> {
+    /// Piece widths of the input.
+    widths: &'a [usize],
+    /// Ranges returned or proposed for the input.
+    ranges: &'a [Range<usize>],
+}
+
+/// Reports a missing or non-contiguous coverage of the contract's input.
+fn coverage_error(contract: &WrapContract<'_>) -> Option<String> {
+    let WrapContract { widths, ranges } = *contract;
+    let starts_at_zero = ranges.first().is_some_and(|range| range.start == 0);
+    let ends_at_len = ranges.last().is_some_and(|range| range.end == widths.len());
+    if !starts_at_zero || !ends_at_len {
+        return Some(format!("ranges do not cover the input: {ranges:?}"));
     }
+    let is_contiguous = ranges.windows(2).all(|pair| {
+        matches!(
+            (pair.first(), pair.get(1)),
+            (Some(left), Some(right)) if left.end == right.start
+        )
+    });
+    if is_contiguous {
+        None
+    } else {
+        Some(format!("ranges are not contiguous: {ranges:?}"))
+    }
+}
+
+/// Reports whether a multi-piece range exceeds its limit.
+fn exceeds_limit(total: usize, range: &Range<usize>, limit: usize) -> bool {
+    if total <= limit {
+        return false;
+    }
+    range.len() != 1
+}
+
+/// Reports whether the piece after `range` would still fit within `limit`.
+fn has_fitting_successor(
+    widths: &[usize],
+    range: &Range<usize>,
+    total: usize,
+    limit: usize,
+) -> bool {
+    let Some(next) = widths.get(range.end).copied() else {
+        return false;
+    };
+    if next == 0 {
+        return false;
+    }
+    total.saturating_add(next) <= limit
+}
+
+/// Reports whether a non-first range starts on a detached zero-width piece.
+fn begins_with_zero(widths: &[usize], index: usize, range: &Range<usize>) -> bool {
+    if index == 0 {
+        return false;
+    }
+    widths.get(range.start).copied() == Some(0)
+}
+
+/// Reports the first contract violation in one `wrap` range.
+fn range_error(
+    contract: &WrapContract<'_>,
+    index: usize,
+    range: &Range<usize>,
+    limit: usize,
+) -> Option<String> {
+    let WrapContract { widths, ranges } = *contract;
+    if range.is_empty() {
+        return Some(format!("range {index} is empty: {ranges:?}"));
+    }
+    let total = sum(widths, range);
+    if exceeds_limit(total, range, limit) {
+        return Some(format!(
+            "only a single piece may exceed its limit: {ranges:?}"
+        ));
+    }
+    if has_fitting_successor(widths, range, total, limit) {
+        return Some(format!("range {index} is not greedy-maximal: {ranges:?}"));
+    }
+    if begins_with_zero(widths, index, range) {
+        return Some(format!(
+            "range {index} begins with a zero width: {ranges:?}"
+        ));
+    }
+    None
+}
+
+/// Reports the first `wrap` contract violation for `ranges`, if any.
+fn wrap_contract_error(
+    widths: &[usize],
+    first: usize,
+    rest: usize,
+    ranges: &[Range<usize>],
+) -> Option<String> {
+    if widths.is_empty() {
+        return if ranges.is_empty() {
+            None
+        } else {
+            Some("empty input yields no range".to_owned())
+        };
+    }
+    let contract = WrapContract { widths, ranges };
+    if let Some(reason) = coverage_error(&contract) {
+        return Some(reason);
+    }
+    ranges.iter().enumerate().find_map(|(index, range)| {
+        let limit = if index == 0 { first } else { rest };
+        range_error(&contract, index, range, limit)
+    })
 }
 
 /// Asserts the stated `wrap` contract for one input.
 fn assert_wrap_contract(widths: &[usize], first: usize, rest: usize) {
     let ranges = wrap(widths, first, rest);
-    if widths.is_empty() {
-        assert!(ranges.is_empty(), "empty input yields no range");
-        return;
-    }
-
-    assert_wrap_partition(widths, &ranges);
-
-    for (index, range) in ranges.iter().enumerate() {
-        let limit = if index == 0 { first } else { rest };
-        assert!(!range.is_empty(), "no range is empty: {ranges:?}");
-        if sum(widths, range) > limit {
-            assert_eq!(range.len(), 1, "only a single piece may exceed its limit");
-        }
-        if let Some(next) = widths.get(range.end).copied()
-            && next > 0
-        {
-            assert!(
-                sum(widths, range) + next > limit,
-                "range {index} is greedy-maximal: {ranges:?}"
-            );
-        }
-        if index > 0 {
-            assert_ne!(
-                widths.get(range.start).copied(),
-                Some(0),
-                "no continuation begins with a zero width"
-            );
-        }
+    if let Some(reason) = wrap_contract_error(widths, first, rest, &ranges) {
+        panic!("{reason}");
     }
 }
 
 #[test]
 fn the_contract_holds_across_the_bounded_domain() {
-    for widths in width_sequences(6) {
+    for widths in width_sequences(8) {
         for first in 3..=12 {
             for rest in 3..=12 {
                 assert_wrap_contract(&widths, first, rest);
@@ -114,14 +188,17 @@ fn wrap_cases(
     assert_eq!(wrap(&widths, first, rest), expected);
 }
 
-/// A negative control: an early split is rejected by the contract.
+/// A negative control: an early split is rejected by the contract checker.
 #[test]
 fn an_early_split_fails_the_contract() {
     let widths = vec![1, 1, 1, 1];
     let faulty = vec![0..3, 3..4];
     let first = faulty.first().cloned().unwrap_or(0..0);
     assert_eq!(sum(&widths, &first), 3);
-    assert_ne!(wrap(&widths, 4, 4), faulty, "the real wrap is greedy");
+    assert!(
+        wrap_contract_error(&widths, 4, 4, &faulty).is_some(),
+        "an early split must fail the wrap contract"
+    );
 }
 
 proptest! {

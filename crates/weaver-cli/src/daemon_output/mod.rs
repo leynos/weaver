@@ -11,7 +11,14 @@
 
 use std::io::{Read, Write};
 
-use crate::{AppError, EMPTY_LINE_LIMIT, IoStreams, OutputContext, render_human_output};
+use crate::{
+    AppError,
+    EMPTY_LINE_LIMIT,
+    IoStreams,
+    OutputContext,
+    output::messages::{self, Message},
+    render_human_output,
+};
 
 mod response;
 
@@ -76,11 +83,15 @@ impl HeldOutput {
     /// than dropped, so no result is lost when collection stops (D17).
     fn push(&mut self, chunk: &str) -> Option<String> {
         match self {
-            Self::Empty => {
+            Self::Empty if chunk.len() <= MAX_COLLECTED_BYTES => {
                 *self = Self::Text(chunk.to_owned());
                 None
             }
-            Self::Text(text) if text.len() + chunk.len() <= MAX_COLLECTED_BYTES => {
+            Self::Empty => {
+                *self = Self::Overflowed;
+                Some(chunk.to_owned())
+            }
+            Self::Text(text) if text.len().saturating_add(chunk.len()) <= MAX_COLLECTED_BYTES => {
                 text.push_str(chunk);
                 None
             }
@@ -148,25 +159,37 @@ where
     }
 }
 
-/// Renders a collected definitions payload.
+/// Renders a collected definitions payload, writing one notice on fallback.
 ///
 /// An unrecognized payload falls through to the shared human renderer, then to
 /// neutralized text: daemon text is foreign input and must not reach the
-/// terminal verbatim.
-fn render_definitions(
+/// terminal verbatim. The localized notice goes to standard error and a
+/// tracing event records the fallback without source text or paths.
+fn render_definitions<W: Write>(
     context: &OutputContext,
     renderer: &DefinitionsRenderer<'_>,
     data: &str,
-) -> String {
+    stderr: &mut W,
+) -> Result<String, AppError> {
     if let Some(definitions) = crate::output::models::parse_definitions(data) {
         let request = crate::output::definitions::RenderRequest {
             policy: renderer.policy,
             localizer: renderer.localizer,
             sources: renderer.sources,
         };
-        return crate::output::definitions::render(&definitions, &request);
+        return Ok(crate::output::definitions::render(&definitions, &request));
     }
-    render_human_output(context, data).unwrap_or_else(|| neutralize_payload(data))
+    let fallback = render_human_output(context, data).unwrap_or_else(|| neutralize_payload(data));
+    tracing::warn!(
+        fallback = "malformed_definitions_payload",
+        "definitions payload could not be parsed; writing neutralized text"
+    );
+    let notice = messages::render(renderer.localizer, Message::PayloadMalformed);
+    stderr
+        .write_all(notice.as_str().as_bytes())
+        .map_err(AppError::ForwardResponse)?;
+    stderr.write_all(b"\n").map_err(AppError::ForwardResponse)?;
+    Ok(fallback)
 }
 
 /// Neutralizes each line of a forwarded payload, preserving line breaks.

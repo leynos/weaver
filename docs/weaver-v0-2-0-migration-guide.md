@@ -8,7 +8,9 @@ applies:
 - a script or service sets `WEAVER_CONFIG_PATH` or passes `--config-path`;
 - environment variables set a scalar configuration value, such as
   `WEAVER_DAEMON_SOCKET`, as well as nested values for the same object;
-- a configuration file uses an `extends` chain.
+- a configuration file uses an `extends` chain;
+- a script parses the human output of `weaver definitions get`, or relies on
+  its previous layout.
 
 Weaver v0.2.0 adopts the OrthoConfig v0.12.0 configuration contract. Three
 rules become stricter: an explicit selector must load, a scalar and nested
@@ -24,6 +26,7 @@ need no action.
 | Required    | Environment values         | Remove either the scalar value or the nested values for the same object.                         |
 | Required    | `extends` chains           | Keep the chain at 64 files or fewer.                                                             |
 | Required    | `observe graph-slice` URIs | Make each `--uri` resolve inside the daemon's workspace root; symlinks that escape are rejected. |
+| Recommended | Definitions presentation   | Review the `definitions get` flags and defaults if a script parses its human output.             |
 | None        | Defaults and single file   | Upgrade normally.                                                                                |
 | Recommended | Verification               | Run the migration checklist before restarting the daemon.                                        |
 
@@ -132,10 +135,36 @@ weaver observe graph-slice --uri "file://$PWD/src/main.rs" --position 1:1
 Run the daemon from the target workspace, or pass a URI whose canonical target
 is inside the workspace it serves.
 
+## 5. Review the human presentation changes
+
+`weaver definitions get` now renders human output through one presentation
+policy. On a terminal it uses a width-aware table and decorated context blocks,
+with labelled-block and ASCII fallbacks; it adds colour when the terminal
+permits it, writes progress only to a terminal's standard error, and pages long
+output only when standard input, output, and error are all terminals. New
+`--plain`, `--width`, `--color`, and `--no-pager` flags and matching `plain`,
+`width`, `color`, and `no_pager` settings in `weaver.toml` and `WEAVER_*`
+environment variables control the policy. Command-line values override the
+environment, which overrides the configuration file; only the command-line
+`--color always` forces colour, and `--plain` removes it.
+
+`--output json`, and `--output auto` when standard output is redirected, still
+forward the daemon payload unchanged; the daemon request is unchanged. Scripts
+that parse the default human output should pass `--plain` or `--output json`.
+Paging uses `PAGER` (split on whitespace without a shell), defaults to `less`,
+and sends `LESS=FRX` when `LESS` is unset; `--no-pager`, `NO_COLOR`, and
+`WEAVER_NO_PAGER` are honoured.
+
+See [Human presentation for `definitions get`][presentation] in the user's
+guide for the full rules and examples.
+
+[presentation]: users-guide.md#human-presentation-for-definitions-get
+
 ## What does not need to change
 
 - Configuration files that omit `extends` and contain valid TOML.
 - Defaults, CLI flags, capability overrides, and localization.
+- Machine output (`--output json`) and the daemon request.
 - The generated command metadata and man page.
 
 ## Migration checklist
@@ -150,6 +179,9 @@ is inside the workspace it serves.
   64 files.
 - [ ] Confirm every `observe graph-slice --uri` value resolves inside the
   daemon's workspace root.
+- [ ] Audit any script that parses the default human output of
+  `weaver definitions get`; pass `--plain` or `--output json`, and check
+  `PAGER`, `NO_COLOR`, and `WEAVER_*` presentation settings.
 - [ ] Run `weaver --capabilities` with the production environment and confirm
   that it exits successfully.
 
