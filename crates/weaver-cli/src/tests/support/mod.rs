@@ -40,7 +40,7 @@ use tempfile::TempDir;
 use url::Url;
 use weaver_config::{CapabilityDirective, CapabilityOverride, Config, SocketEndpoint};
 
-use crate::{IoStreams, lifecycle::LifecycleError, run_with_daemon_binary};
+use crate::{IoStreams, TestRunnerConfig, lifecycle::LifecycleError, run_with_daemon_binary};
 
 /// Test world holding CLI state, daemon instance, and captured output.
 #[derive(Default)]
@@ -203,10 +203,12 @@ impl TestWorld {
         let exit = run_with_daemon_binary(
             args,
             &mut io,
-            &loader,
-            daemon_binary,
-            &mut pager,
-            localizer,
+            TestRunnerConfig {
+                loader: &loader,
+                daemon_binary,
+                pager: &mut pager,
+                localizer,
+            },
             |invocation, context, output| self.lifecycle.handle(&invocation, context, output),
         );
         self.exit_code = Some(exit);

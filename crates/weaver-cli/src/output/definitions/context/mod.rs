@@ -150,15 +150,20 @@ pub(super) fn push_context(document: &mut Document, prepared: &Prepared, layout:
         if group_index > 0 {
             document.end_line();
         }
-        if let Some(first) = group.first() {
-            push_wrapped_line(document, Role::FileHeader, &first.display, layout);
+        push_group(document, prepared, group, layout);
+    }
+}
+
+/// Pushes one file group after its group separator.
+fn push_group(document: &mut Document, prepared: &Prepared, group: &[&Entry], layout: &Layout<'_>) {
+    if let Some(first) = group.first() {
+        push_wrapped_line(document, Role::FileHeader, &first.display, layout);
+    }
+    for (entry_index, entry) in group.iter().enumerate() {
+        if entry_index > 0 {
+            document.end_line();
         }
-        for (entry_index, entry) in group.iter().enumerate() {
-            if entry_index > 0 {
-                document.end_line();
-            }
-            push_entry_block(document, prepared, entry, layout);
-        }
+        push_entry_block(document, prepared, entry, layout);
     }
 }
 

@@ -18,6 +18,17 @@ fn state(mode: ProgressMode, text: &str) -> ProgressState {
     ProgressState::new(mode, SafeText::literal(text))
 }
 
+/// Shows one progress frame and returns the text written to the stream.
+fn show_frame(mode: ProgressMode, text: &str, width: u16, elapsed: Duration) -> String {
+    let progress = state(mode, text);
+    let mut out: Vec<u8> = Vec::new();
+    {
+        let mut writer = ProgressWriter::new(&mut out, progress, Some(width));
+        writer.show(elapsed).expect("write progress frame");
+    }
+    String::from_utf8(out).expect("UTF-8 output")
+}
+
 #[test]
 fn nothing_appears_in_the_first_three_hundred_milliseconds() {
     for mode in [ProgressMode::Static, ProgressMode::Animated] {
@@ -78,43 +89,34 @@ fn animated_frame_contains_the_localized_text_and_changes_over_time() {
 
 #[test]
 fn writer_truncates_an_animated_frame_to_stderr_columns() {
-    let progress = state(ProgressMode::Animated, "abcdefghijklmnop");
-    let mut out: Vec<u8> = Vec::new();
-    {
-        let mut writer = ProgressWriter::new(&mut out, progress, Some(10));
-        writer
-            .show(Duration::from_millis(400))
-            .expect("write frame");
-    }
-    let written = String::from_utf8(out).expect("UTF-8 output");
+    let written = show_frame(
+        ProgressMode::Animated,
+        "abcdefghijklmnop",
+        10,
+        Duration::from_millis(400),
+    );
     assert!(written.starts_with("\r\u{1b}[K\\ abcdefgh"), "{written:?}");
 }
 
 #[test]
 fn writer_truncates_a_static_line_to_stderr_columns() {
-    let progress = state(ProgressMode::Static, "abcdefghijklmnop");
-    let mut out: Vec<u8> = Vec::new();
-    {
-        let mut writer = ProgressWriter::new(&mut out, progress, Some(5));
-        writer
-            .show(Duration::from_millis(300))
-            .expect("write static");
-    }
-    let written = String::from_utf8(out).expect("UTF-8 output");
+    let written = show_frame(
+        ProgressMode::Static,
+        "abcdefghijklmnop",
+        5,
+        Duration::from_millis(300),
+    );
     assert_eq!(written, "abcde\n");
 }
 
 #[test]
 fn writer_drops_a_wide_glyph_that_crosses_the_width_boundary() {
-    let progress = state(ProgressMode::Static, "界界界");
-    let mut out: Vec<u8> = Vec::new();
-    {
-        let mut writer = ProgressWriter::new(&mut out, progress, Some(5));
-        writer
-            .show(Duration::from_millis(300))
-            .expect("write static");
-    }
-    let written = String::from_utf8(out).expect("UTF-8 output");
+    let written = show_frame(
+        ProgressMode::Static,
+        "界界界",
+        5,
+        Duration::from_millis(300),
+    );
     assert_eq!(written, "界界\n");
 }
 

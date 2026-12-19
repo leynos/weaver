@@ -9,28 +9,99 @@ use weaver_config::{OutputColumns, PresentationConfig, PresentationOverrides};
 
 use super::helpers::{load_with_env, write_file};
 
-/// The file layer accepts every documented boolean spelling.
-#[rstest]
-#[case::true_word("true", true)]
-#[case::false_word("false", false)]
-#[case::one("1", true)]
-#[case::zero("0", false)]
-#[case::quoted_one("\"1\"", true)]
-#[case::quoted_zero("\"0\"", false)]
-fn plain_accepts_all_boolean_spellings_in_a_file(#[case] raw: &str, #[case] expected: bool) {
-    let directory = TempDir::new().expect("temporary directory");
-    let path = directory.path().join("weaver.toml");
-    write_file(&path, &format!("plain = {raw}\n")).expect("write fixture file");
+/// One boolean spelling accepted by the file layer.
+struct BoolSpelling {
+    /// The raw `plain` value written to the file.
+    raw: &'static str,
+    /// The resolved plain mode expected for that spelling.
+    expected: bool,
+}
 
-    let arguments = [
+/// One width spelling accepted by the file layer.
+struct WidthSpelling {
+    /// The complete file contents.
+    contents: &'static str,
+    /// The resolved width expected for those contents.
+    expected: u16,
+}
+
+/// One invalid lower-layer file case.
+struct InvalidFileCase {
+    /// The file contents containing the invalid value.
+    contents: &'static str,
+    /// The setting name the error must mention.
+    setting: &'static str,
+    /// The layer name the error must mention.
+    source_fragment: &'static str,
+}
+
+/// One invalid environment-layer case.
+struct InvalidEnvironmentCase {
+    /// The environment variable carrying the invalid value.
+    variable: &'static str,
+    /// The invalid value assigned to the variable.
+    value: &'static str,
+    /// The setting name the error must mention.
+    setting: &'static str,
+}
+
+/// Builds the CLI arguments selecting `path` through `--config-path`.
+fn path_arguments(path: &std::path::Path) -> [String; 3] {
+    [
         String::from("weaver"),
         String::from("--config-path"),
         path.display().to_string(),
-    ];
-    let config = load_with_env(arguments, Arc::new(MapEnv::new()))
-        .expect("every documented spelling is accepted");
+    ]
+}
 
-    assert_eq!(config.is_plain(), expected, "plain = {raw}");
+/// Loads a presentation configuration from `path` with `env`.
+fn load_path_with_env(
+    path: &std::path::Path,
+    env: MapEnv,
+) -> Result<PresentationConfig, weaver_config::PresentationError> {
+    load_with_env(path_arguments(path), Arc::new(env))
+}
+
+/// Builds overrides that supply valid values for every presentation setting.
+fn valid_overrides() -> PresentationOverrides {
+    PresentationOverrides {
+        plain: Some(false),
+        no_pager: None,
+        width: Some(override_width()),
+        color: None,
+    }
+}
+
+/// Returns the fixed override width used by the invalid-layer cases.
+fn override_width() -> OutputColumns {
+    let Ok(width) = "80".parse() else {
+        panic!("the fixture override width must parse");
+    };
+    width
+}
+
+/// The file layer accepts every documented boolean spelling.
+#[rstest]
+#[case::true_word(BoolSpelling { raw: "true", expected: true })]
+#[case::false_word(BoolSpelling { raw: "false", expected: false })]
+#[case::one(BoolSpelling { raw: "1", expected: true })]
+#[case::zero(BoolSpelling { raw: "0", expected: false })]
+#[case::quoted_one(BoolSpelling { raw: "\"1\"", expected: true })]
+#[case::quoted_zero(BoolSpelling { raw: "\"0\"", expected: false })]
+fn plain_accepts_all_boolean_spellings_in_a_file(#[case] spelling: BoolSpelling) {
+    let directory = TempDir::new().expect("temporary directory");
+    let path = directory.path().join("weaver.toml");
+    write_file(&path, &format!("plain = {}\n", spelling.raw)).expect("write fixture file");
+
+    let config =
+        load_path_with_env(&path, MapEnv::new()).expect("every documented spelling is accepted");
+
+    assert_eq!(
+        config.is_plain(),
+        spelling.expected,
+        "plain = {}",
+        spelling.raw
+    );
 }
 
 /// The environment layer accepts the same boolean spellings.
@@ -53,21 +124,18 @@ fn width_reads_the_environment() {
 
 /// The width comes from a configuration file as a number or a string.
 #[rstest]
-#[case::number("width = 100\n", 100)]
-#[case::string("width = \"100\"\n", 100)]
-fn width_reads_the_file(#[case] contents: &str, #[case] expected: u16) {
+#[case::number(WidthSpelling { contents: "width = 100\n", expected: 100 })]
+#[case::string(WidthSpelling { contents: "width = \"100\"\n", expected: 100 })]
+fn width_reads_the_file(#[case] spelling: WidthSpelling) {
     let directory = TempDir::new().expect("temporary directory");
     let path = directory.path().join("weaver.toml");
-    write_file(&path, contents).expect("write fixture file");
+    write_file(&path, spelling.contents).expect("write fixture file");
 
-    let arguments = [
-        String::from("weaver"),
-        String::from("--config-path"),
-        path.display().to_string(),
-    ];
-    let config =
-        load_with_env(arguments, Arc::new(MapEnv::new())).expect("width loads from the file");
-    assert_eq!(config.width().map(OutputColumns::get), Some(expected));
+    let config = load_path_with_env(&path, MapEnv::new()).expect("width loads from the file");
+    assert_eq!(
+        config.width().map(OutputColumns::get),
+        Some(spelling.expected)
+    );
 }
 
 /// The environment wins over the file for width, and an override wins over both.
@@ -76,11 +144,7 @@ fn width_follows_layer_precedence() {
     let directory = TempDir::new().expect("temporary directory");
     let path = directory.path().join("weaver.toml");
     write_file(&path, "width = 40\n").expect("write fixture file");
-    let arguments = [
-        String::from("weaver"),
-        String::from("--config-path"),
-        path.display().to_string(),
-    ];
+    let arguments = path_arguments(&path);
 
     let from_env = load_with_env(
         arguments.clone(),
@@ -119,49 +183,79 @@ type LayerCase = (bool, bool, bool, bool, bool, Option<u16>, bool);
 #[case::env_and_override((false, true, true, false, false, Some(50), true))]
 #[case::all_three((true, true, true, false, true, Some(60), false))]
 fn layer_presence_subsets_resolve_in_order(#[case] case: LayerCase) {
-    let (file, environment, has_override, file_plain, env_plain, env_width, override_plain) = case;
     let directory = TempDir::new().expect("temporary directory");
     let path = directory.path().join("weaver.toml");
-    let contents = if file {
+    write_file(&path, &layer_file_contents(case)).expect("write fixture file");
+
+    let config = PresentationConfig::load_layered(
+        path_arguments(&path),
+        Arc::new(layer_environment(case)),
+        &layer_overrides(case),
+    )
+    .expect("layers compose");
+
+    assert_eq!(config.is_plain(), expected_plain(case), "plain");
+    assert_eq!(
+        config.width().map(OutputColumns::get),
+        expected_width(case),
+        "width"
+    );
+}
+
+/// Builds the configuration file contents for one layer case.
+fn layer_file_contents(case: LayerCase) -> String {
+    let (file, _, _, file_plain, ..) = case;
+    if file {
         format!("plain = {file_plain}\nwidth = 40\n")
     } else {
         String::new()
-    };
-    write_file(&path, &contents).expect("write fixture file");
-
-    let mut env = MapEnv::new();
-    if environment {
-        env = env.with_var("WEAVER_PLAIN", if env_plain { "true" } else { "false" });
-        if let Some(width) = env_width {
-            env = env.with_var("WEAVER_WIDTH", width.to_string());
-        }
     }
-    let overrides = if has_override {
+}
+
+/// Builds the environment variables for one layer case.
+fn layer_environment(case: LayerCase) -> MapEnv {
+    let (_, environment, _, _, env_plain, env_width, _) = case;
+    if !environment {
+        return MapEnv::new();
+    }
+    let mut env = MapEnv::new().with_var("WEAVER_PLAIN", if env_plain { "true" } else { "false" });
+    if let Some(width) = env_width {
+        env = env.with_var("WEAVER_WIDTH", width.to_string());
+    }
+    env
+}
+
+/// Builds the command-line overrides for one layer case.
+fn layer_overrides(case: LayerCase) -> PresentationOverrides {
+    let (_, _, has_override, _, _, _, override_plain) = case;
+    if has_override {
         PresentationOverrides {
             plain: Some(override_plain),
             no_pager: None,
-            width: Some("80".parse().expect("valid override width")),
+            width: Some(override_width()),
             color: None,
         }
     } else {
         PresentationOverrides::default()
-    };
-    let arguments = [
-        String::from("weaver"),
-        String::from("--config-path"),
-        path.display().to_string(),
-    ];
-    let config = PresentationConfig::load_layered(arguments, Arc::new(env), &overrides)
-        .expect("layers compose");
+    }
+}
 
-    let expected_plain = if has_override {
+/// Returns the expected plain mode for one layer case.
+const fn expected_plain(case: LayerCase) -> bool {
+    let (file, environment, has_override, file_plain, env_plain, _, override_plain) = case;
+    if has_override {
         override_plain
     } else if environment {
         env_plain
     } else {
         file && file_plain
-    };
-    let expected_width = if has_override {
+    }
+}
+
+/// Returns the expected width for one layer case.
+const fn expected_width(case: LayerCase) -> Option<u16> {
+    let (file, _, has_override, _, _, env_width, _) = case;
+    if has_override {
         Some(80)
     } else if env_width.is_some() {
         env_width
@@ -169,49 +263,43 @@ fn layer_presence_subsets_resolve_in_order(#[case] case: LayerCase) {
         Some(40)
     } else {
         None
-    };
-    assert_eq!(config.is_plain(), expected_plain, "plain");
-    assert_eq!(
-        config.width().map(OutputColumns::get),
-        expected_width,
-        "width"
-    );
+    }
 }
 
 /// An invalid value in a lower layer is reported even when a higher layer
 /// overrides it (D21).
 #[rstest]
-#[case::file_invalid("plain = \"maybe\"\n", "plain", "configuration file")]
-#[case::file_no_pager_invalid("no_pager = \"maybe\"\n", "no_pager", "configuration file")]
-#[case::file_width_invalid("width = 5\n", "width", "configuration file")]
-fn invalid_lower_file_layer_is_reported_even_when_overridden(
-    #[case] contents: &str,
-    #[case] setting: &str,
-    #[case] source_fragment: &str,
-) {
+#[case::file_invalid(InvalidFileCase {
+    contents: "plain = \"maybe\"\n",
+    setting: "plain",
+    source_fragment: "configuration file",
+})]
+#[case::file_no_pager_invalid(InvalidFileCase {
+    contents: "no_pager = \"maybe\"\n",
+    setting: "no_pager",
+    source_fragment: "configuration file",
+})]
+#[case::file_width_invalid(InvalidFileCase {
+    contents: "width = 5\n",
+    setting: "width",
+    source_fragment: "configuration file",
+})]
+fn invalid_lower_file_layer_is_reported_even_when_overridden(#[case] case: InvalidFileCase) {
     let directory = TempDir::new().expect("temporary directory");
     let path = directory.path().join("weaver.toml");
-    write_file(&path, contents).expect("write fixture file");
-    let arguments = [
-        String::from("weaver"),
-        String::from("--config-path"),
-        path.display().to_string(),
-    ];
-    let mut env = MapEnv::new();
-    env = env.with_var("WEAVER_PLAIN", "false");
-    let overrides = PresentationOverrides {
-        plain: Some(false),
-        no_pager: None,
-        width: Some("80".parse().expect("valid override width")),
-        color: None,
-    };
+    write_file(&path, case.contents).expect("write fixture file");
+    let arguments = path_arguments(&path);
+    let env = MapEnv::new().with_var("WEAVER_PLAIN", "false");
+    let overrides = valid_overrides();
     let error = PresentationConfig::load_layered(arguments, Arc::new(env), &overrides)
         .expect_err("D21 rejects an invalid lower layer");
     let message = error.to_string();
+    let setting = case.setting;
     assert!(
         message.contains(setting),
         "names setting {setting}: {message}"
     );
+    let source_fragment = case.source_fragment;
     assert!(
         message.contains(source_fragment),
         "names layer {source_fragment}: {message}"
@@ -225,35 +313,32 @@ fn invalid_lower_file_layer_is_reported_even_when_overridden(
 /// An invalid environment value is reported with the variable name even when
 /// an override supplies a valid one.
 #[rstest]
-#[case::plain("WEAVER_PLAIN", "maybe", "plain")]
-#[case::no_pager("WEAVER_NO_PAGER", "maybe", "no_pager")]
-#[case::width("WEAVER_WIDTH", "5", "width")]
-fn invalid_environment_layer_is_reported_with_provenance(
-    #[case] variable: &str,
-    #[case] value: &str,
-    #[case] setting: &str,
-) {
+#[case::plain(InvalidEnvironmentCase {
+    variable: "WEAVER_PLAIN",
+    value: "maybe",
+    setting: "plain",
+})]
+#[case::no_pager(InvalidEnvironmentCase {
+    variable: "WEAVER_NO_PAGER",
+    value: "maybe",
+    setting: "no_pager",
+})]
+#[case::width(InvalidEnvironmentCase {
+    variable: "WEAVER_WIDTH",
+    value: "5",
+    setting: "width",
+})]
+fn invalid_environment_layer_is_reported_with_provenance(#[case] case: InvalidEnvironmentCase) {
     let directory = TempDir::new().expect("temporary directory");
     let path = directory.path().join("empty.toml");
     write_file(&path, "").expect("write fixture file");
-    let arguments = [
-        String::from("weaver"),
-        String::from("--config-path"),
-        path.display().to_string(),
-    ];
-    let overrides = PresentationOverrides {
-        plain: Some(false),
-        no_pager: None,
-        width: Some("80".parse().expect("valid override width")),
-        color: None,
-    };
-    let error = PresentationConfig::load_layered(
-        arguments,
-        Arc::new(MapEnv::new().with_var(variable, value)),
-        &overrides,
-    )
-    .expect_err("invalid environment layer must fail");
+    let arguments = path_arguments(&path);
+    let env = MapEnv::new().with_var(case.variable, case.value);
+    let error = PresentationConfig::load_layered(arguments, Arc::new(env), &valid_overrides())
+        .expect_err("invalid environment layer must fail");
     let message = error.to_string();
+    let setting = case.setting;
+    let variable = case.variable;
     assert!(message.contains(setting), "names setting: {message}");
     assert!(
         message.contains(variable),

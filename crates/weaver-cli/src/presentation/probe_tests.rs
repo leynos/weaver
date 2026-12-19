@@ -85,17 +85,29 @@ fn terminal_env(columns: Option<&str>) -> MockEnv {
 #[test]
 fn non_interactive_reports_no_terminal_or_size() {
     let facts = HostFacts::non_interactive();
-    assert!(!facts.stdin_is_terminal());
-    assert!(!facts.stdout_is_terminal());
-    assert_eq!(facts.stdout_columns(), None);
-    assert_eq!(facts.stdout_rows(), None);
-    assert_eq!(facts.columns_from_env(), None);
-    assert!(facts.is_dumb());
-    assert!(!facts.is_utf8());
-    assert!(!facts.is_no_color());
-    assert!(!facts.stderr_is_terminal());
-    assert_eq!(facts.stderr_columns(), None);
-    assert!(!facts.has_pager());
+    assert_eq!(
+        (
+            facts.stdin_is_terminal(),
+            facts.stdout_is_terminal(),
+            facts.stdout_columns(),
+            facts.stdout_rows(),
+            facts.columns_from_env(),
+        ),
+        (false, false, None, None, None),
+        "no stream is a terminal and no size is known",
+    );
+    assert_eq!(
+        (
+            facts.is_dumb(),
+            facts.is_utf8(),
+            facts.is_no_color(),
+            facts.stderr_is_terminal(),
+            facts.stderr_columns(),
+            facts.has_pager(),
+        ),
+        (true, false, false, false, None, false),
+        "non-interactive output is dumb, uncoloured, and pagerless",
+    );
 }
 
 #[test]
@@ -103,11 +115,20 @@ fn probe_reads_output_terminal_state_and_size() {
     let environment = terminal_env(None);
     let streams = output_stream(true, Some((100, 30)));
     let facts = HostFacts::probe(&environment, &streams);
-    assert!(facts.stdout_is_terminal());
-    assert_eq!(facts.stdout_columns(), Some(100));
-    assert_eq!(facts.stdout_rows(), Some(30));
-    assert!(!facts.is_dumb());
-    assert!(facts.is_utf8());
+    assert_eq!(
+        (
+            facts.stdout_is_terminal(),
+            facts.stdout_columns(),
+            facts.stdout_rows(),
+        ),
+        (true, Some(100), Some(30)),
+        "output terminal state and size are read",
+    );
+    assert_eq!(
+        (facts.is_dumb(), facts.is_utf8()),
+        (false, true),
+        "a capable UTF-8 terminal is reported as non-dumb",
+    );
 }
 
 #[rstest]
@@ -162,35 +183,79 @@ fn size_rule(#[case] size: Option<(u16, u16)>, #[case] expected: Option<u16>) {
     assert_eq!(facts.stdout_columns(), expected);
 }
 
-#[test]
-fn only_stdout_supplies_the_output_size() {
-    let environment = terminal_env(None);
-    let streams = FixedStreams::new(
-        (true, Some((120, 40))),
-        (false, None),
-        (true, Some((140, 50))),
-    );
-    let facts = HostFacts::probe(&environment, &streams);
-    assert!(!facts.stdout_is_terminal());
-    assert_eq!(facts.stdout_columns(), None);
-    assert_eq!(facts.stdout_rows(), None);
-    assert!(facts.stderr_is_terminal());
-    assert_eq!(facts.stderr_columns(), Some(140));
+/// One stream-descriptor scenario for the isolation table.
+struct StreamCase {
+    /// Optional `COLUMNS` value supplied by the environment.
+    columns: Option<&'static str>,
+    /// `(is_terminal, size)` for standard input.
+    input: (bool, Option<(u16, u16)>),
+    /// `(is_terminal, size)` for standard output.
+    output: (bool, Option<(u16, u16)>),
+    /// `(is_terminal, size)` for standard error.
+    error: (bool, Option<(u16, u16)>),
+    /// Expected `(is_terminal, columns, rows)` for standard output.
+    expected_output: (bool, Option<u16>, Option<u16>),
+    /// Expected `(is_terminal, columns)` for standard error.
+    expected_error: (bool, Option<u16>),
+    /// Expected columns parsed from the environment.
+    expected_env_columns: Option<u16>,
 }
 
 #[test]
-fn only_stderr_supplies_the_error_columns() {
-    let environment = terminal_env(Some("100"));
-    let streams = FixedStreams::new(
-        (true, Some((120, 40))),
-        (true, Some((100, 30))),
-        (true, None),
-    );
-    let facts = HostFacts::probe(&environment, &streams);
-    assert!(facts.stderr_is_terminal());
-    assert_eq!(facts.stderr_columns(), None);
-    assert_eq!(facts.stdout_columns(), Some(100));
-    assert_eq!(facts.stdout_rows(), Some(30));
+fn stream_descriptor_facts_are_isolated() {
+    let cases = [
+        StreamCase {
+            columns: None,
+            input: (true, Some((120, 40))),
+            output: (false, None),
+            error: (true, Some((140, 50))),
+            expected_output: (false, None, None),
+            expected_error: (true, Some(140)),
+            expected_env_columns: None,
+        },
+        StreamCase {
+            columns: Some("100"),
+            input: (true, Some((120, 40))),
+            output: (true, Some((100, 30))),
+            error: (true, None),
+            expected_output: (true, Some(100), Some(30)),
+            expected_error: (true, None),
+            expected_env_columns: Some(100),
+        },
+        StreamCase {
+            columns: Some("100"),
+            input: (true, Some((120, 40))),
+            output: (true, None),
+            error: (true, Some((140, 50))),
+            expected_output: (true, None, None),
+            expected_error: (true, Some(140)),
+            expected_env_columns: Some(100),
+        },
+    ];
+    for case in &cases {
+        let environment = terminal_env(case.columns);
+        let streams = FixedStreams::new(case.input, case.output, case.error);
+        let facts = HostFacts::probe(&environment, &streams);
+        assert_eq!(
+            (
+                facts.stdout_is_terminal(),
+                facts.stdout_columns(),
+                facts.stdout_rows(),
+            ),
+            case.expected_output,
+            "output descriptor facts are isolated",
+        );
+        assert_eq!(
+            (facts.stderr_is_terminal(), facts.stderr_columns()),
+            case.expected_error,
+            "error descriptor facts are isolated",
+        );
+        assert_eq!(
+            facts.columns_from_env(),
+            case.expected_env_columns,
+            "environment columns are reported independently",
+        );
+    }
 }
 
 #[rstest]
@@ -209,20 +274,6 @@ fn stderr_probe_rule(
     let facts = HostFacts::probe(&environment, &streams);
     assert_eq!(facts.stderr_is_terminal(), is_terminal);
     assert_eq!(facts.stderr_columns(), expected_columns);
-}
-
-#[test]
-fn stdin_and_stderr_sizes_do_not_fill_in_for_stdout() {
-    let environment = terminal_env(Some("100"));
-    let streams = FixedStreams::new(
-        (true, Some((120, 40))),
-        (true, None),
-        (true, Some((140, 50))),
-    );
-    let facts = HostFacts::probe(&environment, &streams);
-    assert!(facts.stdout_is_terminal());
-    assert_eq!(facts.stdout_columns(), None);
-    assert_eq!(facts.columns_from_env(), Some(100));
 }
 
 #[rstest]

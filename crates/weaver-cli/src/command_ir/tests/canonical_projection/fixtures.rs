@@ -37,21 +37,7 @@ pub(super) fn canonical_projection() -> DocMetadata {
                 vec![with_renderer(
                     command(
                         ("definitions get", None, "weaver-command-definitions-get"),
-                        vec![
-                            field("uri", "weaver-command-definitions-get-uri", "URI"),
-                            field(
-                                "position",
-                                "weaver-command-definitions-get-position",
-                                "LINE:COLUMN",
-                            ),
-                            optional_bool_field("plain", "weaver-command-definitions-get-plain"),
-                            optional_bool_field(
-                                "no-pager",
-                                "weaver-command-definitions-get-no-pager",
-                            ),
-                            column_width_field("width", "weaver-command-definitions-get-width"),
-                            color_choice_field("color", "weaver-command-definitions-get-color"),
-                        ],
+                        definitions_get_fields(),
                         vec![],
                     ),
                     human_renderer(),
@@ -80,6 +66,42 @@ pub(super) fn canonical_projection() -> DocMetadata {
             ),
         ],
     )
+}
+
+/// Builds the expected fields for `definitions get` in declaration order.
+fn definitions_get_fields() -> Vec<FieldMetadata> {
+    vec![
+        field(
+            "uri",
+            "weaver-command-definitions-get-uri",
+            FieldKind::RequiredString("URI"),
+        ),
+        field(
+            "position",
+            "weaver-command-definitions-get-position",
+            FieldKind::RequiredString("LINE:COLUMN"),
+        ),
+        field(
+            "plain",
+            "weaver-command-definitions-get-plain",
+            FieldKind::OptionalBool,
+        ),
+        field(
+            "no-pager",
+            "weaver-command-definitions-get-no-pager",
+            FieldKind::OptionalBool,
+        ),
+        field(
+            "width",
+            "weaver-command-definitions-get-width",
+            FieldKind::ColumnWidth,
+        ),
+        field(
+            "color",
+            "weaver-command-definitions-get-color",
+            FieldKind::ColorChoice,
+        ),
+    ]
 }
 
 /// Attaches the expected renderer declaration to a command fixture.
@@ -150,118 +172,74 @@ fn command(
     }
 }
 
-/// Builds an optional boolean field with CLI metadata for the expected tree.
-fn optional_bool_field(name: &str, help_id: &str) -> FieldMetadata {
-    FieldMetadata {
-        name: name.to_owned(),
-        help_id: help_id.to_owned(),
-        long_help_id: None,
-        value: Some(ValueType::Bool),
-        default: None,
-        required: false,
-        deprecated: None,
-        cli: Some(CliMetadata {
-            long: Some(name.to_owned()),
-            short: None,
-            value_name: Some("BOOL".to_owned()),
-            multiple: false,
-            takes_value: true,
-            value_optional: true,
-            possible_values: vec!["true".to_owned(), "false".to_owned()],
-            hide_in_help: false,
-        }),
-        env: None,
-        file: None,
-        examples: Vec::new(),
-        links: Vec::new(),
-        notes: Vec::new(),
-        profile_field: None,
-    }
+/// The value shape of one expected CLI field.
+#[derive(Clone, Copy)]
+enum FieldKind {
+    /// A required string value with the supplied value name.
+    RequiredString(&'static str),
+    /// An optional boolean accepting `true` or `false`.
+    OptionalBool,
+    /// An optional sixteen-bit unsigned column width.
+    ColumnWidth,
+    /// An optional colour-choice enum.
+    ColorChoice,
 }
 
-/// Builds the optional integer width field with CLI metadata for the expected
-/// tree.
-fn column_width_field(name: &str, help_id: &str) -> FieldMetadata {
+/// Builds one expected field with CLI metadata in the shape requested by `kind`.
+fn field(name: &str, help_id: &str, kind: FieldKind) -> FieldMetadata {
+    let (value, value_name, required, value_optional, possible_values) = match kind {
+        FieldKind::RequiredString(value_name) => (
+            ValueType::String,
+            value_name.to_owned(),
+            true,
+            false,
+            Vec::new(),
+        ),
+        FieldKind::OptionalBool => (
+            ValueType::Bool,
+            String::from("BOOL"),
+            false,
+            true,
+            vec![String::from("true"), String::from("false")],
+        ),
+        FieldKind::ColumnWidth => (
+            ValueType::Integer {
+                bits: 16,
+                signed: false,
+            },
+            String::from("COLUMNS"),
+            false,
+            false,
+            Vec::new(),
+        ),
+        FieldKind::ColorChoice => {
+            let variants = ["auto", "always", "never"];
+            let values = || variants.iter().map(|value| (*value).to_owned()).collect();
+            (
+                ValueType::Enum { variants: values() },
+                String::from("WHEN"),
+                false,
+                false,
+                values(),
+            )
+        }
+    };
     FieldMetadata {
         name: name.to_owned(),
         help_id: help_id.to_owned(),
         long_help_id: None,
-        value: Some(ValueType::Integer {
-            bits: 16,
-            signed: false,
-        }),
+        value: Some(value),
         default: None,
-        required: false,
+        required,
         deprecated: None,
         cli: Some(CliMetadata {
             long: Some(name.to_owned()),
             short: None,
-            value_name: Some("COLUMNS".to_owned()),
+            value_name: Some(value_name),
             multiple: false,
             takes_value: true,
-            value_optional: false,
-            possible_values: Vec::new(),
-            hide_in_help: false,
-        }),
-        env: None,
-        file: None,
-        examples: Vec::new(),
-        links: Vec::new(),
-        notes: Vec::new(),
-        profile_field: None,
-    }
-}
-
-/// Builds the optional colour-choice enum field with CLI metadata.
-fn color_choice_field(name: &str, help_id: &str) -> FieldMetadata {
-    FieldMetadata {
-        name: name.to_owned(),
-        help_id: help_id.to_owned(),
-        long_help_id: None,
-        value: Some(ValueType::Enum {
-            variants: vec!["auto".to_owned(), "always".to_owned(), "never".to_owned()],
-        }),
-        default: None,
-        required: false,
-        deprecated: None,
-        cli: Some(CliMetadata {
-            long: Some(name.to_owned()),
-            short: None,
-            value_name: Some("WHEN".to_owned()),
-            multiple: false,
-            takes_value: true,
-            value_optional: false,
-            possible_values: vec!["auto".to_owned(), "always".to_owned(), "never".to_owned()],
-            hide_in_help: false,
-        }),
-        env: None,
-        file: None,
-        examples: Vec::new(),
-        links: Vec::new(),
-        notes: Vec::new(),
-        profile_field: None,
-    }
-}
-
-/// Builds a required string field with CLI metadata for the expected tree, so
-/// field-level expectations stay declarative beside the command they belong to.
-fn field(name: &str, help_id: &str, value_name: &str) -> FieldMetadata {
-    FieldMetadata {
-        name: name.to_owned(),
-        help_id: help_id.to_owned(),
-        long_help_id: None,
-        value: Some(ValueType::String),
-        default: None,
-        required: true,
-        deprecated: None,
-        cli: Some(CliMetadata {
-            long: Some(name.to_owned()),
-            short: None,
-            value_name: Some(value_name.to_owned()),
-            multiple: false,
-            takes_value: true,
-            value_optional: false,
-            possible_values: Vec::new(),
+            value_optional,
+            possible_values,
             hide_in_help: false,
         }),
         env: None,

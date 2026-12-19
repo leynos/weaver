@@ -217,14 +217,26 @@ const fn resolve_may_page(
     format: ResolvedOutputFormat,
 ) -> bool {
     matches!(format, ResolvedOutputFormat::Human)
-        && facts.stdin_is_terminal()
+        && paging_enabled(settings)
+        && paging_terminals_ready(facts)
+        && paging_dimensions_ready(facts)
+}
+
+/// Reports whether the settings permit paging.
+const fn paging_enabled(settings: RenderSettings) -> bool { !settings.plain && !settings.no_pager }
+
+/// Reports whether all three streams are interactive terminals with a usable
+/// `TERM`.
+const fn paging_terminals_ready(facts: &HostFacts) -> bool {
+    facts.stdin_is_terminal()
         && facts.stdout_is_terminal()
         && facts.stderr_is_terminal()
         && !facts.is_dumb()
-        && !settings.plain
-        && !settings.no_pager
-        && matches!(facts.stdout_rows(), Some(rows) if rows > 0)
-        && facts.has_pager()
+}
+
+/// Reports whether a pager and a positive terminal height are available.
+const fn paging_dimensions_ready(facts: &HostFacts) -> bool {
+    facts.has_pager() && matches!(facts.stdout_rows(), Some(rows) if rows > 0)
 }
 
 /// Resolves the progress clause of `INV-POLICY`.

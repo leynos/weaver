@@ -126,23 +126,22 @@ where
 {
     let StreamChunk { stream, data } = chunk;
     if matches!(stream, StreamTarget::Stderr) {
-        return if matches!(settings.mode, OutputMode::Json) {
-            write_stderr(io, data)
-        } else {
-            write_stderr(io, &neutralize_payload(data))
-        };
+        if matches!(settings.mode, OutputMode::Json) {
+            return write_stream(&mut *io.stderr, data);
+        }
+        return write_stream(&mut *io.stderr, &neutralize_payload(data));
     }
 
     match settings.mode {
-        OutputMode::Json => write_stdout(io, data),
+        OutputMode::Json => write_stream(&mut *io.stdout, data),
         OutputMode::Human => {
             let rendered = render_human_output(settings.context, data)
                 .unwrap_or_else(|| neutralize_payload(data));
-            write_stdout(io, &rendered)
+            write_stream(&mut *io.stdout, &rendered)
         }
         OutputMode::Definitions(_) => {
             if let Some(overflow) = held.push(data) {
-                write_stdout(io, &neutralize_payload(&overflow))?;
+                write_stream(&mut *io.stdout, &neutralize_payload(&overflow))?;
             }
             Ok(())
         }
@@ -185,26 +184,9 @@ fn neutralize_payload(data: &str) -> String {
     output
 }
 
-/// Writes `payload` to standard output.
-fn write_stdout<W, E, S>(io: &mut IoStreams<'_, S, W, E>, payload: &str) -> Result<(), AppError>
-where
-    S: Read,
-    W: Write,
-    E: Write,
-{
-    io.stdout
-        .write_all(payload.as_bytes())
-        .map_err(AppError::ForwardResponse)
-}
-
-/// Writes `payload` to standard error.
-fn write_stderr<W, E, S>(io: &mut IoStreams<'_, S, W, E>, payload: &str) -> Result<(), AppError>
-where
-    S: Read,
-    W: Write,
-    E: Write,
-{
-    io.stderr
+/// Writes `payload` to one output stream.
+fn write_stream<W: Write>(stream: &mut W, payload: &str) -> Result<(), AppError> {
+    stream
         .write_all(payload.as_bytes())
         .map_err(AppError::ForwardResponse)
 }

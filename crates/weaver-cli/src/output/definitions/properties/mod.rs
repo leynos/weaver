@@ -95,7 +95,7 @@ proptest! {
         let plain_policy = CasePolicy { plain: true, width: None, ..policy };
         let output = render_materialised(&materialised, plain_policy);
         let (blocks, notes) = expected_plain_context(&materialised);
-        ensure(check_context(&strip_sgr(&output), &blocks, notes))?;
+        ensure(check_context(strip_sgr(&output), &blocks, notes))?;
         ensure(check_safe(&output, false))?;
     }
 

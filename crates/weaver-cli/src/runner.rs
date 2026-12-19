@@ -254,19 +254,25 @@ where
     CliRunner::new(io, loader, pager).run(args)
 }
 
+/// Dependencies injected into the test-only CLI runner.
+#[cfg(test)]
+pub(crate) struct TestRunnerConfig<'a, 'p, 'l, L> {
+    /// Configuration loader for this invocation.
+    pub(crate) loader: &'a L,
+    /// Optional daemon binary override used by lifecycle commands.
+    pub(crate) daemon_binary: Option<&'a OsStr>,
+    /// Pager used for collected definitions output.
+    pub(crate) pager: &'p mut dyn Pager,
+    /// Localizer for human-readable output.
+    pub(crate) localizer: &'l dyn Localizer,
+}
+
 /// Runs the CLI with injected dependencies for tests.
 #[cfg(test)]
-#[expect(
-    clippy::too_many_arguments,
-    reason = "test-only function requires full parameter set for dependency injection"
-)]
 pub(crate) fn run_with_daemon_binary<'a, I, R, W, E, L, F>(
     args: I,
     io: &'a mut IoStreams<'a, R, W, E>,
-    loader: &'a L,
-    daemon_binary: Option<&'a OsStr>,
-    pager: &mut dyn Pager,
-    localizer: &dyn Localizer,
+    config: TestRunnerConfig<'a, '_, '_, L>,
     handler: F,
 ) -> ExitCode
 where
@@ -281,6 +287,12 @@ where
         &mut LifecycleOutput<&mut W, &mut E>,
     ) -> Result<ExitCode, LifecycleError>,
 {
+    let TestRunnerConfig {
+        loader,
+        daemon_binary,
+        pager,
+        localizer,
+    } = config;
     CliRunner::new(io, loader, pager)
         .with_daemon_binary(daemon_binary)
         .run_with_handler(args, localizer, handler)
