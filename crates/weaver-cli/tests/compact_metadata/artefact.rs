@@ -132,24 +132,25 @@ fn the_build_uses_the_upstream_envelope_and_three_segment_pilot() -> Result<()> 
 }
 
 #[test]
-fn the_build_matches_the_direct_upstream_bridge_result() -> Result<()> {
-    let context = read_artefact()?;
+fn the_build_matches_the_direct_upstream_bridge_result() {
+    let context = read_artefact().expect("the shipped artefact must parse");
     let metadata = command_ir::project_with_style(
         command_tree::root(),
         command_ir::CommandNameStyle::new(true),
-    )?;
+    )
+    .expect("the command tree must project");
     let expected = cargo_orthohelp::agent_context::bridge_ir_to_agent_context(
         &metadata,
         compact_metadata::PACKAGE_NAME,
         None,
     )
-    .map_err(|error| anyhow::anyhow!("direct bridge failed: {error}"))?;
+    .expect("the direct upstream bridge must succeed");
 
-    ensure!(
-        context == expected,
+    pretty_assertions::assert_eq!(
+        context,
+        expected,
         "the shipped artefact must equal the direct upstream bridge result"
     );
-    Ok(())
 }
 
 #[test]

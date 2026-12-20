@@ -182,7 +182,8 @@ fn then_matches_direct_bridge(world: &RefCell<ClaimsWorld>) -> Result<()> {
             .map_err(|error| anyhow::anyhow!("direct bridge failed: {error}"))?;
     ensure!(
         context == &expected,
-        "the shipped artefact must equal the direct upstream bridge result"
+        "the shipped artefact must equal the direct upstream bridge result:\n{}",
+        pretty_assertions::Comparison::new(context, &expected)
     );
     Ok(())
 }
@@ -340,7 +341,11 @@ fn then_documents_identical(world: &RefCell<ClaimsWorld>) -> Result<()> {
         .ok_or_else(|| anyhow::anyhow!("the altered document must exist"))?;
     ensure!(
         baseline == altered,
-        "changing the capability record must not change the generic document"
+        "changing the capability record must not change the generic document:\n{}",
+        pretty_assertions::StrComparison::new(
+            &String::from_utf8_lossy(baseline),
+            &String::from_utf8_lossy(altered),
+        )
     );
     ensure!(
         borrowed.capability_changed,

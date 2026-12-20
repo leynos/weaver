@@ -34,8 +34,8 @@ use crate::command_surface::{CommandSurfaceRecord, PILOT_COMMAND, ProviderPolicy
 #[rstest]
 fn compact_context_declares_every_invocation_path_once(
     shipped_extension: Result<WeaverCommandExtension<'_>, CompactContextError>,
-) -> Result<(), CompactContextError> {
-    let extension = shipped_extension?;
+) {
+    let extension = shipped_extension.expect("the shipped extension fixture must be valid");
     let paths = extension.command_paths();
 
     // The bridge sorts by path, so comparing sorted sets proves completeness
@@ -45,17 +45,12 @@ fn compact_context_declares_every_invocation_path_once(
     let mut observed = paths.clone();
     observed.sort();
 
-    ensure_eq(
-        &observed,
-        &sorted,
-        "compact paths must equal P exactly once",
-    )?;
-    ensure_eq(
-        &extension.context().commands.len(),
-        &EXPECTED_PATHS.len(),
-        "path count must match the independent enumeration",
-    )?;
-    Ok(())
+    pretty_assertions::assert_eq!(observed, sorted, "compact paths must equal P exactly once");
+    assert_eq!(
+        extension.context().commands.len(),
+        EXPECTED_PATHS.len(),
+        "path count must match the independent enumeration"
+    );
 }
 
 #[rstest]

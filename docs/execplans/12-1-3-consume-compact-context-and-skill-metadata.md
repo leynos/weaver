@@ -1,6 +1,6 @@
 # Consume compact context and skill metadata (12.1.3)
 
-Status: COMPLETE (2026-12-19)
+Status: COMPLETE (2026-12-20)
 
 ## Purpose / big picture
 
@@ -101,23 +101,31 @@ request or a green check alone does not authorize implementation.
     restores the clean copy and sees both `agent-context.json` and `weaver.1`;
     it exercises pilot-record refusal rather than an invalid skill-manifest
     refusal. The nextest follow-up put `compact_build_gate` in the
-    `nested-cargo-builds` serial group with its own 1,440-second override and
-    raised the whole-run timeout to 29 minutes; the developers' guide records
-    why it has no warm-up script. The review repair then set explicit
-    `cargo-wait-timeout` budgets on every `generate-coverage` step (2,800
-    seconds on the test-running steps and 1,800 seconds on the build-only
-    warm-up), sized against the 29-minute whole-run timeout, nextest's
-    grace period, cold-build and report-phase allowances, and raised the
-    coverage job ceilings to 75, 75 and 50 minutes with their recorded
-    outside work or allowance and the shared-actions safety margin beside
-    them. A
+    `nested-cargo-builds` serial group with its own override and raised the
+    whole-run timeout; the developers' guide records why it has no warm-up
+    script. The 2026-12-19 review repair set explicit `cargo-wait-timeout`
+    budgets on every `generate-coverage` step and raised the coverage job
+    ceilings to 75, 75 and 50 minutes with their recorded outside work or
+    allowance and the shared-actions safety margin beside them. The
+    2026-12-20 reassessment repair then raised the build gate's override to
+    fifteen 120-second periods (1,800 s) and the whole-run timeout to 35
+    minutes, sized the test-running watchdogs to 3,100 s, and bounded both
+    nested `cargo check` invocations and setup with one 29-minute test-body
+    deadline inside that allowance. The test now keeps nested commands in the
+    test process group so nextest termination reaches them, skips only the
+    active target subtree during recursive copying, and restores
+    `pretty_assertions` diagnostics for path and parsed JSON comparisons. A
     focused `cargo nextest run -p weaver-cli --test compact_build_gate` passed
-    in 1,282.82 s on the final tree under shared admission contention (log
+    in 1,282.82 s on the preceding tree under shared admission contention (log
     `/tmp/nextest-compact-build-gate-12-1-3-final.out`). On the follow-up
     tree, `make test-workflow-contracts` passed 181 tests, and
     `make check-fmt`, `make markdownlint` (including spelling),
     `make nixie`, `cs delta --error-on-warnings` and `git diff --check`
-    exit 0.
+    exit 0. After the final split-module refactor, `make lint` (log
+    `/tmp/lint-weaver-12-1-3-review13.out`) and `make test TEST_CMD=test` (log
+    `/tmp/test-weaver-12-1-3-review13.out`) exited 0 with 2,099 passed, 0
+    failed and 15 ignored; the four `compact_build_gate` tests passed in
+    435.94 s.
 
 ## Context and orientation
 
@@ -445,50 +453,54 @@ main), excluding `docs/execplans/**`:
 
 - Configuration: 5 lines for `crates/weaver-cli/Cargo.toml`, 104 lines
   (89 additions, 15 deletions) of `Cargo.lock` churn from the new
-  `cargo-orthohelp` build and dev edge plus `camino` and `googletest`, 39 lines
-  (30 additions, 9 deletions) for `.config/nextest.toml`, and 39 lines across
+  `cargo-orthohelp` build and dev edge plus `camino` and `googletest`, 41 lines
+  (32 additions, 9 deletions) for `.config/nextest.toml`, and 39 lines across
   the two coverage workflows (15 lines for `ci.yml`, 24 for `coverage-main.yml`
   for the explicit watchdog budgets and raised ceilings), within the 300-line
   base and 300-line contingency budget, and five of five files.
-- Documentation: 194 lines (163 additions, 31 deletions) over five files —
+- Documentation: 196 lines (165 additions, 31 deletions) over five files —
   `docs/weaver-design.md`, `docs/developers-guide.md`,
   `docs/orthoconfig-consumer-boundary.toml`, its generated `.md` matrix, and
   `docs/roadmap.md` — within the 180 + 120 budget and the six-file allowance.
 - Snapshots: two compact documents of 217 and 236 lines plus ten focused
   error-diagnostic snapshots of 50 lines total (503 total over 12 files), which
   is **203 lines over** the 300-line contingency.
-- Code excluding snapshots: 4,344 additions and 54 deletions (4,398 total)
-  over 32 files against the 900-line, 18-file limit. That is **3,498 lines
-  over** the code budget and **14 files over** the file allowance. Taking
-  snapshots in the same pool, 4,901 lines over 44 files are **3,701 lines and
-  26 files over** the 900 + 300 = 1,200 budget.
+- Code excluding snapshots: 4,758 additions and 54 deletions (4,812 total)
+  over 35 files against the 900-line, 18-file limit. That is **3,912 lines
+  over** the code budget and **17 files over** the file allowance. Taking
+  snapshots in the same pool, 5,315 lines over 47 files are **4,115 lines and
+  29 files over** the 900 + 300 = 1,200 budget.
 
 Production code is 1,166 additions and 53 deletions (1,219 total) over 15
 files: the compact-context modules, the shared `support` fixture and
 `support/assertions` helpers, build-script wiring, the private
 `CommandNameStyle`, the neutral `write_generated_file` rename, and small
-touch-ups in `command.rs` and `lib.rs`. Test code is 3,178 additions and 1
-deletion over 17 files: `projection_tests`, `claim_tests`, `property_tests`,
+touch-ups in `command.rs` and `lib.rs`. Test code is 3,592 additions and 1
+deletion over 20 files: `projection_tests`, `claim_tests`, `property_tests`,
 `control_tests`, `completeness_tests`, `error_tests`, the moved projection
 tests, the integration target and its artefact/scenario/world modules, the
 feature file, two small invocation style helpers, the cargo-driven
-`compact_build_gate` integration test, and the workflow-contract
-spawning-binary tuple. The 2026-12-18 hosted assessment required the
-integration-target scenarios, named scenario bindings, linked snapshot,
-deeper-path and injected-registry controls, and direct artefact comparisons;
-removing them would drop required verification obligations. The follow-up
-assessment asked for an irrelevant-record proptest and the empty flag-subset
-case. The remainder of the repair was deduplicating the two registry controls
-into one parameterized case to satisfy CodeScene. The 2026-12-19 pre-merge
-repair added direct completeness-guard and `debug_assert!` tests, rewrote
-fixture-only assertions, and added the focused error-diagnostic snapshots; its
-follow-up added the cargo-driven build-gate test, the nextest configuration and
-documentation, and corrected the remaining design and plan contradictions.
-Together these changes shifted the cumulative accounting by 648 code lines
-(additions plus deletions), 50 snapshot lines, 34 configuration lines and 81
-documentation lines. The 2026-12-19 hosted review repair then shifted it by a
-further 476 code lines (114 in the compact-context production/helper modules
-and 362 in tests), 44 configuration lines and 20 documentation lines.
+`compact_build_gate` integration target split across its main, workspace,
+runner and outputs modules, and the workflow-contract spawning-binary tuple.
+The 2026-12-18 hosted assessment required the integration-target scenarios,
+named scenario bindings, linked snapshot, deeper-path and injected-registry
+controls, and direct artefact comparisons; removing them would drop required
+verification obligations. The follow-up assessment asked for an
+irrelevant-record proptest and the empty flag-subset case. The remainder of the
+repair was deduplicating the two registry controls into one parameterized case
+to satisfy CodeScene. The 2026-12-19 pre-merge repair added direct
+completeness-guard and `debug_assert!` tests, rewrote fixture-only assertions,
+and added the focused error-diagnostic snapshots; its follow-up added the
+cargo-driven build-gate test, the nextest configuration and documentation, and
+corrected the remaining design and plan contradictions. Together these changes
+shifted the cumulative accounting by 648 code lines (additions plus deletions),
+50 snapshot lines, 34 configuration lines and 81 documentation lines. The
+2026-12-19 hosted review repair then shifted it by a further 476 code lines
+(114 in the compact-context production/helper modules and 362 in tests), 44
+configuration lines and 20 documentation lines. The 2026-12-20 reassessment
+repair shifted the accounting by 414 code lines (test-side build-gate helpers
+and restored `pretty_assertions` diagnostics), 2 configuration lines and 2
+documentation lines.
 
 The plan mandates `rstest`, `proptest`, matcher-based findings assertions and
 `insta` coverage for this milestone; repository policy adds `rstest-bdd`
@@ -511,8 +523,9 @@ by cutting coverage. The 2026-12-18 reassessment repair round added 1,089 code
 lines and 236 snapshot lines; the 2026-12-19 pre-merge repair and its follow-up
 added 648 code lines, 50 snapshot lines, 34 configuration lines and 81
 documentation lines; the 2026-12-19 hosted review repair added 476 code lines,
-44 configuration lines and 20 documentation lines; no production line depends
-on the overrun.
+44 configuration lines and 20 documentation lines; the 2026-12-20 reassessment
+repair added 414 code lines, 2 configuration lines and 2 documentation lines;
+no production line depends on the overrun.
 
 ## Risks
 
@@ -590,10 +603,11 @@ tree would misstate both the path and the scope of validated inputs.
 
 A cargo-driven integration test now exercises the build-script refusal and
 ordering guarantee without adding a production seam.
-`crates/weaver-cli/tests/compact_build_gate.rs` copies the workspace into an
-isolated directory under `target/tmp`, duplicates `DEFINITIONS_GET` in the
-copied `READ_ONLY_COMMANDS`, and runs `cargo check -p weaver-cli` with a fresh
-isolated `CARGO_TARGET_DIR`. The copied build script fails with
+`crates/weaver-cli/tests/compact_build_gate/main.rs` and its sibling helper
+modules copy the workspace into an isolated directory under `target/tmp`,
+duplicate `DEFINITIONS_GET` in the copied `READ_ONLY_COMMANDS`, and run
+`cargo check -p weaver-cli` with a fresh isolated `CARGO_TARGET_DIR`. The
+copied build script fails with
 `PilotRecord { resource: "definitions", verb: "get", count: 2 }`, and the
 isolated target contains no `agent-context.json`, no `weaver.1` manual page,
 and no `generated-man` output. Restoring the clean registry in the same copy is
@@ -610,17 +624,23 @@ production checker boundary and by the focused `insta` snapshots in
 `error_tests.rs`, which the 2026-12-19 pre-merge report accepted. The test took
 93.5 s on CI with the warm compiler cache and 1,408.39 s locally under shared
 admission contention. `.config/nextest.toml` places it in `nested-cargo-builds`
-with a 1,440-second override and raises the whole-run timeout to 29 minutes;
-every coverage step sets an explicit `cargo-wait-timeout` above that timeout
-and its termination, cold-build and report allowances, with job ceilings above
-each watchdog window. A warm-up script cannot help because each execution
-creates and removes its own fresh target, which the developers' guide records
-as an explicit exception. The test uses `--locked --offline` so it performs no
-network access. The 2026-12-19 hosted review then asked for a deadline on the
-nested `cargo check` children (now killed with their process group on expiry,
-with the elapsed time in the failure), exclusion of the active target directory
-by path rather than only the name `target`, fallible shared test fixtures, and
-a fuller module docstring on the artefact tests.
+with a fifteen-period (1,800-second) override and raises the whole-run timeout
+to 35 minutes; the test-running coverage steps set a 3,100-second watchdog and
+the build-only warm-up 1,800 seconds, with job ceilings above each window. A
+warm-up script cannot help because each execution creates and removes its own
+fresh target, which the developers' guide records as an explicit exception. The
+test uses `--locked --offline` so it performs no network access. The 2026-12-19
+hosted review then asked for a deadline on the nested `cargo check` children,
+exclusion of the active target directory by path rather than only the name
+`target`, fallible shared test fixtures, and a fuller module docstring on the
+artefact tests. The 2026-12-20 reassessment repaired three remaining gaps: the
+nested commands stay in the test process group so nextest termination reaches
+them while expiry recursively kills their descendants; the copy skips only the
+active target subtree so a target beneath `crates` does not hide the workspace
+members; and `pretty_assertions` supplies the path and parsed JSON comparison
+diagnostics required by the verification plan. Short regression tests cover
+deadline tree cleanup, process-group inheritance, and the nested target
+exclusion.
 
 ## Decision log
 
@@ -677,13 +697,23 @@ a fuller module docstring on the artefact tests.
   support module stays clear of CodeScene's string-heavy argument threshold.
   The artefact tests also gained a fuller module docstring.
 - 2026-12-19. Put `compact_build_gate` in the `nested-cargo-builds` serial group
-  with a 1,440-second override and raise the whole-run timeout to 29 minutes.
+  with an initial 1,440-second override and raised 29-minute whole-run timeout.
   Set every coverage step's `cargo-wait-timeout` explicitly above that timeout
   and its termination, cold-build and report allowances, and keep each job
   ceiling above its watchdog window, recorded outside work or allowance, and a
   stated safety margin. Do not add a warm-up script for it: every execution
   creates and removes its own fresh target, so a warm-up cannot prepare the
   timed run and would only repeat the cold build.
+- 2026-12-20. Size the whole-test allowance above the nested deadlines instead
+  of equating them: `compact_build_gate` now has fifteen 120-second periods
+  (1,800 s), the whole-run timeout is 35 minutes, and the test-running coverage
+  watchdogs are 3,100 s. Both nested checks and setup share one 29-minute
+  test-body deadline inside that allowance. Nested commands inherit the test
+  process group so nextest termination reaches Cargo and its compilers, while
+  the deadline path enumerates and kills descendants. The workspace copy skips
+  only the active target subtree at any depth, preserving sibling workspace
+  sources. Restore `pretty_assertions` for path and parsed JSON comparison
+  diagnostics.
 
 ## Outcomes & retrospective
 

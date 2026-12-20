@@ -152,7 +152,7 @@ Some tests start a child `cargo` or `rustc` of their own: the `weaver-docs-gate`
 `load_manifest` binary runs the renderer example through `cargo`; the
 `compile_time` binaries (`weaver-config`, `weaver-docs-gate`, `weaver-plugins`
 and `weaverd`, each with its own warm-up script) build fixtures; and
-`crates/weaver-cli/tests/compact_build_gate.rs` copies the workspace under
+`crates/weaver-cli/tests/compact_build_gate/main.rs` copies the workspace under
 `target/tmp` and runs `cargo check --locked --offline -p weaver-cli` in a fresh
 isolated `CARGO_TARGET_DIR`. Run beside each other they contend for Cargo's
 package-cache and build-directory locks, and a cold build then looks like a
@@ -161,11 +161,11 @@ hang. `.config/nextest.toml` therefore puts those binaries in the
 a longer allowance than the default:
 
 - The default profile warns after 60 seconds and terminates a test after 180
-  seconds (three periods), and the whole run after 29 minutes. Every coverage
-  step sets `cargo-wait-timeout` explicitly: 2,800 seconds on the test-running
-  steps, sized above the 29-minute whole-run timeout plus nextest's 10-second
+  seconds (three periods), and the whole run after 35 minutes. Every coverage
+  step sets `cargo-wait-timeout` explicitly: 3,100 seconds on the test-running
+  steps, sized above the 35-minute whole-run timeout plus nextest's 10-second
   grace period, a 60-second safety margin, a 600-second cold build and a
-  300-second report phase (2,710 seconds required), and 1,800 seconds on the
+  300-second report phase (3,070 seconds required), and 1,800 seconds on the
   build-only warm-up. The coverage jobs' 50- and 75-minute ceilings sit above
   their watchdog windows, the recorded outside work or allowance, and the
   shared-actions fifteen-minute safety margin, so nextest or the watchdog
@@ -173,9 +173,11 @@ a longer allowance than the default:
 - The `nested-cargo-builds` group terminates after 600 seconds (five 120-second
   periods). On CI the slowest trybuild and renderer tests took 26, 39 and 85
   seconds; an instrumented from-scratch build is slower. `compact_build_gate`
-  has its own override in the same group with twelve 120-second periods (1,440
+  has its own override in the same group with fifteen 120-second periods (1,800
   seconds): it took 93.5 seconds on CI with a warm compiler cache and 1,408
-  seconds locally under shared admission contention.
+  seconds locally under shared admission contention. The test bounds both
+  nested checks and setup with a 29-minute deadline inside that allowance and
+  keeps them in its own process group so nextest termination reaches them.
 
 The end-to-end binaries can also run `cargo build` to find the `weaver` binary,
 but only when it is missing and at most once per process, so they stay in the
@@ -201,7 +203,7 @@ trybuild build directory survives across invocations, it also needs a warm-up:
 - `compact_build_gate` is the exception: every execution creates and removes
   its own fresh isolated target, so a warm-up execution cannot prepare the
   timed run's target and would only repeat the cold build. It therefore has no
-  setup script; its 1,440-second override allowance bounds its cold build
+  setup script; its 1,800-second override allowance bounds its cold build
   directly.
 
 Each warm-up script has its own allowance of 300 seconds per period and
