@@ -13,6 +13,8 @@ mod fake_daemon;
 mod fixture_files;
 #[path = "support/fixture_io.rs"]
 mod fixture_io;
+#[path = "terminal_contexts/json_matrix.rs"]
+mod json_matrix;
 #[path = "terminal_contexts/pager/mod.rs"]
 mod pager;
 #[path = "terminal_contexts/progress.rs"]

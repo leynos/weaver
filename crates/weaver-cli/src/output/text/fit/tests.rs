@@ -213,70 +213,109 @@ proptest! {
     }
 }
 
-/// Asserts the stated `window` contract for one input.
-fn assert_window_contract(widths: &[usize], focus: usize, limit: usize) {
-    let range = window(widths, focus, limit);
-
-    assert!(
-        range.start <= focus && focus <= range.end,
-        "window {range:?} must contain focus {focus} for widths {widths:?}"
-    );
-    assert!(
-        range.end <= widths.len(),
-        "window {range:?} must stay inside {widths:?}"
-    );
-    assert!(
-        sum(widths, &(range.start..focus)) < limit,
-        "pieces before focus plus the caret must fit {limit}: {range:?}"
-    );
-    assert!(
-        sum(widths, &range) <= limit,
-        "window must fit {limit}: {range:?}"
-    );
-    if focus < widths.len() {
-        assert!(
-            focus < range.end,
-            "focus {focus} must be visible in {range:?}"
-        );
+/// Reports whether `range` places or omits the focus incorrectly.
+fn focus_error(widths: &[usize], focus: usize, range: &Range<usize>) -> Option<String> {
+    if range.start > focus {
+        return Some(format!(
+            "window {range:?} starts after focus {focus} for widths {widths:?}"
+        ));
     }
-    if range.start > 0 {
-        assert_ne!(
-            widths.get(range.start).copied(),
-            Some(0),
-            "window must not start on a zero-width piece: {range:?}"
-        );
+    if focus > range.end || range.end > widths.len() {
+        return Some(format!(
+            "window {range:?} must contain focus {focus} and stay inside {widths:?}"
+        ));
     }
-
-    let total_all: usize = widths.iter().sum();
-    let before_all: usize = widths.get(..focus).map_or(0, |slice| slice.iter().sum());
-    if total_all <= limit && before_all < limit {
-        assert_eq!(
-            range,
-            0..widths.len(),
-            "the whole input fits with the caret: {widths:?}, focus {focus}, limit {limit}"
-        );
+    if focus < widths.len() && focus >= range.end {
+        return Some(format!("focus {focus} must be visible in {range:?}"));
     }
-    assert_no_wider_window_exists(widths, focus, limit, &range);
+    None
 }
 
-/// Asserts no range wider than `range` still satisfies every window clause.
-fn assert_no_wider_window_exists(
+/// Reports whether `range` exceeds the limit or misuses a zero-width piece.
+fn width_error(
     widths: &[usize],
     focus: usize,
     limit: usize,
     range: &Range<usize>,
-) {
+) -> Option<String> {
+    if sum(widths, &(range.start..focus)) >= limit {
+        return Some(format!(
+            "pieces before focus plus the caret must fit {limit}: {range:?}"
+        ));
+    }
+    if sum(widths, range) > limit {
+        return Some(format!("window must fit {limit}: {range:?}"));
+    }
+    if range.start > 0 && widths.get(range.start).copied() == Some(0) {
+        return Some(format!(
+            "window must not start on a zero-width piece: {range:?}"
+        ));
+    }
+    None
+}
+
+/// Reports whether the whole input fits with the caret but `range` is shorter.
+fn whole_input_error(
+    widths: &[usize],
+    focus: usize,
+    limit: usize,
+    range: &Range<usize>,
+) -> Option<String> {
+    let total_all: usize = widths.iter().sum();
+    let before_all: usize = widths.get(..focus).map_or(0, |slice| slice.iter().sum());
+    let fits_with_caret = total_all <= limit && before_all < limit;
+    if fits_with_caret && *range != (0..widths.len()) {
+        return Some(format!(
+            "the whole input fits with the caret: {widths:?}, focus {focus}, limit {limit}"
+        ));
+    }
+    None
+}
+
+/// Reports the first `window` contract violation for `range`, if any.
+fn window_contract_error(
+    widths: &[usize],
+    focus: usize,
+    limit: usize,
+    range: &Range<usize>,
+) -> Option<String> {
+    if let Some(reason) = focus_error(widths, focus, range) {
+        return Some(reason);
+    }
+    if let Some(reason) = width_error(widths, focus, limit, range) {
+        return Some(reason);
+    }
+    if let Some(reason) = whole_input_error(widths, focus, limit, range) {
+        return Some(reason);
+    }
+    wider_window_exists(widths, focus, limit, range).then(|| {
+        format!(
+            "a strict superset satisfies every clause for {range:?}, focus {focus}, limit \
+             {limit}, widths {widths:?}"
+        )
+    })
+}
+
+/// Reports whether a range wider than `range` still satisfies every clause.
+fn wider_window_exists(widths: &[usize], focus: usize, limit: usize, range: &Range<usize>) -> bool {
     for start in 0..=range.start {
         for end in range.end..=widths.len() {
             if start == range.start && end == range.end {
                 continue;
             }
-            assert!(
-                !candidate_satisfies_contract(widths, focus, limit, start..end),
-                "strict superset {start}..{end} satisfies every clause for {range:?}, focus \
-                 {focus}, limit {limit}, widths {widths:?}"
-            );
+            if candidate_satisfies_contract(widths, focus, limit, start..end) {
+                return true;
+            }
         }
+    }
+    false
+}
+
+/// Asserts the stated `window` contract for one input.
+fn assert_window_contract(widths: &[usize], focus: usize, limit: usize) {
+    let range = window(widths, focus, limit);
+    if let Some(reason) = window_contract_error(widths, focus, limit, &range) {
+        panic!("{reason}");
     }
 }
 
@@ -324,13 +363,20 @@ fn window_cases(
 }
 
 /// A negative control: a window that starts on a detached combining mark is
-/// rejected by the contract.
+/// rejected by the contract checker.
 #[test]
 fn a_detached_combining_mark_fails_the_contract() {
     let widths = vec![2, 0, 2];
     let faulty = 1..3;
-    assert_eq!(widths.get(faulty.start).copied(), Some(0));
-    assert_ne!(window(&widths, 2, 3), faulty);
+    assert!(
+        window_contract_error(&widths, 2, 3, &faulty).is_some(),
+        "a window starting on a zero-width piece must fail the checker"
+    );
+    let valid = window(&widths, 2, 3);
+    assert!(
+        window_contract_error(&widths, 2, 3, &valid).is_none(),
+        "the production window must satisfy the checker"
+    );
 }
 
 proptest! {

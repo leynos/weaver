@@ -3358,18 +3358,24 @@ configuration access enter through the `Pager`, `SourceProvider`, and
 ### 28.2 Safe-text rule
 
 Every foreign string bound for a human terminal passes through
-`output::text::neutralize` or `neutralize_lines` before it can be written.
-Foreign strings include source lines, file paths from URIs, daemon payloads,
-configuration values echoed in errors, and diagnostics. A raw payload must not
-be formatted or concatenated into styled output directly: `SafeText` is the
-only type the document builder accepts, so bypassing neutralization requires
-changing the type, not just forgetting a call.
+`output::text::neutralize`, `neutralize_lines`, or (for streamed output)
+`StreamNeutralizer` before it can be written. Foreign strings include source
+lines, file paths from URIs, daemon payloads, configuration values echoed in
+errors, and diagnostics. A raw payload must not be formatted or concatenated
+into styled output directly: `SafeText` is the only type the document builder
+accepts, so bypassing neutralization requires changing the type, not just
+forgetting a call.
 
 Neutralization replaces unsafe scalars with visible `<U+XXXX>` spellings,
 except for line feeds and the bounded SGR sequences painted last by
 `Document::paint`. Tabs expand to four-cell stops. Formatted messages are
 neutralized again before writing, because a localizer or interpolated value may
 introduce unsafe characters.
+
+Streamed daemon output uses `output::text::StreamNeutralizer`, which carries
+the running column, zero-width run, and pending CRLF state across message
+chunks and writes bounded buffers without building a `SafeText` piece table.
+Complete lines still use `neutralize` or `neutralize_lines`.
 
 ### 28.3 Adding a message
 

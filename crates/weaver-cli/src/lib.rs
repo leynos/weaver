@@ -158,7 +158,7 @@ where
     W: Write,
     E: Write,
 {
-    let mut pager = terminal::pager::ProcessPager;
+    let mut pager = terminal::pager::ProcessPager::from_environment(&mockable::DefaultEnv);
     runner::run_with_loader(args, io, &OrthoConfigLoader, &mut pager)
 }
 

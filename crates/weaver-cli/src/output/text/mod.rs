@@ -26,10 +26,14 @@
 
 mod classify;
 mod fit;
+mod stream;
 
 use std::ops::Range;
 
-pub(crate) use self::fit::{window, wrap};
+pub(crate) use self::{
+    fit::{window, wrap},
+    stream::StreamNeutralizer,
+};
 
 /// Number of cells a tab advances to.
 ///

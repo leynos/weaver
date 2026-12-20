@@ -708,6 +708,24 @@ pager exits abnormally, Weaver prints one line naming `--no-pager` and does not
 repeat the output. A pager that closes its input early is treated as delivered.
 The pager outcome never changes Weaver's exit status.
 
+A definitions payload the parser does not recognise is shown through the human
+renderer's fallback. Weaver writes the localized one-line notice identified by
+`weaver-render-payload-malformed` to standard error (the English text is
+`Could not parse the definitions payload; showing its neutralized text.`) and
+uses the neutralized payload as the result. The fallback preserves the daemon's
+exit status; it is not an error in itself.
+
+Human definitions output is collected before rendering, up to 16 MiB. If the
+collected payload crosses that cap, the text held so far and the overflowing
+chunk are written to standard output neutralized, and the remaining chunks
+stream neutralized without paging; no text is dropped. One daemon response line
+larger than 64 MiB is rejected in this mode with the error
+`failed to read response from daemon: daemon response line exceeds the 64 MiB
+limit`.
+These limits apply only to human definitions rendering: `--output json`,
+including `--output auto` when standard output is redirected, forwards the
+daemon payload unchanged and is not subject to them.
+
 Example JSONL envelope:
 
 ```json

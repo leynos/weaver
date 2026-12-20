@@ -151,9 +151,13 @@ environment, which overrides the configuration file; only the command-line
 `--output json`, and `--output auto` when standard output is redirected, still
 forward the daemon payload unchanged; the daemon request is unchanged. Scripts
 that parse the default human output should pass `--plain` or `--output json`.
-Paging uses `PAGER` (split on whitespace without a shell), defaults to `less`,
-and sends `LESS=FRX` when `LESS` is unset; `--no-pager`, `NO_COLOR`, and
-`WEAVER_NO_PAGER` are honoured.
+Human definitions rendering also holds up to 16 MiB before rendering, rejects a
+single daemon response line above 64 MiB, and replaces a malformed payload with
+neutralized text plus a localized notice; scripts that need the raw payload for
+large or malformed answers should pass `--output json`. Paging uses `PAGER`
+(split on whitespace without a shell), defaults to `less`, and sends `LESS=FRX`
+when `LESS` is unset; `--no-pager`, `NO_COLOR`, and `WEAVER_NO_PAGER` are
+honoured.
 
 See [Human presentation for `definitions get`][presentation] in the user's
 guide for the full rules and examples.
