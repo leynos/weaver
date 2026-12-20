@@ -7,7 +7,7 @@
 
 use unicode_width::UnicodeWidthStr;
 
-use super::helpers::{RecordingSources, definition, policy, render_with};
+use super::helpers::{RecordingSources, definition, policy, render_document, render_with};
 
 /// Returns a length one byte below the source read cap.
 fn near_limit_length() -> usize {
@@ -149,4 +149,67 @@ fn bounded_width_mixed_line_wraps_into_short_lines() {
         "every mixed scalar is retained across segments"
     );
     assert!(!output.contains('\t'), "tabs are expanded before wrapping");
+}
+
+/// A near-limit tab-heavy line wraps at a bounded width without retaining
+/// per-line span records.
+#[test]
+fn near_limit_tab_line_wraps_at_bounded_width_without_retaining_lines() {
+    let length = near_limit_length();
+    let source = mixed_source("\t", length);
+    let sources = RecordingSources::new(&[("/work/tabs.rs", Ok(source.as_str()))]);
+
+    let document = render_document(
+        &[definition("file:///work/tabs.rs", 1, 1)],
+        policy(true, false, Some(20)),
+        &sources,
+    );
+    let retained = document.retained_heap_bytes();
+    let output = document.into_paint(false);
+    assert!(output.is_ascii(), "every wrapped byte is ASCII");
+
+    let prefix = "Source line 1 (definition): ";
+    let expanded = length
+        .checked_mul(4)
+        .expect("the expanded line fits in usize");
+    let total_cells = prefix.width().saturating_add(expanded);
+    let expected_source_lines = 1usize.saturating_add(total_cells.saturating_sub(20).div_ceil(18));
+
+    let mut source_started = false;
+    let mut source_lines = 0usize;
+    let mut source_bytes = 0usize;
+    for line in output.lines() {
+        assert!(
+            line.len() <= 20,
+            "wrapped line exceeds 20 columns: {line:?}"
+        );
+        if !source_started && line.starts_with("Source") {
+            source_started = true;
+        }
+        if source_started {
+            source_lines = source_lines.saturating_add(1);
+            source_bytes = source_bytes.saturating_add(line.len());
+        }
+    }
+    assert!(source_started, "the spoken source line is present");
+    assert_eq!(
+        source_lines, expected_source_lines,
+        "every wrapped source segment is emitted"
+    );
+    assert!(
+        source_lines > 3_000_000,
+        "the near-limit tab line wraps into millions of lines"
+    );
+    assert_eq!(
+        source_bytes,
+        total_cells.saturating_add(2 * (source_lines - 1)),
+        "every prefix byte, expanded space, and continuation indent is retained"
+    );
+    assert!(!output.contains('\t'), "tabs are expanded before wrapping");
+    assert!(
+        retained <= output.len().saturating_mul(2),
+        "retained document storage is proportional to the output: {retained} bytes for {} output \
+         bytes",
+        output.len()
+    );
 }

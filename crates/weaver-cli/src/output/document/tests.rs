@@ -86,7 +86,7 @@ fn end_non_empty_line_skips_blank_lines() {
     document.push_text(Role::Plain, SafeText::literal("b"));
     document.end_non_empty_line();
 
-    assert_eq!(document.lines().len(), 2);
+    assert_eq!(document.line_count(), 2);
     assert_eq!(document.paint(false), "a\nb\n");
 }
 

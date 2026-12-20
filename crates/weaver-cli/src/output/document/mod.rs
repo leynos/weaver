@@ -1,20 +1,24 @@
-//! A typed, layout-ready document and its unstyled painting.
+//! A typed document builder and its styled and unstyled painting.
 //!
-//! The renderer composes a [`Document`] instead of a string. Holding lines and
-//! spans as data is what lets colour be applied last: [`paint`] walks the
-//! document and emits either plain text or, when asked, styling sequences
-//! around known roles. Erasing those sequences therefore recovers the plain
-//! output exactly, which is the `INV-ERASE` obligation.
+//! The renderer appends role-tagged [`SafeText`] to a [`Document`] instead of
+//! formatting strings. Keeping roles on the way in is what lets colour be
+//! emitted for known roles and then erased to recover the plain output exactly,
+//! which is the `INV-ERASE` obligation.
+//!
+//! A document paints each span into one buffer as it arrives, so wrapping a
+//! near-limit plain line retains the output text rather than millions of line
+//! and span records. [`Document::paint`] and [`Document::into_paint`] return
+//! either the styled buffer or its SGR-erased copy.
 //!
 //! A document contains only [`SafeText`], so no path through this module can
 //! place an unsafe scalar on a terminal.
 //!
 //! ```text
-//! use weaver_cli::output::document::{Document, Line, Span};
+//! use weaver_cli::output::document::{Document, Role};
 //! use weaver_cli::output::text::SafeText;
 //!
 //! let mut document = Document::default();
-//! document.push(Span::new(Role::Plain, SafeText::literal("hello")));
+//! document.push_text(Role::Plain, SafeText::literal("hello"));
 //! document.end_line();
 //!
 //! assert_eq!(document.paint(false), "hello\n");
@@ -66,95 +70,67 @@ impl Role {
     }
 }
 
-/// One run of safe text with the role that gives it meaning.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Span {
-    /// Meaning of the text.
-    role: Role,
-    /// Text and its measured pieces.
-    text: SafeText,
-}
-
-impl Span {
-    /// Pairs `text` with `role`.
-    pub(crate) const fn new(role: Role, text: SafeText) -> Self { Self { role, text } }
-}
-
-/// Paints `span`, closing `open_role` and opening the span's role when they
-/// differ, and returns the role left open.
-fn paint_span(output: &mut String, open_role: Option<Role>, span: &Span) -> Option<Role> {
-    if open_role == Some(span.role) {
-        output.push_str(span.text.as_str());
-        return open_role;
-    }
-    if let Some(previous) = open_role {
-        output.push_str(previous.closing());
-    }
-    output.push_str(span.role.opening());
-    output.push_str(span.text.as_str());
-    Some(span.role)
-}
-
-/// One output line: the spans that compose it.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub(crate) struct Line {
-    /// Spans in display order.
-    spans: Vec<Span>,
-}
-
-impl Line {
-    /// Appends every span of this line to `output`.
-    ///
-    /// Adjacent spans of the same role share one opening and one reset, so a
-    /// caret and its label are one styled run and the visible text between
-    /// them stays contiguous.
-    fn paint_into(&self, output: &mut String, styled: bool) {
-        if !styled {
-            for span in &self.spans {
-                output.push_str(span.text.as_str());
-            }
-            return;
-        }
-        let mut open_role: Option<Role> = None;
-        for span in &self.spans {
-            open_role = paint_span(output, open_role, span);
-        }
-        if let Some(role) = open_role {
-            output.push_str(role.closing());
-        }
-    }
-
-    /// Reports whether the line has no spans.
-    #[cfg(test)]
-    const fn is_empty(&self) -> bool { self.spans.is_empty() }
-}
-
-/// An ordered list of lines ready to paint.
+/// An append-only output document with role-tagged safe text.
 ///
-/// Building is append-only so a layout can be composed top to bottom without
-/// revisiting earlier lines, and so the caret line can be inserted as soon as
-/// its source line is known.
+/// Spans are painted into a single styled buffer as they are appended. Adjacent
+/// spans of the same role share one opening and one reset, so a caret and its
+/// label are one styled run and the visible text between them stays contiguous.
+/// Unstyled painting erases the role sequences, so the plain text is recovered
+/// without retaining per-line span records.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Document {
-    /// Completed lines.
-    lines: Vec<Line>,
-    /// The line currently being built.
-    current: Line,
+    /// Styled output accumulated so far, including line feeds.
+    styled: String,
+    /// Role currently open on the active line.
+    open_role: Option<Role>,
+    /// Whether any non-plain role has opened, so the styled buffer carries SGR.
+    has_styling: bool,
+    /// Whether the active line has received at least one span.
+    #[cfg(test)]
+    current_line_has_spans: bool,
+    /// Number of completed lines, including empty ones.
+    #[cfg(test)]
+    line_count: usize,
+    /// Number of completed lines that received at least one span.
+    #[cfg(test)]
+    non_empty_line_count: usize,
 }
 
 impl Document {
-    /// Appends a span to the current line.
-    pub(crate) fn push(&mut self, span: Span) { self.current.spans.push(span); }
-
     /// Appends safe text with `role` to the current line.
-    pub(crate) fn push_text(&mut self, role: Role, text: SafeText) {
-        self.push(Span::new(role, text));
+    ///
+    /// Accepts owned or borrowed safe text, so hot wrapping loops can reuse one
+    /// continuation indent without allocating per line.
+    pub(crate) fn push_text(&mut self, role: Role, text: impl AsRef<SafeText>) {
+        if self.open_role != Some(role) {
+            if let Some(previous) = self.open_role {
+                self.styled.push_str(previous.closing());
+            }
+            self.styled.push_str(role.opening());
+            self.open_role = Some(role);
+        }
+        self.styled.push_str(text.as_ref().as_str());
+        self.has_styling |= role != Role::Plain;
+        #[cfg(test)]
+        {
+            self.current_line_has_spans = true;
+        }
     }
 
     /// Ends the current line, recording it even when it is empty.
     pub(crate) fn end_line(&mut self) {
-        let line = std::mem::take(&mut self.current);
-        self.lines.push(line);
+        if let Some(role) = self.open_role.take() {
+            self.styled.push_str(role.closing());
+        }
+        self.styled.push('\n');
+        #[cfg(test)]
+        {
+            self.line_count += 1;
+            if self.current_line_has_spans {
+                self.non_empty_line_count += 1;
+            }
+            self.current_line_has_spans = false;
+        }
     }
 
     /// Ends the current line only when it has content.
@@ -163,44 +139,73 @@ impl Document {
     /// line behind, such as a summary that is omitted on a narrow terminal.
     #[cfg(test)]
     pub(crate) fn end_non_empty_line(&mut self) {
-        if !self.current.is_empty() {
+        if self.current_line_has_spans {
             self.end_line();
         }
     }
 
-    /// Returns the completed lines.
+    /// Returns the number of completed lines, including empty ones.
     #[cfg(test)]
-    pub(crate) const fn lines(&self) -> &[Line] { self.lines.as_slice() }
+    pub(crate) const fn line_count(&self) -> usize { self.line_count }
 
-    /// Reports whether the document has no completed lines.
-    ///
-    /// `missing_const_for_fn` suggests `const`, but the check needs
-    /// `slice::get`, which is not yet a stable `const fn` on the pinned
-    /// toolchain, so the suggestion cannot be taken.
+    /// Reports whether the document has no completed non-empty lines.
     #[cfg(test)]
-    pub(crate) fn is_empty(&self) -> bool {
-        let mut index = 0;
-        while let Some(line) = self.lines.get(index) {
-            if !line.is_empty() {
-                return false;
-            }
-            index += 1;
-        }
-        true
-    }
+    pub(crate) const fn is_empty(&self) -> bool { self.non_empty_line_count == 0 }
+
+    /// Returns the heap capacity retained by the document's internal buffers.
+    ///
+    /// Used by resource regressions to check that wrapped output is bounded by
+    /// its painted text rather than per-line or per-span allocations.
+    #[cfg(test)]
+    pub(crate) const fn retained_heap_bytes(&self) -> usize { self.styled.capacity() }
 
     /// Paints the completed lines, styling them only when `styled` is set.
     ///
     /// A trailing line feed follows every line, including the last, so the
     /// caller's next write starts on a fresh line.
     pub(crate) fn paint(&self, styled: bool) -> String {
-        let mut output = String::new();
-        for line in &self.lines {
-            line.paint_into(&mut output, styled);
-            output.push('\n');
+        if styled || !self.has_styling {
+            self.styled.clone()
+        } else {
+            erase_sgr(&self.styled)
         }
-        output
     }
+
+    /// Consumes the document and returns its paint without copying the buffer.
+    ///
+    /// Styled output moves the accumulated buffer; unstyled output removes the
+    /// role SGR sequences when any were emitted.
+    pub(crate) fn into_paint(self, styled: bool) -> String {
+        if styled || !self.has_styling {
+            self.styled
+        } else {
+            erase_sgr(&self.styled)
+        }
+    }
+}
+
+/// Removes every role SGR sequence from `styled`, returning the plain text.
+///
+/// Only this module emits escape sequences, and [`SafeText`] neutralizes any
+/// scalar that could start one, so every ESC starts a well-formed SGR sequence.
+fn erase_sgr(styled: &str) -> String {
+    let mut plain = String::with_capacity(styled.len());
+    let mut rest = styled;
+    while let Some(start) = rest.find('\u{1b}') {
+        if let Some(prefix) = rest.get(..start) {
+            plain.push_str(prefix);
+        }
+        let Some(after) = rest.get(start..) else {
+            break;
+        };
+        let Some(offset) = after.find('m') else {
+            plain.push_str(after);
+            return plain;
+        };
+        rest = after.get(offset.saturating_add(1)..).unwrap_or_default();
+    }
+    plain.push_str(rest);
+    plain
 }
 
 #[cfg(test)]

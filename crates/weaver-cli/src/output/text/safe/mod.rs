@@ -171,3 +171,7 @@ impl SafeText {
         (piece_index, width_before)
     }
 }
+
+impl AsRef<Self> for SafeText {
+    fn as_ref(&self) -> &Self { self }
+}

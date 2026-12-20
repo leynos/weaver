@@ -210,12 +210,17 @@ pub(super) fn window_lines(text: &str, start: u32, end: u32) -> Vec<(u32, &str)>
 /// A definition whose source cannot be read still appears, with a localized
 /// note saying why, so the operator can see that the definition exists.
 pub(crate) fn render(definitions: &[DefinitionLocation], request: &RenderRequest<'_>) -> String {
+    compose(definitions, request).into_paint(request.policy.styled)
+}
+
+/// Composes `definitions` into a document before painting.
+fn compose(definitions: &[DefinitionLocation], request: &RenderRequest<'_>) -> Document {
     let layout = Layout::new(request.localizer, request.policy);
     let mut document = Document::default();
     if definitions.is_empty() {
         let message = messages::render(layout.localizer, Message::NoneFound);
         push_wrapped_line(&mut document, Role::Plain, &message, &layout);
-        return document.paint(request.policy.styled);
+        return document;
     }
     let prepared = Prepared::build(definitions, request.sources);
     push_count(&mut document, prepared.entries.len(), &layout);
@@ -227,7 +232,7 @@ pub(crate) fn render(definitions: &[DefinitionLocation], request: &RenderRequest
         document.end_line();
         context::push_context(&mut document, &prepared, &layout);
     }
-    document.paint(request.policy.styled)
+    document
 }
 
 #[cfg(test)]
