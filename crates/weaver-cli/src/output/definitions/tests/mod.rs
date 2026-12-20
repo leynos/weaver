@@ -1,6 +1,7 @@
 //! Unit tests for the definitions renderer and its source-read contract.
 
 mod helpers;
+mod long_lines;
 
 use std::path::PathBuf;
 

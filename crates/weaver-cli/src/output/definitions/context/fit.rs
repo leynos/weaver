@@ -7,7 +7,7 @@
 //! keeps every fitted source line within the width bound.
 
 use super::{Frame, Glyphs};
-use crate::output::text::{SafeText, window};
+use crate::output::text::SafeText;
 
 /// Fits the target line to the width and returns the caret's cell offset.
 pub(super) fn fit_target_line(
@@ -15,7 +15,6 @@ pub(super) fn fit_target_line(
     column: u32,
     frame: Frame<'_, '_>,
 ) -> (SafeText, usize) {
-    let widths = crate::output::definitions::compose::widths_of(line);
     let focus = line.target_piece(column);
     let caret_cell = line.cell_offset(column);
     let Some(available) = frame.available() else {
@@ -24,14 +23,12 @@ pub(super) fn fit_target_line(
     if line.width() <= available && caret_cell.saturating_add(1) <= available {
         return (line.clone(), caret_cell);
     }
-    let range = window(&widths, focus, available.saturating_sub(2));
+    let range = line.window_around(focus, available.saturating_sub(2));
     let clip = Clip {
         left: range.start > 0,
-        right: range.end < widths.len(),
+        right: range.end < line.piece_count(),
     };
-    let before = widths
-        .get(range.start..focus)
-        .map_or(0, |pieces| pieces.iter().sum::<usize>());
+    let before = line.width_between(range.start..focus);
     let caret_column = usize::from(clip.left).saturating_add(before);
     let visible = assemble_window(line, range, clip, frame.glyphs);
     (visible, caret_column)
@@ -45,26 +42,13 @@ pub(super) fn clip_context(line: &SafeText, target_cell: usize, frame: Frame<'_,
     if line.width() <= available {
         return line.clone();
     }
-    let widths = crate::output::definitions::compose::widths_of(line);
-    let focus = focus_for_cell(&widths, target_cell);
-    let range = window(&widths, focus, available.saturating_sub(2));
+    let focus = line.piece_at_cell(target_cell);
+    let range = line.window_around(focus, available.saturating_sub(2));
     let clip = Clip {
         left: range.start > 0,
-        right: range.end < widths.len(),
+        right: range.end < line.piece_count(),
     };
     assemble_window(line, range, clip, frame.glyphs)
-}
-
-/// Returns the piece index covering `cell` in `widths`.
-fn focus_for_cell(widths: &[usize], cell: usize) -> usize {
-    let mut offset = 0usize;
-    for (index, width) in widths.iter().enumerate() {
-        if offset.saturating_add(*width) > cell {
-            return index;
-        }
-        offset = offset.saturating_add(*width);
-    }
-    widths.len()
 }
 
 /// Which sides of a windowed line are clipped.

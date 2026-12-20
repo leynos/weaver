@@ -37,7 +37,7 @@ use self::{
     },
 };
 use super::{RenderRequest, render};
-use crate::output::text::{Piece, neutralize, window};
+use crate::output::text::{neutralize, window};
 
 /// Converts a checker verdict into a proptest failure.
 fn ensure(verdict: Result<(), String>) -> Result<(), TestCaseError> {
@@ -111,10 +111,10 @@ proptest! {
 
         let safe = neutralize(&case.line);
         let cell = expected_caret_cell(&safe, case.column);
-        let widths: Vec<usize> = safe.pieces().iter().map(Piece::width).collect();
+        let widths: Vec<usize> = safe.pieces().map(|piece| piece.width()).collect();
         let target = usize::try_from(case.column.saturating_sub(1)).unwrap_or(usize::MAX);
         let mut focus = widths.len();
-        for (index, piece) in safe.pieces().iter().enumerate() {
+        for (index, piece) in safe.pieces().enumerate() {
             let units = piece.units();
             if units.start <= target && target < units.end {
                 focus = index;

@@ -91,7 +91,7 @@ fn truncate(text: &SafeText, columns: Option<u16>) -> SafeText {
     };
     let mut used = 0usize;
     let mut end = 0usize;
-    for (index, piece) in text.pieces().iter().enumerate() {
+    for (index, piece) in text.pieces().enumerate() {
         let next = used + piece.width();
         if next > limit {
             break;

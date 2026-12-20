@@ -12,6 +12,7 @@ use super::{
 };
 use crate::{
     AppError,
+    EMPTY_LINE_LIMIT,
     HostFacts,
     OutputContext,
     daemon_output::{
@@ -239,6 +240,32 @@ fn stderr_chunks_preserve_columns_zero_runs_and_crlf_state() {
     assert_eq!(stdout, "");
     let expected = format!("a   b{marks}<U+0301>\nb<U+000D>");
     assert_eq!(stderr, expected);
+}
+
+#[test]
+fn pending_stderr_carriage_return_flushes_before_empty_line_warning() {
+    let mut payload = stream_line_on("stderr", "diag\r");
+    payload.extend(std::iter::repeat_n(b'\n', EMPTY_LINE_LIMIT));
+
+    let (response, stdout, stderr) = run(
+        ScriptedReader::new([Script::Bytes(payload)]),
+        OutputMode::Human,
+        HostFacts::non_interactive(),
+    );
+
+    assert!(
+        matches!(response.status, Err(AppError::MissingExit)),
+        "the empty-line limit ends the response stream"
+    );
+    assert_eq!(stdout, "", "no stdout was produced");
+    assert_eq!(
+        stderr,
+        format!(
+            "diag<U+000D>Warning: received {EMPTY_LINE_LIMIT} consecutive empty lines from \
+             daemon; aborting.\n"
+        ),
+        "the pending escape must precede the warning"
+    );
 }
 
 #[test]

@@ -1,9 +1,13 @@
 //! Tests for safe-text construction and its structural invariants.
 
+use std::ops::Range;
+
 use proptest::prelude::*;
 use rstest::rstest;
 
 use super::*;
+
+mod compact;
 
 #[rstest]
 #[case::plain("plain", "plain")]
@@ -42,7 +46,7 @@ fn escaped_scalars_become_two_cell_pieces() {
     assert_eq!(safe.as_str(), "<U+001B>");
     assert_eq!(safe.width(), 8);
     assert!(
-        safe.pieces().iter().all(|piece| piece.width() <= 2),
+        safe.pieces().all(|piece| piece.width() <= 2),
         "an escape spelling never exceeds two cells"
     );
 }
@@ -51,7 +55,7 @@ fn escaped_scalars_become_two_cell_pieces() {
 fn pieces_partition_the_source_utf16_units() {
     let input = "a\tb\u{1b}c";
     let safe = neutralize(input);
-    let units: Vec<Range<usize>> = safe.pieces().iter().map(Piece::units).collect();
+    let units: Vec<Range<usize>> = safe.pieces().map(|piece| piece.units()).collect();
 
     assert_eq!(units.first().map(|range| range.start), Some(0));
     assert_eq!(
@@ -115,11 +119,11 @@ fn a_trailing_carriage_return_without_line_feed_is_neutralized() {
 fn literal_text_measures_and_keeps_pieces() {
     let safe = SafeText::literal("abc");
     assert_eq!(safe.width(), 3);
-    assert_eq!(safe.pieces().len(), 3, "one piece per scalar");
+    assert_eq!(safe.pieces().count(), 3, "one piece per scalar");
     assert!(!safe.is_empty());
 
     let empty = SafeText::literal("");
-    assert_eq!(empty.pieces().len(), 0, "an empty literal has no pieces");
+    assert_eq!(empty.piece_count(), 0, "an empty literal has no pieces");
 }
 
 /// A strategy over unsafe, zero-width, wide, and ordinary scalars.
@@ -193,7 +197,7 @@ proptest! {
         let safe = neutralize(&input);
         for piece in safe.pieces() {
             prop_assert!(piece.width() <= 2);
-            prop_assert!(!safe.piece_text(piece).contains('\n'));
+            prop_assert!(!safe.piece_text(&piece).contains('\n'));
         }
     }
 

@@ -34,6 +34,7 @@ use crate::{
     output::{
         delivery::CollectedDocument,
         messages::{self, Message},
+        text::StreamNeutralizer,
     },
     presentation::{
         ProgressMode,
@@ -174,6 +175,7 @@ fn next_message<R, W, E, S>(
     reader: &mut io::BufReader<R>,
     io: &mut IoStreams<'_, S, W, E>,
     line_limit: usize,
+    stderr_neutralizer: &mut StreamNeutralizer,
 ) -> Result<NextMessage, AppError>
 where
     R: io::Read,
@@ -193,7 +195,7 @@ where
             return Ok(NextMessage::Message(message));
         }
         consecutive_empty_lines += 1;
-        if check_empty_line_limit(consecutive_empty_lines, io)? {
+        if check_empty_line_limit(consecutive_empty_lines, io, stderr_neutralizer)? {
             return Ok(NextMessage::End);
         }
     }
@@ -214,7 +216,9 @@ where
 {
     let line_limit = response_line_limit(settings.mode);
     loop {
-        let NextMessage::Message(message) = next_message(reader, io, line_limit)? else {
+        let NextMessage::Message(message) =
+            next_message(reader, io, line_limit, &mut state.neutralizers.stderr)?
+        else {
             return Ok(None);
         };
         match message {

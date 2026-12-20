@@ -315,9 +315,13 @@ fn write_stream<W: Write>(stream: &mut W, payload: &str) -> Result<(), AppError>
 }
 
 /// Checks if the empty line limit has been reached and writes a warning if so.
+///
+/// A pending carriage return in `stderr_neutralizer` is finalized before the
+/// warning so the escape stays attached to the daemon text that produced it.
 fn check_empty_line_limit<W, E, S>(
     consecutive_empty_lines: usize,
     io: &mut IoStreams<'_, S, W, E>,
+    stderr_neutralizer: &mut StreamNeutralizer,
 ) -> Result<bool, AppError>
 where
     S: Read,
@@ -325,6 +329,9 @@ where
     E: Write,
 {
     if consecutive_empty_lines >= EMPTY_LINE_LIMIT {
+        stderr_neutralizer
+            .finish_to(&mut *io.stderr)
+            .map_err(AppError::ForwardResponse)?;
         writeln!(
             io.stderr,
             "Warning: received {EMPTY_LINE_LIMIT} consecutive empty lines from daemon; aborting."
