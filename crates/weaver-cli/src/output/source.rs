@@ -11,6 +11,7 @@ use std::{
 };
 
 use cap_std::fs::{Dir, Metadata, OpenOptions};
+use thiserror::Error;
 use url::Url;
 
 /// Largest source file the renderer reads.
@@ -20,34 +21,49 @@ use url::Url;
 /// size can be zero or stale.
 pub(crate) const MAX_SOURCE_BYTES: u64 = 16 * 1024 * 1024;
 
+/// Why a bounded source read failed.
+#[derive(Clone, Copy, Debug, Eq, Error, PartialEq)]
+pub(crate) enum SourceReadError {
+    /// The file could not be opened, inspected, or read.
+    #[error("the source file could not be read")]
+    Unreadable,
+    /// The path did not name a regular file.
+    #[error("the source path is not a regular file")]
+    NotRegular,
+    /// The file exceeded [`MAX_SOURCE_BYTES`].
+    #[error("the source file is too large")]
+    TooLarge,
+    /// The file contents were not valid UTF-8.
+    #[error("the source file is not valid UTF-8")]
+    NotUtf8,
+}
+
 /// Reads `path` as UTF-8 text within [`MAX_SOURCE_BYTES`].
 ///
 /// # Errors
 ///
-/// Returns a human-readable reason when the file cannot be opened, is not a
-/// regular file, exceeds the cap, is not valid UTF-8, or cannot be read. The
-/// reason is neutralized by the caller before it reaches a terminal.
-pub(crate) fn read_bounded(path: &Path) -> Result<String, String> {
-    let file =
-        open_read_only(path).ok_or_else(|| String::from("the source file could not be read"))?;
-    let metadata = file
-        .metadata()
-        .map_err(|_| String::from("the source file could not be read"))?;
+/// Returns the typed failure kind when the file cannot be opened or read, is
+/// not a regular file, exceeds the cap, or is not valid UTF-8. Callers map the
+/// kind without matching free-text phrases; the legacy renderer formats its
+/// display text at its boundary after neutralization.
+pub(crate) fn read_bounded(path: &Path) -> Result<String, SourceReadError> {
+    let file = open_read_only(path).ok_or(SourceReadError::Unreadable)?;
+    let metadata = file.metadata().map_err(|_| SourceReadError::Unreadable)?;
     if !is_regular(&metadata) {
-        return Err(String::from("the source path is not a regular file"));
+        return Err(SourceReadError::NotRegular);
     }
     if metadata.len() > MAX_SOURCE_BYTES {
-        return Err(String::from("the source file is too large"));
+        return Err(SourceReadError::TooLarge);
     }
 
     let mut buffer = Vec::new();
     file.take(MAX_SOURCE_BYTES + 1)
         .read_to_end(&mut buffer)
-        .map_err(|_| String::from("the source file could not be read"))?;
+        .map_err(|_| SourceReadError::Unreadable)?;
     if u64::try_from(buffer.len()).unwrap_or(u64::MAX) > MAX_SOURCE_BYTES {
-        return Err(String::from("the source file is too large"));
+        return Err(SourceReadError::TooLarge);
     }
-    String::from_utf8(buffer).map_err(|_| String::from("the source file is not valid UTF-8"))
+    String::from_utf8(buffer).map_err(|_| SourceReadError::NotUtf8)
 }
 
 /// Reports whether `metadata` describes a regular file.

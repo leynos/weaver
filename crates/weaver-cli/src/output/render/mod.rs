@@ -263,7 +263,7 @@ fn caret_offset(safe: &SafeText, column: u32) -> usize {
 fn read_source_content(path: &Path) -> SourceContent {
     match super::source::read_bounded(path) {
         Ok(text) => SourceContent::Text(text),
-        Err(reason) => SourceContent::Failed(reason),
+        Err(error) => SourceContent::Failed(error.to_string()),
     }
 }
 

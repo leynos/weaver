@@ -65,20 +65,69 @@ impl SourceProvider for FileSourceProvider {
     fn read(&self, path: &Path) -> Result<String, Unavailable> {
         match crate::output::source::read_bounded(path) {
             Ok(text) => Ok(text),
-            Err(reason) => Err(classify(&reason)),
+            Err(crate::output::source::SourceReadError::Unreadable) => Err(Unavailable::Unreadable),
+            Err(crate::output::source::SourceReadError::NotUtf8) => Err(Unavailable::NotUtf8),
+            Err(crate::output::source::SourceReadError::TooLarge) => Err(Unavailable::TooLarge),
+            Err(crate::output::source::SourceReadError::NotRegular) => Err(Unavailable::NotRegular),
         }
     }
 }
 
-/// Maps a `read_bounded` reason to its [`Unavailable`] outcome.
-///
-/// `read_bounded` returns a fixed set of phrases; anything unexpected is
-/// treated as unreadable rather than guessed at.
-fn classify(reason: &str) -> Unavailable {
-    match reason {
-        "the source file is not valid UTF-8" => Unavailable::NotUtf8,
-        "the source file is too large" => Unavailable::TooLarge,
-        "the source path is not a regular file" => Unavailable::NotRegular,
-        _ => Unavailable::Unreadable,
+#[cfg(test)]
+mod tests {
+    //! Mapping tests for filesystem source-read failures.
+
+    use cap_std::{ambient_authority, fs::Dir};
+    use tempfile::TempDir;
+
+    use super::{FileSourceProvider, SourceProvider, Unavailable};
+    use crate::output::source::MAX_SOURCE_BYTES;
+
+    /// Creates a throwaway directory and capability handle for one test.
+    fn fixture() -> (TempDir, Dir) {
+        let temp = tempfile::tempdir().expect("create a source fixture directory");
+        let dir = Dir::open_ambient_dir(temp.path(), ambient_authority())
+            .expect("open the source fixture directory");
+        (temp, dir)
+    }
+
+    #[test]
+    fn a_missing_path_is_unreadable() {
+        let (temp, _dir) = fixture();
+        let path = temp.path().join("missing.rs");
+        assert_eq!(FileSourceProvider.read(&path), Err(Unavailable::Unreadable));
+    }
+
+    #[test]
+    fn a_directory_is_not_a_regular_file() {
+        let (temp, dir) = fixture();
+        dir.create_dir("folder")
+            .expect("create a fixture directory");
+        let path = temp.path().join("folder");
+        assert_eq!(FileSourceProvider.read(&path), Err(Unavailable::NotRegular));
+    }
+
+    #[test]
+    fn a_file_over_the_cap_is_too_large() {
+        let (temp, dir) = fixture();
+        dir.write("huge.rs", b"").expect("create a fixture file");
+        let mut options = cap_std::fs::OpenOptions::new();
+        options.write(true);
+        let file = dir
+            .open_with("huge.rs", &options)
+            .expect("open the fixture file");
+        file.set_len(MAX_SOURCE_BYTES.saturating_add(1))
+            .expect("extend the fixture file");
+        let path = temp.path().join("huge.rs");
+        assert_eq!(FileSourceProvider.read(&path), Err(Unavailable::TooLarge));
+    }
+
+    #[test]
+    fn invalid_utf8_is_reported_as_not_utf8() {
+        let (temp, dir) = fixture();
+        dir.write("invalid.rs", [0xffu8, 0xfe])
+            .expect("write invalid UTF-8");
+        let path = temp.path().join("invalid.rs");
+        assert_eq!(FileSourceProvider.read(&path), Err(Unavailable::NotUtf8));
     }
 }
