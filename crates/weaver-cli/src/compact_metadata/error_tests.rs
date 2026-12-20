@@ -82,11 +82,13 @@ fn surface_error_renders_its_cause() {
 }
 
 #[test]
-fn skill_validation_error_renders_findings_without_argument_values() {
-    let linked = linked_claiming(&["uri", "unknown-flag"]);
+fn skill_validation_error_renders_findings_without_argument_values()
+-> Result<(), CompactContextError> {
+    let linked = linked_claiming(&["uri", "unknown-flag"])?;
     let error = check_skill_links(&linked, &[]).expect_err("an unknown flag must be reported");
 
     insta::assert_snapshot!("error_skill_validation", error.to_string());
+    Ok(())
 }
 
 #[test]

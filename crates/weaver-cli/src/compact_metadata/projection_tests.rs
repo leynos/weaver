@@ -19,6 +19,8 @@ use super::{
     serialize_context,
     support::{
         EXPECTED_PATHS,
+        ensure_condition,
+        ensure_eq,
         expected_paths,
         linked_claiming,
         pilot_path,
@@ -31,9 +33,10 @@ use crate::command_surface::{CommandSurfaceRecord, PILOT_COMMAND, ProviderPolicy
 
 #[rstest]
 fn compact_context_declares_every_invocation_path_once(
-    shipped_extension: WeaverCommandExtension<'_>,
-) {
-    let paths = shipped_extension.command_paths();
+    shipped_extension: Result<WeaverCommandExtension<'_>, CompactContextError>,
+) -> Result<(), CompactContextError> {
+    let extension = shipped_extension?;
+    let paths = extension.command_paths();
 
     // The bridge sorts by path, so comparing sorted sets proves completeness
     // and uniqueness without depending on traversal order.
@@ -42,45 +45,69 @@ fn compact_context_declares_every_invocation_path_once(
     let mut observed = paths.clone();
     observed.sort();
 
-    pretty_assertions::assert_eq!(observed, sorted, "compact paths must equal P exactly once");
-    assert_eq!(
-        shipped_extension.context().commands.len(),
-        EXPECTED_PATHS.len(),
-        "path count must match the independent enumeration"
-    );
+    ensure_eq(
+        &observed,
+        &sorted,
+        "compact paths must equal P exactly once",
+    )?;
+    ensure_eq(
+        &extension.context().commands.len(),
+        &EXPECTED_PATHS.len(),
+        "path count must match the independent enumeration",
+    )?;
+    Ok(())
 }
 
 #[rstest]
 fn compact_context_uses_invocation_tokens_not_display_labels(
-    shipped_extension: WeaverCommandExtension<'_>,
-) {
-    let path = pilot_path(&shipped_extension);
+    shipped_extension: Result<WeaverCommandExtension<'_>, CompactContextError>,
+) -> Result<(), CompactContextError> {
+    let extension = shipped_extension?;
+    let path = pilot_path(&extension)?;
 
-    assert_eq!(
-        path,
-        suffix(&["weaver", "definitions", "get"]),
-        "the nested pilot must occupy separate segments, not `definitions get`"
-    );
+    ensure_eq(
+        &path,
+        &suffix(&["weaver", "definitions", "get"]),
+        "the nested pilot must occupy separate segments, not `definitions get`",
+    )?;
+    Ok(())
 }
 
 #[rstest]
-fn compact_context_carries_the_upstream_envelope(shipped_extension: WeaverCommandExtension<'_>) {
-    let context = shipped_extension.context();
+fn compact_context_carries_the_upstream_envelope(
+    shipped_extension: Result<WeaverCommandExtension<'_>, CompactContextError>,
+) -> Result<(), CompactContextError> {
+    let extension = shipped_extension?;
+    let context = extension.context();
 
-    assert_eq!(context.schema_version, ORTHO_AGENT_CONTEXT_SCHEMA_VERSION);
-    assert_eq!(context.schema_version, "1");
-    assert_eq!(context.package, PACKAGE_NAME);
-    assert_eq!(
-        context.kind,
-        format!("{PACKAGE_NAME}.{AGENT_CONTEXT_KIND_SUFFIX}")
-    );
-    assert_eq!(context.kind, "weaver.agent_context");
+    ensure_eq(
+        &context.schema_version,
+        &ORTHO_AGENT_CONTEXT_SCHEMA_VERSION,
+        "the schema version matches the upstream constant",
+    )?;
+    ensure_eq(&context.schema_version, &"1", "the schema version is one")?;
+    ensure_eq(&context.package, &PACKAGE_NAME, "the package name matches")?;
+    let expected_kind = format!("{PACKAGE_NAME}.{AGENT_CONTEXT_KIND_SUFFIX}");
+    ensure_eq(
+        &context.kind,
+        &expected_kind,
+        "the kind matches the package suffix",
+    )?;
+    ensure_eq(
+        &context.kind,
+        &"weaver.agent_context",
+        "the wire kind is fixed",
+    )?;
+    Ok(())
 }
 
 #[rstest]
-fn compact_context_declares_the_pilot_arguments(shipped_extension: WeaverCommandExtension<'_>) {
-    let path = pilot_path(&shipped_extension);
-    let command = shipped_extension
+fn compact_context_declares_the_pilot_arguments(
+    shipped_extension: Result<WeaverCommandExtension<'_>, CompactContextError>,
+) -> Result<(), CompactContextError> {
+    let extension = shipped_extension?;
+    let path = pilot_path(&extension)?;
+    let command = extension
         .context()
         .commands
         .iter()
@@ -93,55 +120,70 @@ fn compact_context_declares_the_pilot_arguments(shipped_extension: WeaverCommand
         .filter_map(|input| input.long.as_deref().map(|long| (long, input.required)))
         .collect();
 
-    assert_eq!(options.get("uri"), Some(&true), "uri must be required");
-    assert_eq!(
-        options.get("position"),
-        Some(&true),
-        "position must be required"
-    );
+    ensure_eq(&options.get("uri"), &Some(&true), "uri must be required")?;
+    ensure_eq(
+        &options.get("position"),
+        &Some(&true),
+        "position must be required",
+    )?;
+    Ok(())
 }
 
 #[rstest]
 fn compact_context_excludes_passthrough_and_inactive_records(
-    shipped_extension: WeaverCommandExtension<'_>,
-) {
-    let paths = shipped_extension.command_paths();
+    shipped_extension: Result<WeaverCommandExtension<'_>, CompactContextError>,
+) -> Result<(), CompactContextError> {
+    let extension = shipped_extension?;
+    let paths = extension.command_paths();
     let rendered: Vec<String> = paths.iter().map(|path| path.join(" ")).collect();
 
-    assert!(
+    ensure_condition(
         !rendered
             .iter()
             .any(|path| path.contains("domain-operation")),
-        "the free-text daemon passthrough must not contribute a path: {rendered:?}"
-    );
-    assert!(
+        format!("the free-text daemon passthrough must not contribute a path: {rendered:?}"),
+    )?;
+    ensure_condition(
         !rendered.iter().any(|path| path.contains("references")),
-        "the metadata-only references record must not create a path: {rendered:?}"
-    );
-    assert!(
+        format!("the metadata-only references record must not create a path: {rendered:?}"),
+    )?;
+    ensure_condition(
         rendered
             .iter()
             .any(|path| path == "weaver daemon start" && path.split(' ').count() == 3),
-        "daemon management must keep separate segments: {rendered:?}"
-    );
+        format!("daemon management must keep separate segments: {rendered:?}"),
+    )?;
+    Ok(())
 }
 
 #[rstest]
 fn pilot_capability_is_attached_outside_the_generic_document(
-    shipped_extension: WeaverCommandExtension<'_>,
-) {
+    shipped_extension: Result<WeaverCommandExtension<'_>, CompactContextError>,
+) -> Result<(), CompactContextError> {
+    let extension = shipped_extension?;
     let capability = pilot_capability().expect("the pilot record must be unique");
 
-    assert_eq!(capability, "definition.get");
-    assert_eq!(shipped_extension.record().capability_id, capability);
-    assert_eq!(
-        shipped_extension.record().provider_policy,
-        ProviderPolicy::Auto
-    );
-    assert_eq!(
-        unique_pilot_record().expect("one match").capability_id,
-        capability
-    );
+    ensure_eq(
+        &capability,
+        &"definition.get",
+        "the pilot capability is definition.get",
+    )?;
+    ensure_eq(
+        &extension.record().capability_id,
+        &capability,
+        "the extension record carries the pilot capability",
+    )?;
+    ensure_eq(
+        &extension.record().provider_policy,
+        &ProviderPolicy::Auto,
+        "the pilot uses automatic provider policy",
+    )?;
+    ensure_eq(
+        &unique_pilot_record().expect("one match").capability_id,
+        &capability,
+        "the unique pilot record carries the pilot capability",
+    )?;
+    Ok(())
 }
 
 #[test]
@@ -202,10 +244,11 @@ fn shipped_compact_document_matches_its_snapshot() {
 /// a manifest field or command-claim change is visible without making the
 /// shipped snapshot depend on a fixture declaration.
 #[test]
-fn linked_compact_document_matches_its_snapshot() {
-    let linked = linked_claiming(&["uri", "position"]);
+fn linked_compact_document_matches_its_snapshot() -> Result<(), CompactContextError> {
+    let linked = linked_claiming(&["uri", "position"])?;
     let bytes = serialize_context(linked.context()).expect("linked context must serialize");
     let text = String::from_utf8(bytes).expect("the linked artefact must be UTF-8");
 
     insta::assert_snapshot!("linked_compact_context", text);
+    Ok(())
 }

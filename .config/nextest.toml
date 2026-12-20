@@ -17,11 +17,16 @@ experimental = ["setup-scripts"]
 # CI applied before this file existed. This governs every test no override
 # matches; none of them starts a compiler.
 slow-timeout = { period = "60s", terminate-after = 3 }
-# The whole run, kept below the coverage action's 30-minute cargo watchdog
-# (`cargo-wait-timeout` defaults to 1,800 s) and the CI job's 60-minute limit,
-# so nextest reports the overrun itself rather than the job being cancelled.
-# The workspace's suite took 234 s on CI before `compact_build_gate` was added;
-# its fresh-target nested build is allowed up to 1,440 s in the override below.
+# The whole run must finish before the test-running coverage steps' cargo
+# watchdog, which starts with cargo and therefore also covers compilation.
+# Those steps set `cargo-wait-timeout` to 2,800 s, sized above this 29-minute
+# budget plus the termination, cold-build and report-phase allowances the
+# shared-actions guide requires; each coverage job's ceiling sits above that
+# window with a stated margin. The build-only warm-up sets 1,800 s because it
+# compiles without running tests. Nextest therefore reports a whole-run overrun
+# itself before the watchdog or the job cancels it. The workspace's suite took
+# 234 s on CI before `compact_build_gate` was added; its fresh-target nested
+# build is allowed up to 1,440 s in the override below.
 global-timeout = "29m"
 
 [test-groups.nested-cargo-builds]

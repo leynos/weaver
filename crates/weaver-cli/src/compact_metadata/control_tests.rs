@@ -26,7 +26,15 @@ use super::{
     build_extension,
     check_skill_links,
     check_skill_links_with_policy,
-    support::{linked_claiming, manifest_claiming, pilot_path, suffix},
+    support::{
+        MessageFragment,
+        ensure_eq,
+        ensure_message_contains,
+        linked_claiming,
+        manifest_claiming,
+        pilot_path,
+        suffix,
+    },
     unique_pilot_record,
     unique_pilot_record_from,
 };
@@ -60,23 +68,28 @@ fn a_deeper_command_alone_does_not_satisfy_the_pilot_key() {
 }
 
 #[test]
-fn the_pilot_key_resolves_beside_a_deeper_command() {
+fn the_pilot_key_resolves_beside_a_deeper_command() -> Result<(), CompactContextError> {
     // With both paths present, an exact-key lookup resolves the root pilot
     // uniquely; a suffix matcher would see both as matches and call the pilot
     // ambiguous.
     let extension = build_extension(PILOT_COMMAND).expect("context must build");
-    let pilot = pilot_path(&extension);
+    let pilot = pilot_path(&extension)?;
     let both = extension.with_command_paths(vec![pilot.clone(), suffix(DEEPER_PATH)]);
     let resolved = both
         .pilot_path()
         .expect("the exact pilot key must resolve beside a deeper command");
 
-    assert_eq!(resolved, pilot);
+    ensure_eq(&resolved, &pilot, "the exact pilot key resolves the root")?;
     let linked =
         both.with_skill_manifests(vec![manifest_claiming(PILOT_SKILL_ID, &pilot, &["uri"])]);
     let report = check_skill_links(&linked, &[]).expect("the both-path context must validate");
 
-    assert_eq!(report.coverage.resolved_command_references, 1);
+    ensure_eq(
+        &report.coverage.resolved_command_references,
+        &1,
+        "the pilot claim resolves beside the deeper command",
+    )?;
+    Ok(())
 }
 
 #[rstest]
@@ -202,9 +215,10 @@ fn surface_with_off_policy_verb(path: &[String]) -> EffectiveCommandSurface {
 }
 
 #[test]
-fn a_policy_denial_is_reported_under_deny_and_silenced_under_off() {
+fn a_policy_denial_is_reported_under_deny_and_silenced_under_off() -> Result<(), CompactContextError>
+{
     let extension = build_extension(PILOT_COMMAND).expect("context must build");
-    let path = pilot_path(&extension);
+    let path = pilot_path(&extension)?;
     let linked =
         extension.with_skill_manifests(vec![manifest_claiming(PILOT_SKILL_ID, &path, &["uri"])]);
     let surface = surface_with_off_policy_verb(&path);
@@ -221,23 +235,28 @@ fn a_policy_denial_is_reported_under_deny_and_silenced_under_off() {
     let error = check_skill_links_with_policy(&linked, &[], &surface, &deny)
         .expect_err("Deny must report the off-policy verb");
     let CompactContextError::SkillValidation { message } = error else {
-        panic!("expected a skill validation failure, got {error:?}");
+        return Err(CompactContextError::SkillValidation {
+            message: format!("expected a skill validation failure, got {error:?}"),
+        });
     };
-    assert!(
-        message.contains(codes::POLICY_NONCANONICAL_VERB),
-        "Deny must report the off-policy verb: {message}"
-    );
+    ensure_message_contains(
+        &message,
+        MessageFragment(codes::POLICY_NONCANONICAL_VERB),
+        "Deny must report the off-policy verb",
+    )?;
     let silenced = check_skill_links_with_policy(&linked, &[], &surface, &off)
         .expect("Off must silence policy advice while keeping the claim resolved");
-    assert_eq!(
-        silenced.coverage.resolved_command_references, 1,
-        "the claim itself still resolves; only the advice differs"
-    );
+    ensure_eq(
+        &silenced.coverage.resolved_command_references,
+        &1,
+        "the claim itself still resolves; only the advice differs",
+    )?;
+    Ok(())
 }
 
 #[test]
-fn an_unbound_example_is_not_counted_as_bound() {
-    let linked = linked_claiming(&["uri"]);
+fn an_unbound_example_is_not_counted_as_bound() -> Result<(), CompactContextError> {
+    let linked = linked_claiming(&["uri"])?;
     // The manifest exists, but the ordinal names no declared reference, so the
     // binding chain breaks after the owner resolves: the example extracts
     // (`Checked`) yet never reaches its option checks. Coverage must show that,
@@ -245,7 +264,7 @@ fn an_unbound_example_is_not_counted_as_bound() {
     let stray = NormalizedExample {
         manifest_id: PILOT_SKILL_ID.to_owned(),
         command_reference_ordinal: 2,
-        path: pilot_path(&linked),
+        path: pilot_path(&linked)?,
         options: vec![OptionUse {
             name: "uri".to_owned(),
             value: Some("file:///src/main.rs".to_owned()),
@@ -260,40 +279,51 @@ fn an_unbound_example_is_not_counted_as_bound() {
         .expect_err("an example that never bound must not read as complete");
 
     let CompactContextError::SkillValidation { message } = error else {
-        panic!("expected a skill validation failure, got {error:?}");
+        return Err(CompactContextError::SkillValidation {
+            message: format!("expected a skill validation failure, got {error:?}"),
+        });
     };
-    assert!(
-        message.contains(codes::EXAMPLE_UNBOUND_REFERENCE),
-        "the binding failure must be reported by its own code: {message}"
-    );
-    assert!(
-        message.contains("bound=0/1"),
-        "the example must be reported as unbound, not merely as a finding: {message}"
-    );
+    ensure_message_contains(
+        &message,
+        MessageFragment(codes::EXAMPLE_UNBOUND_REFERENCE),
+        "the binding failure must be reported by its own code",
+    )?;
+    ensure_message_contains(
+        &message,
+        MessageFragment("bound=0/1"),
+        "the example must be reported as unbound, not merely as a finding",
+    )?;
+    Ok(())
 }
 
 #[test]
-fn a_diagnostic_names_the_manifest_and_ordinal_without_the_value() {
-    let linked = linked_claiming(&["uri", "unknown-flag"]);
+fn a_diagnostic_names_the_manifest_and_ordinal_without_the_value() -> Result<(), CompactContextError>
+{
+    let linked = linked_claiming(&["uri", "unknown-flag"])?;
 
     let error = check_skill_links(&linked, &[]).expect_err("an unknown flag must be reported");
 
     let CompactContextError::SkillValidation { message } = error else {
-        panic!("expected a skill validation failure, got {error:?}");
+        return Err(CompactContextError::SkillValidation {
+            message: format!("expected a skill validation failure, got {error:?}"),
+        });
     };
-    assert!(
-        message.contains(PILOT_SKILL_ID),
-        "the finding must name its manifest: {message}"
-    );
-    assert!(
-        message.contains("skill.unknown_flag"),
-        "the finding must keep its stable code: {message}"
-    );
+    ensure_message_contains(
+        &message,
+        MessageFragment(PILOT_SKILL_ID),
+        "the finding must name its manifest",
+    )?;
+    ensure_message_contains(
+        &message,
+        MessageFragment("skill.unknown_flag"),
+        "the finding must keep its stable code",
+    )?;
+    Ok(())
 }
 
 #[test]
-fn a_duplicate_manifest_id_diagnostic_names_both_positions() {
-    let linked = linked_claiming(&["uri"]);
+fn a_duplicate_manifest_id_diagnostic_names_both_positions() -> Result<(), CompactContextError> {
+    let linked = linked_claiming(&["uri"])?;
     let manifest = linked
         .context()
         .skill_manifests
@@ -306,10 +336,14 @@ fn a_duplicate_manifest_id_diagnostic_names_both_positions() {
         check_skill_links(&duplicated, &[]).expect_err("a duplicate identifier must be reported");
 
     let CompactContextError::SkillValidation { message } = error else {
-        panic!("expected a skill validation failure, got {error:?}");
+        return Err(CompactContextError::SkillValidation {
+            message: format!("expected a skill validation failure, got {error:?}"),
+        });
     };
-    assert!(
-        message.contains("skill.duplicate_manifest_id"),
-        "the duplicate must be reported by code: {message}"
-    );
+    ensure_message_contains(
+        &message,
+        MessageFragment("skill.duplicate_manifest_id"),
+        "the duplicate must be reported by code",
+    )?;
+    Ok(())
 }

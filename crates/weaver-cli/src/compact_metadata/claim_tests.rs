@@ -15,22 +15,39 @@ use super::{
     build,
     check_skill_links,
     serialize_context,
-    support::{build_extension, linked_claiming, manifest_claiming, pilot_path, suffix},
+    support::{
+        MessageFragment,
+        build_extension,
+        ensure_eq,
+        ensure_message_contains,
+        linked_claiming,
+        manifest_claiming,
+        pilot_path,
+        suffix,
+    },
 };
 use crate::command_surface::PILOT_COMMAND;
 
 /// Unwraps the skill-validation message from a failed check.
-fn validation_message(extension: &super::WeaverCommandExtension<'_>) -> String {
-    let error = check_skill_links(extension, &[]).expect_err("the claim must be rejected");
+fn validation_message(
+    extension: &super::WeaverCommandExtension<'_>,
+) -> Result<String, CompactContextError> {
+    let error = check_skill_links(extension, &[]).err().ok_or_else(|| {
+        CompactContextError::SkillValidation {
+            message: "expected the claim to be rejected".to_owned(),
+        }
+    })?;
     let CompactContextError::SkillValidation { message } = error else {
-        panic!("expected a skill validation failure, got {error:?}");
+        return Err(CompactContextError::SkillValidation {
+            message: format!("expected a skill validation failure, got {error:?}"),
+        });
     };
-    message
+    Ok(message)
 }
 
 #[test]
-fn a_linked_manifest_resolves_with_positive_coverage() {
-    let linked = linked_claiming(&["uri", "position"]);
+fn a_linked_manifest_resolves_with_positive_coverage() -> Result<(), CompactContextError> {
+    let linked = linked_claiming(&["uri", "position"])?;
 
     let report = check_skill_links(&linked, &[]).expect("a correct pilot claim must validate");
 
@@ -43,11 +60,12 @@ fn a_linked_manifest_resolves_with_positive_coverage() {
         eq(1) // the claim must resolve, not merely be accepted
     );
     assert_that!(report.status, eq(ValidationStatus::Complete));
+    Ok(())
 }
 
 #[test]
-fn a_linked_manifest_preserves_its_declared_schema_version() {
-    let linked = linked_claiming(&["uri"]);
+fn a_linked_manifest_preserves_its_declared_schema_version() -> Result<(), CompactContextError> {
+    let linked = linked_claiming(&["uri"])?;
     check_skill_links(&linked, &[]).expect("a correct pilot claim must validate");
     let bytes = serialize_context(linked.context()).expect("the linked context must serialize");
     let document: AgentContext =
@@ -57,37 +75,57 @@ fn a_linked_manifest_preserves_its_declared_schema_version() {
         .first()
         .expect("the produced document declares one manifest");
 
-    assert_eq!(declared.id, PILOT_SKILL_ID);
-    assert_eq!(declared.manifest_schema_version, "v1");
-    assert_eq!(
-        declared.path.as_str(),
-        format!("fixtures/definition/{PILOT_SKILL_ID}/SKILL.md"),
-        "the manifest path stays inert metadata"
-    );
+    ensure_eq(
+        &declared.id.as_str(),
+        &PILOT_SKILL_ID,
+        "the manifest id must name the pilot skill",
+    )?;
+    ensure_eq(
+        &declared.manifest_schema_version.as_str(),
+        &"v1",
+        "the manifest schema version is preserved",
+    )?;
+    let expected_path = format!("fixtures/definition/{PILOT_SKILL_ID}/SKILL.md");
+    ensure_eq(
+        &declared.path.as_str(),
+        &expected_path.as_str(),
+        "the manifest path stays inert metadata",
+    )?;
+    Ok(())
 }
 
 #[rstest]
 #[case::unknown_flag(&["uri", "unknown-flag"])]
 #[case::dashed_flag(&["uri", "--position"])]
-fn a_flag_the_command_does_not_accept_fails(#[case] flags: &[&str]) {
-    let message = validation_message(&linked_claiming(flags));
+fn a_flag_the_command_does_not_accept_fails(
+    #[case] flags: &[&str],
+) -> Result<(), CompactContextError> {
+    let linked = linked_claiming(flags)?;
+    let message = validation_message(&linked)?;
 
-    assert!(
-        message.contains("skill.unknown_flag"),
-        "a broken flag must be reported: {message}"
-    );
+    ensure_message_contains(
+        &message,
+        MessageFragment("skill.unknown_flag"),
+        "a broken flag must be reported",
+    )?;
+    Ok(())
 }
 
 #[test]
-fn a_label_shaped_path_is_rejected_as_uncited() {
-    let message = check_declared_path(&["weaver", "definitions", "definitions get"]);
+fn a_label_shaped_path_is_rejected_as_uncited() -> Result<(), CompactContextError> {
+    let message = check_declared_path(&["weaver", "definitions", "definitions get"])?;
 
-    assert!(message.contains("weaver definitions get"), "{message}");
+    ensure_message_contains(
+        &message,
+        MessageFragment("weaver definitions get"),
+        "the citation is reported",
+    )?;
+    Ok(())
 }
 
 #[test]
-fn a_manifest_the_record_does_not_name_is_rejected() {
-    let linked = linked_claiming(&["uri"]);
+fn a_manifest_the_record_does_not_name_is_rejected() -> Result<(), CompactContextError> {
+    let linked = linked_claiming(&["uri"])?;
     let renamed = SkillManifest {
         id: "unlisted-skill".to_owned(),
         ..linked
@@ -101,31 +139,44 @@ fn a_manifest_the_record_does_not_name_is_rejected() {
     let error = check_skill_links(&linked.with_skill_manifests(vec![renamed]), &[])
         .expect_err("an undeclared manifest must be rejected");
     let CompactContextError::UndeclaredSkillLink { id, declared } = error else {
-        panic!("expected an undeclared-link failure, got {error:?}");
+        return Err(CompactContextError::SkillValidation {
+            message: format!("expected an undeclared-link failure, got {error:?}"),
+        });
     };
 
-    assert_eq!(id, "unlisted-skill");
-    assert_eq!(declared, vec![PILOT_SKILL_ID.to_owned()]);
+    ensure_eq(
+        &id.as_str(),
+        &"unlisted-skill",
+        "the undeclared manifest identifier is reported",
+    )?;
+    ensure_eq(
+        &declared.as_slice(),
+        &[PILOT_SKILL_ID.to_owned()].as_slice(),
+        "the declared skill list is reported",
+    )?;
+    Ok(())
 }
 
 #[test]
-fn a_root_only_flag_on_the_pilot_is_rejected() {
+fn a_root_only_flag_on_the_pilot_is_rejected() -> Result<(), CompactContextError> {
     // `config-path` is split off before parsing and honoured only ahead of the
     // command tokens, so it is not an option the pilot accepts. Listing it as a
     // global would have made this claim validate; the check must report it.
-    let linked = linked_claiming(&["config-path"]);
+    let linked = linked_claiming(&["config-path"])?;
 
-    let message = validation_message(&linked);
+    let message = validation_message(&linked)?;
 
-    assert!(
-        message.contains("skill.unknown_flag"),
-        "a root-only flag on the pilot must be reported as unknown: {message}"
-    );
+    ensure_message_contains(
+        &message,
+        MessageFragment("skill.unknown_flag"),
+        "a root-only flag on the pilot must be reported as unknown",
+    )?;
+    Ok(())
 }
 
 #[test]
-fn duplicate_manifest_ids_are_reported() {
-    let linked = linked_claiming(&["uri"]);
+fn duplicate_manifest_ids_are_reported() -> Result<(), CompactContextError> {
+    let linked = linked_claiming(&["uri"])?;
     let duplicate = linked
         .context()
         .skill_manifests
@@ -134,18 +185,23 @@ fn duplicate_manifest_ids_are_reported() {
         .clone();
 
     let message =
-        validation_message(&linked.with_skill_manifests(vec![duplicate.clone(), duplicate]));
+        validation_message(&linked.with_skill_manifests(vec![duplicate.clone(), duplicate]))?;
 
-    assert!(message.contains("skill.duplicate_manifest_id"), "{message}");
+    ensure_message_contains(
+        &message,
+        MessageFragment("skill.duplicate_manifest_id"),
+        "duplicate IDs",
+    )?;
+    Ok(())
 }
 
 #[test]
-fn an_unsupported_example_marks_the_report_partial() {
-    let linked = linked_claiming(&["uri"]);
+fn an_unsupported_example_marks_the_report_partial() -> Result<(), CompactContextError> {
+    let linked = linked_claiming(&["uri"])?;
     let unsupported = NormalizedExample {
         manifest_id: PILOT_SKILL_ID.to_owned(),
         command_reference_ordinal: 1,
-        path: pilot_path(&linked),
+        path: pilot_path(&linked)?,
         options: Vec::new(),
         positionals: Vec::new(),
         source_ordinal: 1,
@@ -155,26 +211,39 @@ fn an_unsupported_example_marks_the_report_partial() {
     let error = check_skill_links(&linked, &[unsupported])
         .expect_err("an unchecked example must not count as complete");
     let CompactContextError::SkillValidation { message } = error else {
-        panic!("expected a skill validation failure, got {error:?}");
+        return Err(CompactContextError::SkillValidation {
+            message: format!("expected a skill validation failure, got {error:?}"),
+        });
     };
 
-    assert!(message.contains("status=Partial"), "{message}");
-    assert!(message.contains("findings=[]"), "not a finding: {message}");
-    assert!(
-        message.contains("examples=0/1") && message.contains("bound=0/1"),
-        "an unsupported example is unchecked, never checked: {message}"
-    );
+    ensure_message_contains(
+        &message,
+        MessageFragment("status=Partial"),
+        "the report is partial",
+    )?;
+    ensure_message_contains(&message, MessageFragment("findings=[]"), "not a finding")?;
+    ensure_message_contains(
+        &message,
+        MessageFragment("examples=0/1"),
+        "an unsupported example is unchecked",
+    )?;
+    ensure_message_contains(
+        &message,
+        MessageFragment("bound=0/1"),
+        "an unsupported example is unchecked",
+    )?;
+    Ok(())
 }
 
 #[test]
-fn a_bound_example_reaches_its_option_checks() {
+fn a_bound_example_reaches_its_option_checks() -> Result<(), CompactContextError> {
     use cargo_orthohelp::skill_validation::OptionUse;
 
-    let linked = linked_claiming(&["uri", "position"]);
+    let linked = linked_claiming(&["uri", "position"])?;
     let example = NormalizedExample {
         manifest_id: PILOT_SKILL_ID.to_owned(),
         command_reference_ordinal: 1,
-        path: pilot_path(&linked),
+        path: pilot_path(&linked)?,
         options: vec![
             OptionUse {
                 name: "uri".to_owned(),
@@ -194,8 +263,17 @@ fn a_bound_example_reaches_its_option_checks() {
 
     let report = check_skill_links(&linked, &[example]).expect("the example must validate");
 
-    assert_eq!(report.status, ValidationStatus::Complete);
-    assert_eq!(report.coverage.examples_bound, 1);
+    ensure_eq(
+        &report.status,
+        &ValidationStatus::Complete,
+        "the example must validate completely",
+    )?;
+    ensure_eq(
+        &report.coverage.examples_bound,
+        &1,
+        "the example must reach its option checks",
+    )?;
+    Ok(())
 }
 
 #[test]
@@ -212,14 +290,20 @@ fn the_pilot_record_names_a_skill_but_supplies_no_manifest() {
 
 /// Builds an extension whose single manifest cites `path`, then returns the
 /// diagnostic from checking it.
-fn check_declared_path(path: &[&str]) -> String {
-    let extension = build_extension(PILOT_COMMAND).expect("context must build");
+fn check_declared_path(path: &[&str]) -> Result<String, CompactContextError> {
+    let extension = build_extension(PILOT_COMMAND)?;
     let manifest = manifest_claiming(PILOT_SKILL_ID, &suffix(path), &["uri"]);
     let linked = extension.with_skill_manifests(vec![manifest]);
-    let error = check_skill_links(&linked, &[]).expect_err("a wrong path must be rejected");
+    let error = check_skill_links(&linked, &[]).err().ok_or_else(|| {
+        CompactContextError::SkillValidation {
+            message: "expected a wrong path to be rejected".to_owned(),
+        }
+    })?;
 
     let CompactContextError::PilotPathNotCited { path: cited, .. } = error else {
-        panic!("expected a citation failure, got {error:?}");
+        return Err(CompactContextError::SkillValidation {
+            message: format!("expected a citation failure, got {error:?}"),
+        });
     };
-    cited
+    Ok(cited)
 }

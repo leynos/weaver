@@ -208,8 +208,9 @@ fn a_surface_offering_a_root_only_flag_trips_the_debug_assertion() {
     // The shipped surface never offers a root-only flag as a command option.
     // This control constructs one explicitly, proving the assertion that keeps
     // `ROOT_ONLY_CONFIG_FLAGS` honest is live rather than dead prose.
-    let linked = linked_claiming(&["config-path"]);
-    let path = pilot_path(&linked);
+    let linked = linked_claiming(&["config-path"])
+        .expect("the linked claim fixture must build for the debug-assertion control");
+    let path = pilot_path(&linked).expect("the pilot path must resolve");
     let surface = EffectiveCommandSurface {
         commands: vec![CommandContract {
             path,

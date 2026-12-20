@@ -161,9 +161,15 @@ hang. `.config/nextest.toml` therefore puts those binaries in the
 a longer allowance than the default:
 
 - The default profile warns after 60 seconds and terminates a test after 180
-  seconds (three periods), and the whole run after 29 minutes, which is below
-  the coverage action's 30-minute cargo watchdog and the CI job's 60-minute
-  limit.
+  seconds (three periods), and the whole run after 29 minutes. Every coverage
+  step sets `cargo-wait-timeout` explicitly: 2,800 seconds on the test-running
+  steps, sized above the 29-minute whole-run timeout plus nextest's 10-second
+  grace period, a 60-second safety margin, a 600-second cold build and a
+  300-second report phase (2,710 seconds required), and 1,800 seconds on the
+  build-only warm-up. The coverage jobs' 50- and 75-minute ceilings sit above
+  their watchdog windows, the recorded outside work or allowance, and the
+  shared-actions fifteen-minute safety margin, so nextest or the watchdog
+  reports an overrun before the job is cancelled.
 - The `nested-cargo-builds` group terminates after 600 seconds (five 120-second
   periods). On CI the slowest trybuild and renderer tests took 26, 39 and 85
   seconds; an instrumented from-scratch build is slower. `compact_build_gate`
@@ -515,10 +521,10 @@ earlier placement of those lanes on Ubicloud.
 
 | Workflow                | Job                 | Trigger                | Runner                                                    | Ceiling  |
 | ----------------------- | ------------------- | ---------------------- | --------------------------------------------------------- | -------- |
-| `ci.yml`                | `build-test`        | pull request, dispatch | `ubicloud-standard-4`                                     | 60 min   |
-| `coverage-main.yml`     | `coverage-upload`   | push, dispatch         | `ubuntu-latest`                                           | 60 min   |
+| `ci.yml`                | `build-test`        | pull request, dispatch | `ubicloud-standard-4`                                     | 75 min   |
+| `coverage-main.yml`     | `coverage-upload`   | push, dispatch         | `ubuntu-latest`                                           | 75 min   |
 | `coverage-main.yml`     | `coverage-baseline` | push, dispatch         | `ubicloud-standard-2`                                     | 15 min   |
-| `coverage-main.yml`     | `coverage-warmup`   | push, dispatch         | `ubicloud-standard-2`                                     | 30 min   |
+| `coverage-main.yml`     | `coverage-warmup`   | push, dispatch         | `ubicloud-standard-2`                                     | 50 min   |
 | `release.yml`           | `metadata`          | tag push, dry run      | tag push: `ubicloud-standard-2`; dry run: `ubuntu-latest` | 10 min   |
 | `release.yml`           | `release`           | tag push               | `ubicloud-standard-2`                                     | 15 min   |
 | `release.yml`           | `build-linux`       | tag push, dry run      | tag push: `ubicloud-standard-2`; dry run: `ubuntu-latest` | callee's |
@@ -653,9 +659,11 @@ default is the expensive failure mode. A ceiling close to the measured work is
 the other one, because it cancels the run at the moment an overrun becomes
 interesting and discards the log that would explain it.
 
-Every ceiling above is measured except `release.yml`'s `release` job, which is
-skipped on every dry run and so has no green run to size from. That one is a
-judgement and says so in the workflow.
+Most ceilings above are measured. The three jobs that run `generate-coverage`
+add their cargo watchdog windows, the recorded outside work or allowance and
+the shared-actions fifteen-minute margin, as section 3.3 records. The `release`
+job is a judgement because it is skipped on every dry run, and says so in the
+workflow.
 
 The three release build legs carry no ceiling of their own, and cannot: GitHub
 rejects `timeout-minutes` on a job with `uses:`. What bounds them is

@@ -1,4 +1,11 @@
-//! Reads and checks the compact agent-context artefact this build ships.
+//! Checks the compact agent-context artefact that the build ships.
+//!
+//! The checks guard the artefact's command paths, schema envelope, pilot
+//! command, required flags and omitted manifests against the upstream bridge
+//! result. The subject is the file `crates/weaver-cli/build.rs` writes under
+//! `OUT_DIR`, located through `WEAVER_AGENT_CONTEXT_PATH`. It is a child
+//! module of `tests/compact_metadata.rs`; `tests/compact_metadata/scenarios.rs`
+//! and `tests/compact_metadata/world.rs` use the same artefact.
 
 use std::collections::{BTreeMap, BTreeSet};
 

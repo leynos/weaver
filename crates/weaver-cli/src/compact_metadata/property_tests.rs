@@ -18,7 +18,7 @@ use super::{
     build_extension,
     check_skill_links,
     serialize_context,
-    support::{PILOT_FLAGS, linked_claiming, pilot_path},
+    support::{PILOT_FLAGS, ensure_eq, linked_claiming, pilot_path},
     unique_pilot_record_from,
 };
 use crate::command_surface::{CommandSurfaceRecord, PILOT_COMMAND};
@@ -64,25 +64,36 @@ fn claim_naming(path: &[String], flags: &[&str]) -> SkillManifest {
 #[case::uri_only(&["uri"])]
 #[case::position_only(&["position"])]
 #[case::both(&["uri", "position"])]
-fn a_valid_flag_subset_always_resolves(#[case] flags: &[&str]) {
-    let linked = linked_claiming(flags);
+fn a_valid_flag_subset_always_resolves(#[case] flags: &[&str]) -> Result<(), CompactContextError> {
+    let linked = linked_claiming(flags)?;
 
     let report =
         check_skill_links(&linked, &[]).expect("every subset of the pilot's flags must resolve");
 
-    assert_eq!(report.coverage.command_references, 1);
-    assert_eq!(report.coverage.resolved_command_references, 1);
+    ensure_eq(
+        &report.coverage.command_references,
+        &1,
+        "a valid subset declares one command reference",
+    )?;
+    ensure_eq(
+        &report.coverage.resolved_command_references,
+        &1,
+        "a valid subset resolves its one command reference",
+    )?;
+    Ok(())
 }
 
 #[rstest]
 #[case::uri_first(true)]
 #[case::position_first(false)]
-fn declaration_order_does_not_change_resolution(#[case] first_uses_uri: bool) {
+fn declaration_order_does_not_change_resolution(
+    #[case] first_uses_uri: bool,
+) -> Result<(), CompactContextError> {
     // Only the *order* of the two references varies. A single manifest declaring
     // both claims is what the schema permits: two manifests would share an ID
     // and be reported as ambiguous.
     let extension = build_extension(PILOT_COMMAND).expect("context must build");
-    let path = pilot_path(&extension);
+    let path = pilot_path(&extension)?;
     let mut references = vec![
         claim_naming(&path, &["uri"]),
         claim_naming(&path, &["position"]),
@@ -103,8 +114,17 @@ fn declaration_order_does_not_change_resolution(#[case] first_uses_uri: bool) {
     let report = check_skill_links(&extension.with_skill_manifests(vec![manifest]), &[])
         .expect("both claims must resolve in either order");
 
-    assert_eq!(report.coverage.command_references, 2);
-    assert_eq!(report.coverage.resolved_command_references, 2);
+    ensure_eq(
+        &report.coverage.command_references,
+        &2,
+        "both references are declared regardless of order",
+    )?;
+    ensure_eq(
+        &report.coverage.resolved_command_references,
+        &2,
+        "both references resolve regardless of order",
+    )?;
+    Ok(())
 }
 
 /// Guards the declared pilot flags against the shipped command surface.
@@ -113,9 +133,9 @@ fn declaration_order_does_not_change_resolution(#[case] first_uses_uri: bool) {
 /// from the test fixture list, so a new flag on the pilot is visible here even
 /// if no case names it yet.
 #[test]
-fn the_pilot_flags_match_the_shipped_command_surface() {
+fn the_pilot_flags_match_the_shipped_command_surface() -> Result<(), CompactContextError> {
     let extension = build_extension(PILOT_COMMAND).expect("context must build");
-    let path = pilot_path(&extension);
+    let path = pilot_path(&extension)?;
     let command = extension
         .context()
         .commands
@@ -132,7 +152,12 @@ fn the_pilot_flags_match_the_shipped_command_surface() {
     let mut expected = PILOT_FLAGS.to_vec();
     expected.sort_unstable();
 
-    assert_eq!(shipped, expected, "update the flag cases with the surface");
+    ensure_eq(
+        &shipped,
+        &expected,
+        "update the flag cases with the surface",
+    )?;
+    Ok(())
 }
 
 proptest! {
@@ -151,7 +176,7 @@ proptest! {
         if use_uri { flags.push("uri"); }
         if use_position { flags.push("position"); }
         let extension = build_extension(PILOT_COMMAND).expect("context must build");
-        let path = pilot_path(&extension);
+        let path = pilot_path(&extension).expect("the shipped pilot path must resolve");
         let mut references = flags
             .iter()
             .map(|flag| SkillCommandRef {

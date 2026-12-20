@@ -7,7 +7,7 @@ use ortho_config::{SkillCommandRef, SkillManifest};
 use rstest::fixture;
 
 pub(super) use super::build_extension;
-use super::{PILOT_SKILL_ID, WeaverCommandExtension};
+use super::{CompactContextError, PILOT_SKILL_ID, WeaverCommandExtension};
 use crate::command_surface::PILOT_COMMAND;
 
 /// The pilot's declared long flags, in documentation order.
@@ -38,23 +38,39 @@ pub(super) fn expected_paths() -> Vec<Vec<String>> {
 }
 
 /// Builds the shipped compact-context extension.
+///
+/// # Errors
+///
+/// Returns [`CompactContextError`] when the built-in command tree cannot yield
+/// a valid compact context or pilot path.
 #[fixture]
-pub(super) fn shipped_extension() -> WeaverCommandExtension<'static> {
-    build_extension(PILOT_COMMAND).expect("the built-in tree must build a compact context")
+pub(super) fn shipped_extension() -> Result<WeaverCommandExtension<'static>, CompactContextError> {
+    build_extension(PILOT_COMMAND)
 }
 
 /// Returns the pilot's unique path.
-pub(super) fn pilot_path(extension: &WeaverCommandExtension<'_>) -> Vec<String> {
-    extension
-        .pilot_path()
-        .expect("the pilot must have one path")
+///
+/// # Errors
+///
+/// Returns [`CompactContextError`] when the pilot path is absent or ambiguous.
+pub(super) fn pilot_path(
+    extension: &WeaverCommandExtension<'_>,
+) -> Result<Vec<String>, CompactContextError> {
+    extension.pilot_path()
 }
 
 /// Builds an extension declaring one pilot manifest that claims `flags`.
-pub(super) fn linked_claiming(flags: &[&str]) -> WeaverCommandExtension<'static> {
-    let extension = build_extension(PILOT_COMMAND).expect("context must build");
-    let path = pilot_path(&extension);
-    extension.with_skill_manifests(vec![manifest_claiming(PILOT_SKILL_ID, &path, flags)])
+///
+/// # Errors
+///
+/// Returns [`CompactContextError`] when the built-in command tree cannot yield
+/// a valid compact context or pilot path.
+pub(super) fn linked_claiming(
+    flags: &[&str],
+) -> Result<WeaverCommandExtension<'static>, CompactContextError> {
+    let extension = build_extension(PILOT_COMMAND)?;
+    let path = pilot_path(&extension)?;
+    Ok(extension.with_skill_manifests(vec![manifest_claiming(PILOT_SKILL_ID, &path, flags)]))
 }
 
 /// Builds a declared pilot manifest claiming one path and a set of flags.
@@ -69,3 +85,11 @@ pub(super) fn manifest_claiming(id: &str, path: &[String], flags: &[&str]) -> Sk
         }],
     }
 }
+
+mod assertions;
+pub(super) use assertions::{
+    MessageFragment,
+    ensure_condition,
+    ensure_eq,
+    ensure_message_contains,
+};

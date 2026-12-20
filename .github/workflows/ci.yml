@@ -38,8 +38,12 @@ jobs:
       || github.event.pull_request.user.login == 'dependabot[bot]')
       && 'ubuntu-latest' || 'ubicloud-standard-4' }}
     # A PR run exceeded the previous ceiling while `make lint` was still
-    # compiling workspace dependencies. Allow for lint, tests, and coverage.
-    timeout-minutes: 60
+    # compiling workspace dependencies. This ceiling covers one 2,800 s cargo
+    # watchdog window in the coverage step, 300 s of outside-work allowance
+    # (the two sampled CI runs spent 236 s and 272 s elsewhere), and the
+    # fifteen-minute safety margin the shared-actions guide requires above that
+    # sum. Allow for lint, tests, and coverage.
+    timeout-minutes: 75
     permissions:
       contents: read
     env:
@@ -135,6 +139,13 @@ jobs:
         with:
           output-path: lcov.info
           format: lcov
+          # The watchdog starts with Cargo, so it covers compilation as well as
+          # the test run. Size it above nextest's 1,740 s global timeout plus
+          # the 10 s termination grace period, a 60 s termination safety margin,
+          # a 600 s cold build and a 300 s report phase (required 2,710 s).
+          # The job's 75-minute ceiling exceeds that window plus its measured
+          # outside work and the fifteen-minute safety margin.
+          cargo-wait-timeout: '2800'
           with-ratchet: 'true'
           # The nightly-2026-10-22 bump alone moved measured coverage from 78.35%
           # to 77.08% (tests unchanged). The cached baseline is keyed by this
