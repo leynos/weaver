@@ -125,7 +125,22 @@ request or a green check alone does not authorize implementation.
     `/tmp/lint-weaver-12-1-3-review13.out`) and `make test TEST_CMD=test` (log
     `/tmp/test-weaver-12-1-3-review13.out`) exited 0 with 2,099 passed, 0
     failed and 15 ignored; the four `compact_build_gate` tests passed in
-    435.94 s.
+    435.94 s. A subsequent 2026-12-20 reassessment found a cleanup race: a
+    process spawning after the descendant snapshot could retain an output pipe
+    and block the reader join, including under `cargo test`. `process_tree`
+    now stops the direct child first, repeatedly scans process states, stops
+    newly seen descendants until the direct child and descendants are stopped
+    or zombies and a full scan finds no new process, then kills the frozen
+    tree. The runner skips joining readers when cleanup returns an error, and a
+    regression test exercises a command that keeps spawning children during
+    the deadline sweep (focused `compact_build_gate` run: 5 passed). `make lint`
+    exited 0 on this repair (log `/tmp/lint-weaver-12-1-3-repair5.out`), as did
+    `cs delta --staged --error-on-warnings`. `make test TEST_CMD=test` (log
+    `/tmp/test-weaver-12-1-3-repair6.out`) exited 0 with 2,100 passed, 0 failed
+    and 15 ignored; the five `compact_build_gate` tests passed in 802.13 s.
+    `make check-fmt`, `make markdownlint` (including spelling), `make nixie`,
+    `make test-workflow-contracts` (181 passed) and `git diff --cached --check`
+    also exited 0 on the repair tree.
 
 ## Context and orientation
 
@@ -465,42 +480,46 @@ main), excluding `docs/execplans/**`:
 - Snapshots: two compact documents of 217 and 236 lines plus ten focused
   error-diagnostic snapshots of 50 lines total (503 total over 12 files), which
   is **203 lines over** the 300-line contingency.
-- Code excluding snapshots: 4,758 additions and 54 deletions (4,812 total)
-  over 35 files against the 900-line, 18-file limit. That is **3,912 lines
-  over** the code budget and **17 files over** the file allowance. Taking
-  snapshots in the same pool, 5,315 lines over 47 files are **4,115 lines and
-  29 files over** the 900 + 300 = 1,200 budget.
+- Code excluding snapshots: 4,923 additions and 54 deletions (4,977 total)
+  over 36 files against the 900-line, 18-file limit. That is **4,077 lines
+  over** the code budget and **18 files over** the file allowance. Taking
+  snapshots in the same pool, 5,480 lines over 48 files are **4,280 lines and
+  30 files over** the 900 + 300 = 1,200 budget.
 
 Production code is 1,166 additions and 53 deletions (1,219 total) over 15
 files: the compact-context modules, the shared `support` fixture and
 `support/assertions` helpers, build-script wiring, the private
 `CommandNameStyle`, the neutral `write_generated_file` rename, and small
-touch-ups in `command.rs` and `lib.rs`. Test code is 3,592 additions and 1
-deletion over 20 files: `projection_tests`, `claim_tests`, `property_tests`,
+touch-ups in `command.rs` and `lib.rs`. Test code is 3,757 additions and 1
+deletion over 21 files: `projection_tests`, `claim_tests`, `property_tests`,
 `control_tests`, `completeness_tests`, `error_tests`, the moved projection
 tests, the integration target and its artefact/scenario/world modules, the
 feature file, two small invocation style helpers, the cargo-driven
 `compact_build_gate` integration target split across its main, workspace,
-runner and outputs modules, and the workflow-contract spawning-binary tuple.
-The 2026-12-18 hosted assessment required the integration-target scenarios,
-named scenario bindings, linked snapshot, deeper-path and injected-registry
-controls, and direct artefact comparisons; removing them would drop required
-verification obligations. The follow-up assessment asked for an
-irrelevant-record proptest and the empty flag-subset case. The remainder of the
-repair was deduplicating the two registry controls into one parameterized case
-to satisfy CodeScene. The 2026-12-19 pre-merge repair added direct
-completeness-guard and `debug_assert!` tests, rewrote fixture-only assertions,
-and added the focused error-diagnostic snapshots; its follow-up added the
-cargo-driven build-gate test, the nextest configuration and documentation, and
-corrected the remaining design and plan contradictions. Together these changes
-shifted the cumulative accounting by 648 code lines (additions plus deletions),
-50 snapshot lines, 34 configuration lines and 81 documentation lines. The
-2026-12-19 hosted review repair then shifted it by a further 476 code lines
-(114 in the compact-context production/helper modules and 362 in tests), 44
-configuration lines and 20 documentation lines. The 2026-12-20 reassessment
-repair shifted the accounting by 414 code lines (test-side build-gate helpers
-and restored `pretty_assertions` diagnostics), 2 configuration lines and 2
-documentation lines.
+runner, process-tree and outputs modules, and the workflow-contract
+spawning-binary tuple. The 2026-12-18 hosted assessment required the
+integration-target scenarios, named scenario bindings, linked snapshot,
+deeper-path and injected-registry controls, and direct artefact comparisons;
+removing them would drop required verification obligations. The follow-up
+assessment asked for an irrelevant-record proptest and the empty flag-subset
+case. The remainder of the repair was deduplicating the two registry controls
+into one parameterized case to satisfy CodeScene. The 2026-12-19 pre-merge
+repair added direct completeness-guard and `debug_assert!` tests, rewrote
+fixture-only assertions, and added the focused error-diagnostic snapshots; its
+follow-up added the cargo-driven build-gate test, the nextest configuration and
+documentation, and corrected the remaining design and plan contradictions.
+Together these changes shifted the cumulative accounting by 648 code lines
+(additions plus deletions), 50 snapshot lines, 34 configuration lines and 81
+documentation lines. The 2026-12-19 hosted review repair then shifted it by a
+further 476 code lines (114 in the compact-context production/helper modules
+and 362 in tests), 44 configuration lines and 20 documentation lines. The
+2026-12-20 reassessment repair shifted the accounting by 414 code lines
+(test-side build-gate helpers and restored `pretty_assertions` diagnostics), 2
+configuration lines and 2 documentation lines. The following cleanup-race
+repair shifted the accounting by a further 165 code lines (splitting
+process-tree cleanup into its own module and adding the concurrent-spawning
+regression test, while shortening the runner) and none in configuration or
+documentation.
 
 The plan mandates `rstest`, `proptest`, matcher-based findings assertions and
 `insta` coverage for this milestone; repository policy adds `rstest-bdd`
@@ -525,7 +544,8 @@ added 648 code lines, 50 snapshot lines, 34 configuration lines and 81
 documentation lines; the 2026-12-19 hosted review repair added 476 code lines,
 44 configuration lines and 20 documentation lines; the 2026-12-20 reassessment
 repair added 414 code lines, 2 configuration lines and 2 documentation lines;
-no production line depends on the overrun.
+the following cleanup-race repair added 165 code lines and no configuration or
+documentation lines; no production line depends on the overrun.
 
 ## Risks
 
@@ -640,7 +660,9 @@ active target subtree so a target beneath `crates` does not hide the workspace
 members; and `pretty_assertions` supplies the path and parsed JSON comparison
 diagnostics required by the verification plan. Short regression tests cover
 deadline tree cleanup, process-group inheritance, and the nested target
-exclusion.
+exclusion. A follow-up reassessment then found that capturing descendants
+before stopping Cargo left a spawn-during-cleanup race; the process-tree helper
+now freezes the tree over repeated state-checked scans before killing it.
 
 ## Decision log
 
@@ -714,6 +736,11 @@ exclusion.
   only the active target subtree at any depth, preserving sibling workspace
   sources. Restore `pretty_assertions` for path and parsed JSON comparison
   diagnostics.
+- 2026-12-20. Close the deadline cleanup race by freezing the direct child
+  before scanning and repeating the scan until process states confirm the child
+  and every descendant are stopped or zombies with no new PID. Killing a frozen
+  tree closes all inherited output pipes, and the runner avoids joining readers
+  if cleanup reports an error so a failed cleanup cannot deadlock.
 
 ## Outcomes & retrospective
 

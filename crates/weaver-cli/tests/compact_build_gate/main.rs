@@ -12,8 +12,8 @@
 //!
 //! The helpers live in sibling modules: `workspace` copies the repository and
 //! excludes the active target subtree, `runner` bounds each nested command and
-//! cleans up its process tree, and `outputs` locates generated files beneath
-//! the isolated target.
+//! reports timeouts, `process_tree` freezes and kills the nested process tree,
+//! and `outputs` locates generated files beneath the isolated target.
 
 use std::{
     ffi::OsStr,
@@ -24,6 +24,7 @@ use anyhow::{Context, Result, ensure};
 use cap_std::{ambient_authority, fs::Dir};
 
 mod outputs;
+mod process_tree;
 mod runner;
 mod workspace;
 
