@@ -12,7 +12,7 @@ use ortho_config::Localizer;
 use crate::{
     output::{
         document::{Document, Role},
-        text::{Piece, SafeText, wrap},
+        text::SafeText,
     },
     presentation::Policy,
 };
@@ -95,11 +95,6 @@ pub(super) struct Prefixed<'a> {
     pub(super) prefix: &'a SafeText,
     /// Content that may wrap onto continuation lines.
     pub(super) content: &'a SafeText,
-}
-
-/// Returns the per-piece display widths of `text`.
-pub(super) fn widths_of(text: &SafeText) -> Vec<usize> {
-    text.pieces().iter().map(Piece::width).collect()
 }
 
 /// Builds safe text of `count` spaces.
@@ -193,8 +188,7 @@ pub(super) fn push_prefixed_line(document: &mut Document, line: Prefixed<'_>, la
 /// Appends every line of `text`, each indented by [`CONTINUATION`].
 fn push_indented_line(document: &mut Document, role: Role, text: &SafeText, limit: usize) {
     let rest = limit.saturating_sub(CONTINUATION_CELLS);
-    let ranges = wrap(&widths_of(text), rest, rest);
-    for (index, range) in ranges.into_iter().enumerate() {
+    for (index, range) in text.wrap_ranges(rest, rest).enumerate() {
         if index > 0 {
             document.end_line();
         }
@@ -216,8 +210,7 @@ fn push_value_segments(
     text: &SafeText,
     limits: SegmentLimits,
 ) {
-    let ranges = wrap(&widths_of(text), limits.first, limits.rest);
-    for (index, range) in ranges.into_iter().enumerate() {
+    for (index, range) in text.wrap_ranges(limits.first, limits.rest).enumerate() {
         if index > 0 {
             document.end_line();
             document.push_text(role, SafeText::literal(CONTINUATION));

@@ -3377,6 +3377,14 @@ the running column, zero-width run, and pending CRLF state across message
 chunks and writes bounded buffers without building a `SafeText` piece table.
 Complete lines still use `neutralize` or `neutralize_lines`.
 
+`SafeText` stores its logical pieces in compact runs of identical shape, and the
+`output::text` run-aware helpers provide wrapping, windowing, and cell
+queries. A long source line therefore costs storage proportional to its scalar
+shapes and text, not one descriptor per character, and a narrow decorated view
+does not materialize a full-line width vector. `Piece` remains the logical
+layout unit yielded by iteration, including for escaped scalars and expanded
+tabs.
+
 ### 28.3 Adding a message
 
 Renderer prose is defined once in `output/messages/mod.rs`: add a `Message`
