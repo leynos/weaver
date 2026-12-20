@@ -3377,13 +3377,15 @@ the running column, zero-width run, and pending CRLF state across message
 chunks and writes bounded buffers without building a `SafeText` piece table.
 Complete lines still use `neutralize` or `neutralize_lines`.
 
-`SafeText` stores its logical pieces in compact runs of identical shape, and the
-`output::text` run-aware helpers provide wrapping, windowing, and cell
-queries. A long source line therefore costs storage proportional to its scalar
-shapes and text, not one descriptor per character, and a narrow decorated view
-does not materialize a full-line width vector. `Piece` remains the logical
-layout unit yielded by iteration, including for escaped scalars and expanded
-tabs.
+`SafeText` stores its neutralized text once with one packed metadata byte per
+logical piece, and the `output::text` helpers provide wrapping, windowing, and
+cell queries over that representation. A long source line therefore costs
+storage proportional to its text and piece count, not one descriptor struct per
+character, mixed shapes remain bounded, and a narrow decorated view does not
+materialize a full-line width vector. Wrapped segments are emitted through a
+forward cursor so bounded-width output does not rescan the line per segment.
+`Piece` remains the logical layout unit yielded by iteration, including for
+escaped scalars and expanded tabs.
 
 ### 28.3 Adding a message
 

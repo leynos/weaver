@@ -1,6 +1,6 @@
-//! Compact-run behaviour tests for safe-text slicing, wrapping, and fitting.
+//! Packed-metadata behaviour tests for safe-text slicing, wrapping, and fitting.
 //!
-//! These properties compare run-aware production helpers with independent
+//! These properties compare packed-piece production helpers with independent
 //! slice algorithms over per-piece widths, and pin the near-limit storage cost.
 
 use std::ops::Range;
@@ -10,6 +10,7 @@ use proptest::prelude::*;
 use super::{
     super::{
         Piece,
+        SafeText,
         fit::{window, wrap},
         neutralize,
     },
@@ -28,9 +29,9 @@ fn reference_piece_at_cell(widths: &[usize], cell: usize) -> usize {
     widths.len()
 }
 
-/// A near-limit ASCII line stores one run rather than one descriptor per cell.
+/// A near-limit ASCII line stores one metadata byte per piece.
 #[test]
-fn near_limit_ascii_line_stays_compact() {
+fn near_limit_ascii_line_metadata_is_compact() {
     let len = usize::try_from(crate::output::source::MAX_SOURCE_BYTES)
         .expect("the source cap fits in usize")
         - 1;
@@ -40,7 +41,11 @@ fn near_limit_ascii_line_stays_compact() {
     assert_eq!(safe.as_str().len(), len, "safe text keeps every byte");
     assert_eq!(safe.width(), len, "ASCII width matches its length");
     assert_eq!(safe.piece_count(), len, "one piece per ASCII scalar");
-    assert_eq!(safe.storage_runs(), 1, "one run covers a long ASCII line");
+    assert_eq!(
+        safe.metadata_bytes(),
+        len,
+        "one metadata byte covers each ASCII piece"
+    );
     let last_column = u32::try_from(len).expect("the line length fits in u32");
     assert_eq!(
         safe.target_piece(last_column),
@@ -66,6 +71,47 @@ fn near_limit_ascii_line_stays_compact() {
     let tail = safe.slice(len - 2..len);
     assert_eq!(tail.as_str(), "xx", "tail slice keeps its text");
     assert_eq!(tail.units(), 2, "tail slice covers two source units");
+}
+
+/// A near-limit mixed line keeps metadata bounded by its pieces.
+#[test]
+fn near_limit_mixed_line_metadata_is_bounded() {
+    let length = usize::try_from(crate::output::source::MAX_SOURCE_BYTES)
+        .expect("the source cap fits in usize")
+        .saturating_sub(1);
+    let pairs = length
+        .checked_div(2)
+        .expect("a near-limit length is non-zero");
+    let line = "a\t".repeat(pairs);
+    let safe = neutralize(&line);
+    let expected_pieces = pairs
+        .checked_mul(4)
+        .expect("the mixed piece count fits in usize");
+
+    assert_eq!(
+        safe.piece_count(),
+        expected_pieces,
+        "each pair expands to four pieces"
+    );
+    assert_eq!(
+        safe.metadata_bytes(),
+        expected_pieces,
+        "one metadata byte covers each mixed piece"
+    );
+    assert!(
+        safe.metadata_bytes() <= line.len().saturating_mul(2),
+        "mixed metadata stays bounded by twice the source length"
+    );
+    assert_eq!(
+        safe.as_str().len(),
+        expected_pieces,
+        "every expanded space is retained in the text"
+    );
+    assert_eq!(
+        safe.width(),
+        expected_pieces,
+        "the expanded text width matches its pieces"
+    );
 }
 
 proptest! {
@@ -130,7 +176,7 @@ proptest! {
         prop_assert_eq!(sliced.width(), expected_width);
     }
 
-    /// Streaming wrap agrees with the slice algorithm on per-piece widths.
+    /// Streaming wrap agrees with the width algorithm and forward segments.
     #[test]
     fn wrapped_ranges_match_the_width_wrap(
         input in any_unsafe_text(),
@@ -141,10 +187,21 @@ proptest! {
         let widths: Vec<usize> = safe.pieces().map(|piece| piece.width()).collect();
         let expected = wrap(&widths, first, rest);
         let actual: Vec<Range<usize>> = safe.wrap_ranges(first, rest).collect();
-        prop_assert_eq!(actual, expected);
+        prop_assert_eq!(&actual, &expected);
+        let slices: Vec<SafeText> = safe.wrap_slices(first, rest).collect();
+        let expected_slices: Vec<SafeText> = expected
+            .iter()
+            .map(|range| safe.slice(range.clone()))
+            .collect();
+        prop_assert_eq!(slices, expected_slices);
+        let joined = safe.wrap_slices(first, rest).fold(String::new(), |mut text, slice| {
+            text.push_str(slice.as_str());
+            text
+        });
+        prop_assert_eq!(joined, safe.as_str());
     }
 
-    /// Run-aware windowing and measurement agree with slice algorithms.
+    /// Packed-piece windowing and measurement agree with slice algorithms.
     #[test]
     fn window_and_cell_queries_match_the_width_algorithms(
         input in any_unsafe_text(),
