@@ -122,25 +122,39 @@ fn literal_text_measures_and_keeps_pieces() {
     assert_eq!(empty.pieces().len(), 0, "an empty literal has no pieces");
 }
 
-/// A splitting strategy that also produces zero-width and wide scalars.
-fn any_unsafe_text() -> impl Strategy<Value = String> {
-    prop::collection::vec(
-        prop_oneof![
-            Just('\t'),
-            Just('\u{1b}'),
-            Just('\u{202e}'),
-            Just('\u{2028}'),
-            Just('\u{0301}'),
-            Just('\u{200d}'),
-            Just('a'),
-            Just('é'),
-            Just('日'),
-            Just('😀'),
-            any::<char>(),
-        ],
-        0..40,
+/// A strategy over unsafe, zero-width, wide, and ordinary scalars.
+fn scalar_strategy(include_line_breaks: bool) -> impl Strategy<Value = char> {
+    prop_oneof![
+        Just('\t'),
+        Just('\u{1b}'),
+        Just('\u{202e}'),
+        Just('\u{2028}'),
+        Just('\u{0301}'),
+        Just('\u{200d}'),
+        Just('a'),
+        Just('é'),
+        Just('日'),
+        Just('😀'),
+        Just('\r'),
+        Just('\n'),
+        any::<char>(),
+    ]
+    .prop_filter(
+        "line breaks are excluded from single-line inputs",
+        move |character| include_line_breaks || !matches!(character, '\r' | '\n'),
     )
-    .prop_map(|characters| characters.into_iter().collect::<String>())
+}
+
+/// A single-line strategy that also produces zero-width and wide scalars.
+fn any_unsafe_text() -> impl Strategy<Value = String> {
+    prop::collection::vec(scalar_strategy(false), 0..40)
+        .prop_map(|characters| characters.into_iter().collect::<String>())
+}
+
+/// A stream strategy that includes line breaks as well as stream state inputs.
+fn any_stream_text() -> impl Strategy<Value = String> {
+    prop::collection::vec(scalar_strategy(true), 0..50)
+        .prop_map(|characters| characters.into_iter().collect::<String>())
 }
 
 proptest! {
@@ -183,25 +197,30 @@ proptest! {
         }
     }
 
-    /// The split point makes no difference to the concatenated result:
+    /// The split point makes no difference when stream state is carried:
     /// `n(s, x·y) = n(s, x) · n(δ(s, x), y)`.
     #[test]
-    fn concatenation_is_associative(input in any_unsafe_text(), split in 0usize..64) {
+    fn concatenation_preserves_stream_state(input in any_stream_text(), split in 0usize..64) {
         let characters: Vec<char> = input.chars().collect();
         let at = split.min(characters.len());
-        let (left, right): (String, String) = (
-            characters.iter().take(at).collect(),
-            characters.iter().skip(at).collect(),
-        );
-        let combined = neutralize(&input);
-        let healed = format!("{}{}", neutralize(&left).as_str(), neutralize(&right).as_str());
-        // Tab expansion depends on the running column, so a split at a tab
-        // legitimately differs: the right-hand side restarts at column zero.
-        // The lemma is stated for text without tabs, which the generator
-        // supplies often enough to exercise the rest.
-        if !left.contains('\t') && !right.contains('\t') {
-            prop_assert_eq!(combined.as_str(), healed);
-        }
+        let left: String = characters.iter().take(at).collect();
+        let right: String = characters.iter().skip(at).collect();
+
+        let mut whole_state = StreamNeutralizer::new();
+        let mut whole_output = String::new();
+        whole_state.push_into(&input, &mut whole_output);
+
+        let mut split_state = StreamNeutralizer::new();
+        let mut split_output = super::stream::neutralize_from(&mut split_state, &left);
+        split_output.push_str(&super::stream::neutralize_from(&mut split_state, &right));
+
+        prop_assert_eq!(&split_output, &whole_output);
+        prop_assert_eq!(&split_state, &whole_state);
+
+        whole_state.finish_into(&mut whole_output);
+        split_state.finish_into(&mut split_output);
+        prop_assert_eq!(split_output, whole_output);
+        prop_assert_eq!(split_state, whole_state);
     }
 }
 

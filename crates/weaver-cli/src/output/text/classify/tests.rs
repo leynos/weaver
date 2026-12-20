@@ -59,6 +59,26 @@ fn count(ranges: &[(u32, u32)]) -> usize {
         .sum()
 }
 
+/// Expected classification at a fresh zero-width run from the oracle tables.
+fn oracle_neutralizes(character: char) -> bool {
+    let scalar = u32::from(character);
+    let is_control = in_ranges(scalar, CC_RANGES);
+    let is_format = in_ranges(scalar, CF_RANGES) && !KEPT_CF.contains(&scalar);
+    let is_separator = matches!(scalar, 0x2028 | 0x2029);
+    let is_over_wide = measure_char(character) > 2;
+    is_control || is_format || is_separator || is_over_wide
+}
+
+/// Returns the first scalar where `matcher` disagrees with the oracle, as
+/// `(scalar, expected, actual)`.
+fn first_disagreement(matcher: impl Fn(char, usize) -> bool) -> Option<(char, bool, bool)> {
+    every_scalar().find_map(|character| {
+        let expected = oracle_neutralizes(character);
+        let actual = matcher(character, 0);
+        (actual != expected).then_some((character, expected, actual))
+    })
+}
+
 /// Iterates every Unicode scalar value.
 fn every_scalar() -> impl Iterator<Item = char> { (0u32..=0x10_ffff).filter_map(char::from_u32) }
 
@@ -121,16 +141,12 @@ fn retained_format_scalars_are_kept() {
 #[test]
 fn nothing_else_is_neutralized_at_a_fresh_run() {
     for character in every_scalar() {
-        let scalar = u32::from(character);
-        let is_separator = matches!(scalar, 0x2028 | 0x2029);
-        let is_control = in_ranges(scalar, CC_RANGES);
-        let is_format = in_ranges(scalar, CF_RANGES) && !KEPT_CF.contains(&scalar);
-        let is_over_wide = measure_char(character) > 2;
-        let expected = is_control || is_format || is_separator || is_over_wide;
+        let expected = oracle_neutralizes(character);
         assert_eq!(
             must_neutralize(character, 0),
             expected,
-            "U+{scalar:04X} classification"
+            "U+{:04X} classification",
+            u32::from(character)
         );
     }
 }
@@ -177,7 +193,7 @@ fn the_only_over_wide_scalar_is_the_burmese_abbreviation() {
 }
 
 /// A negative control: a matcher that omits the bidirectional override is
-/// rejected by this suite's oracle.
+/// rejected by this suite's oracle checker.
 #[test]
 fn an_incomplete_matcher_is_rejected() {
     let matcher = |character: char, zero_run: usize| {
@@ -187,13 +203,15 @@ fn an_incomplete_matcher_is_rejected() {
         }
         must_neutralize(character, zero_run)
     };
-    assert!(
-        !matcher('\u{202E}', 0),
-        "the double matcher must admit the override"
+    assert_eq!(
+        first_disagreement(matcher),
+        Some(('\u{202E}', true, false)),
+        "the oracle must reject a matcher omitting the bidi override"
     );
-    assert!(
-        must_neutralize('\u{202E}', 0),
-        "the production matcher must neutralize the override"
+    assert_eq!(
+        first_disagreement(must_neutralize),
+        None,
+        "the production matcher must pass the oracle"
     );
 }
 

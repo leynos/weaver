@@ -12,27 +12,48 @@ use std::{
     process::{Child, Command, ExitStatus, Stdio},
 };
 
-use mockable::Env as _;
+use mockable::Env;
 
 use crate::{
     output::delivery::{Pager, PagerOutcome},
     presentation::pager_command::{self, PagerCommand},
 };
 
-/// Pager that starts the configured program as a child process.
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct ProcessPager;
+/// Pager that starts a resolved pager program as a child process.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ProcessPager {
+    /// The resolved pager command, or `None` when paging is disabled.
+    command: Option<PagerCommand>,
+    /// Whether `LESS` was already present in the process environment.
+    less_is_set: bool,
+}
+
+impl ProcessPager {
+    /// Builds an adapter for an already resolved command and `LESS` state.
+    pub(crate) const fn new(command: Option<PagerCommand>, less_is_set: bool) -> Self {
+        Self {
+            command,
+            less_is_set,
+        }
+    }
+
+    /// Resolves the pager command and `LESS` presence once from `environment`.
+    pub(crate) fn from_environment(environment: &impl Env) -> Self {
+        let command = pager_command::resolve(environment.string("PAGER").as_deref());
+        let less_is_set = environment.os_string("LESS").is_some();
+        Self::new(command, less_is_set)
+    }
+}
 
 impl Pager for ProcessPager {
     fn page(&mut self, text: &str) -> PagerOutcome {
-        let raw_pager = mockable::DefaultEnv.string("PAGER");
-        let Some(command) = pager_command::resolve(raw_pager.as_deref()) else {
+        let Some(command) = self.command.as_ref() else {
             return PagerOutcome::NotStarted;
         };
         let Some(signal_hold) = SignalHold::acquire() else {
             return PagerOutcome::NotStarted;
         };
-        let mut child = match spawn_pager(&command) {
+        let mut child = match spawn_pager(command, self.less_is_set) {
             Ok(child) => child,
             Err(error) => {
                 tracing::warn!(
@@ -59,23 +80,29 @@ impl Pager for ProcessPager {
     }
 
     fn stays_silent_when_not_started(&self) -> bool {
-        let raw_pager = mockable::DefaultEnv.string("PAGER");
-        pager_command::resolve(raw_pager.as_deref()).is_some_and(|command| command.is_default)
+        self.command
+            .as_ref()
+            .is_some_and(|command| command.is_default)
     }
 }
 
-/// Spawns the pager with piped input and inherited output descriptors.
-fn spawn_pager(command: &PagerCommand) -> std::io::Result<Child> {
+/// Builds the pager child command with piped input and inherited descriptors.
+fn pager_process(command: &PagerCommand, less_is_set: bool) -> Command {
     let mut process = Command::new(&command.program);
     process
         .args(&command.arguments)
         .stdin(Stdio::piped())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit());
-    if mockable::DefaultEnv.os_string("LESS").is_none() {
+    if !less_is_set {
         process.env("LESS", "FRX");
     }
-    process.spawn()
+    process
+}
+
+/// Spawns the pager configured for one invocation.
+fn spawn_pager(command: &PagerCommand, less_is_set: bool) -> std::io::Result<Child> {
+    pager_process(command, less_is_set).spawn()
 }
 
 /// Writes the document to the pager input, tolerating an early close.
@@ -175,9 +202,15 @@ impl Drop for SignalHold {
 
 #[cfg(test)]
 mod tests {
-    //! Unit tests for pager status classification.
+    //! Unit tests for pager configuration, spawning, and status classification.
 
-    use super::{PagerOutcome, classify_status};
+    use std::ffi::{OsStr, OsString};
+
+    use super::{PagerOutcome, ProcessPager, classify_status, pager_process};
+    use crate::{
+        output::delivery::Pager as _,
+        presentation::pager_command::{self, PagerCommand},
+    };
 
     /// Builds an exit status with `code` on Unix.
     #[cfg(unix)]
@@ -191,6 +224,94 @@ mod tests {
     fn signal(signal: i32) -> std::process::ExitStatus {
         use std::os::unix::process::ExitStatusExt as _;
         std::process::ExitStatus::from_raw(signal)
+    }
+
+    #[test]
+    fn from_environment_resolves_the_command_and_less_once() {
+        let mut environment = mockable::MockEnv::new();
+        environment.expect_string().returning(|key| match key {
+            "PAGER" => Some("custom-pager -F".to_owned()),
+            _ => None,
+        });
+        environment.expect_os_string().returning(|key| match key {
+            "LESS" => Some(OsString::from("-R")),
+            _ => None,
+        });
+
+        let pager = ProcessPager::from_environment(&environment);
+
+        assert_eq!(
+            pager
+                .command
+                .as_ref()
+                .map(|command| command.program.as_str()),
+            Some("custom-pager")
+        );
+        assert_eq!(
+            pager
+                .command
+                .as_ref()
+                .map(|command| command.arguments.clone()),
+            Some(vec!["-F".to_owned()])
+        );
+        assert!(pager.less_is_set);
+    }
+
+    #[test]
+    fn stays_silent_when_not_started_matches_the_resolved_default() {
+        let default = pager_command::resolve(None).expect("unset PAGER resolves to default");
+        let custom =
+            pager_command::resolve(Some("custom-pager -F")).expect("custom PAGER resolves");
+        assert!(pager_command::resolve(Some("cat")).is_none());
+        assert!(ProcessPager::new(Some(default), false).stays_silent_when_not_started());
+        assert!(!ProcessPager::new(Some(custom), false).stays_silent_when_not_started());
+        assert!(!ProcessPager::new(None, false).stays_silent_when_not_started());
+    }
+
+    #[test]
+    fn pager_process_uses_the_configured_program_and_less_defaults() {
+        let command = PagerCommand {
+            program: "custom-pager".to_owned(),
+            arguments: vec!["-F".to_owned()],
+            is_default: false,
+        };
+
+        let process = pager_process(&command, false);
+        assert_eq!(process.get_program(), OsStr::new("custom-pager"));
+        assert_eq!(
+            process.get_args().collect::<Vec<_>>(),
+            vec![OsStr::new("-F")]
+        );
+        assert!(
+            process.get_envs().any(|(key, value)| {
+                key == OsStr::new("LESS") && value == Some(OsStr::new("FRX"))
+            })
+        );
+
+        let inherited = pager_process(&command, true);
+        assert!(
+            inherited
+                .get_envs()
+                .all(|(key, _)| key != OsStr::new("LESS")),
+            "an existing LESS value must be preserved"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_configured_program_is_the_process_that_spawns() {
+        let command = PagerCommand {
+            program: "/bin/sh".to_owned(),
+            arguments: vec!["-c".to_owned(), "exit 42".to_owned()],
+            is_default: false,
+        };
+        let mut pager = ProcessPager::new(Some(command), true);
+
+        assert_eq!(
+            pager.page("document"),
+            PagerOutcome::Failed,
+            "the configured command's exit status must classify the run"
+        );
     }
 
     #[cfg(unix)]

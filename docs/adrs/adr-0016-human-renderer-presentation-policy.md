@@ -142,16 +142,21 @@ Adopt option B. The presentation decisions are as follows.
   fit, labelled blocks replace the table and context blocks remain, fitted to
   the width. Plain mode uses labelled blocks whose context lines carry spoken
   labels so nothing is lost to a screen reader.
-- **D11.** Foreign text becomes `SafeText` one line at a time. Control,
-  format, separator, and over-wide characters are neutralized as visible
-  `<U+XXXX>` spellings, with explicit exceptions for joiners and scripts that
-  need them, and tabs expand to multiples of four cells.
+- **D11.** Foreign text becomes `SafeText` one line at a time, except for
+  streamed output under D17, which carries neutralization state across chunks.
+  Control, format, separator, and over-wide characters are neutralized as
+  visible `<U+XXXX>` spellings, with explicit exceptions for joiners and
+  scripts that need them, and tabs expand to multiples of four cells.
 - **D17.** In human mode this operation collects all standard-output text until
   the exit message, concatenates it, then renders and delivers it. The
   collected text is capped at 16 MiB; beyond it the held text is written
-  neutralized and streaming continues unpaged. One response line is bounded at
-  64 MiB for this human definitions collection only; machine output and other
-  human modes keep the unbounded reader so their bytes remain unchanged (C1).
+  neutralized and streaming continues unpaged. Chunked output beyond the cap is
+  neutralized as one stream: the tab column, zero-width run, and a pending
+  carriage return carry across chunks, and the neutralizer writes bounded
+  buffers rather than per-character piece tables. One response line is bounded
+  at 64 MiB for this human definitions collection only; machine output and
+  other human modes keep the unbounded reader so their bytes remain unchanged
+  (C1).
 - **D18.** `IoStreams::new` takes `HostFacts`; its non-interactive default has
   no terminal and no pager, so no in-process test can start a real pager.
 - **D19.** When progress may appear, a 120-millisecond read timeout is set

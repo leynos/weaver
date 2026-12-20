@@ -213,65 +213,79 @@ const fn oracle_styled(
         }
 }
 
-/// Checks one combination against the oracles and returns the policy.
-fn check(case: SettingsCase, facts: FactInput, format: ResolvedOutputFormat) -> Policy {
+/// Reports the first `INV-POLICY` or `INV-SIZE` violation in `resolved`.
+fn policy_contract_error(
+    case: SettingsCase,
+    facts: FactInput,
+    format: ResolvedOutputFormat,
+    resolved: &Policy,
+) -> Option<String> {
     let SettingsCase {
         plain,
         no_pager,
         explicit,
     } = case;
-    let resolved = resolve(settings_with(plain, no_pager, explicit), &facts, format);
     let expected_width = oracle_width(explicit, plain, facts);
     let actual_width = resolved.width.columns();
-    assert_eq!(
-        actual_width, expected_width,
-        "INV-SIZE: plain={plain} explicit={explicit:?} out_tty={} out_columns={:?} \
-         env_columns={:?}",
-        facts.out_tty, facts.out_columns, facts.env_columns
+    if actual_width != expected_width {
+        return Some(format!(
+            "INV-SIZE: plain={plain} explicit={explicit:?} out_tty={} out_columns={:?} \
+             env_columns={:?}",
+            facts.out_tty, facts.out_columns, facts.env_columns
+        ));
+    }
+    if resolved.plain != plain {
+        return Some("policy must preserve the plain setting".to_owned());
+    }
+    if resolved.unicode != oracle_unicode(plain, facts) {
+        return Some(format!(
+            "INV-POLICY glyphs: plain={plain} out_tty={} utf8={} dumb={}",
+            facts.out_tty, facts.utf8, facts.dumb
+        ));
+    }
+    if resolved.styled != oracle_styled(plain, ColorChoice::Auto, None, facts) {
+        return Some(format!(
+            "INV-POLICY colour: plain={plain} out_tty={} dumb={}",
+            facts.out_tty, facts.dumb
+        ));
+    }
+    if resolved.progress != progress::oracle_progress(plain, facts, format) {
+        return Some(format!(
+            "INV-POLICY progress: plain={plain} err_tty={} err_columns={:?} dumb={} \
+             format={format:?}",
+            facts.err_tty, facts.err_columns, facts.dumb
+        ));
+    }
+    if resolved.may_page != pager::oracle_may_page(plain, no_pager, facts, format) {
+        return Some(format!(
+            "INV-POLICY paging: plain={plain} no_pager={no_pager} in_tty={} out_tty={} err_tty={} \
+             rows={:?} pager={} dumb={} format={format:?}",
+            facts.in_tty,
+            facts.out_tty,
+            facts.err_tty,
+            facts.out_rows,
+            facts.pager_present,
+            facts.dumb
+        ));
+    }
+    if !actual_width.is_none_or(|columns| (MIN_OUTPUT_COLUMNS..=u16::MAX).contains(&columns)) {
+        return Some(format!(
+            "a bounded width must lie in the accepted range, got {actual_width:?}"
+        ));
+    }
+    None
+}
+
+/// Checks one combination against the oracles and returns the policy.
+fn check(case: SettingsCase, facts: FactInput, format: ResolvedOutputFormat) -> Policy {
+    let resolved = resolve(
+        settings_with(case.plain, case.no_pager, case.explicit),
+        &facts,
+        format,
     );
-    assert_eq!(
-        resolved.plain, plain,
-        "policy must preserve the plain setting"
-    );
-    assert_eq!(
-        resolved.unicode,
-        oracle_unicode(plain, facts),
-        "INV-POLICY glyphs: plain={plain} out_tty={} utf8={} dumb={}",
-        facts.out_tty,
-        facts.utf8,
-        facts.dumb
-    );
-    assert_eq!(
-        resolved.styled,
-        oracle_styled(plain, ColorChoice::Auto, None, facts),
-        "INV-POLICY colour: plain={plain} out_tty={} dumb={}",
-        facts.out_tty,
-        facts.dumb
-    );
-    assert_eq!(
-        resolved.progress,
-        progress::oracle_progress(plain, facts, format),
-        "INV-POLICY progress: plain={plain} err_tty={} err_columns={:?} dumb={} format={format:?}",
-        facts.err_tty,
-        facts.err_columns,
-        facts.dumb
-    );
-    assert_eq!(
-        resolved.may_page,
-        pager::oracle_may_page(plain, no_pager, facts, format),
-        "INV-POLICY paging: plain={plain} no_pager={no_pager} in_tty={} out_tty={} err_tty={} \
-         rows={:?} pager={} dumb={} format={format:?}",
-        facts.in_tty,
-        facts.out_tty,
-        facts.err_tty,
-        facts.out_rows,
-        facts.pager_present,
-        facts.dumb
-    );
-    assert!(
-        actual_width.is_none_or(|columns| (MIN_OUTPUT_COLUMNS..=u16::MAX).contains(&columns)),
-        "a bounded width must lie in the accepted range, got {actual_width:?}"
-    );
+    if let Some(reason) = policy_contract_error(case, facts, format, &resolved) {
+        panic!("{reason}");
+    }
     resolved
 }
 
@@ -315,31 +329,44 @@ fn policy_agrees_with_the_oracles_for_every_combination() {
     }
 }
 
-/// A deliberately faulty resolver that ignores the terminal state on standard
-/// output; the oracle rejects it, which is the negative control for the
-/// exhaustive check.
-fn faulty_resolver(out_tty: bool) -> bool { !out_tty }
+/// A deliberately faulty resolver that ignores the output terminal state.
+fn faulty_resolver(case: SettingsCase, facts: FactInput, format: ResolvedOutputFormat) -> Policy {
+    let mut policy = resolve(
+        settings_with(case.plain, case.no_pager, case.explicit),
+        &facts,
+        format,
+    );
+    policy.unicode = !case.plain && facts.utf8 && !facts.dumb;
+    policy
+}
 
 #[test]
 fn a_resolver_ignoring_the_output_terminal_is_rejected() {
-    let out_tty = true;
-    let dumb = false;
-    let utf8 = true;
+    let case = SettingsCase {
+        plain: false,
+        no_pager: false,
+        explicit: None,
+    };
+    let facts = FactInput {
+        out_tty: false,
+        out_columns: Some(100),
+        dumb: false,
+        utf8: true,
+        ..neutral_facts()
+    };
     let actual = resolve(
-        settings(false, None),
-        &FactInput {
-            out_tty,
-            out_columns: Some(100),
-            dumb,
-            utf8,
-            ..neutral_facts()
-        },
+        settings_with(case.plain, case.no_pager, case.explicit),
+        &facts,
         ResolvedOutputFormat::Human,
     );
-    let faulty = faulty_resolver(out_tty);
-    assert_ne!(
-        actual.unicode, faulty,
-        "a double ignoring out_tty disagrees with the real policy"
+    assert!(
+        policy_contract_error(case, facts, ResolvedOutputFormat::Human, &actual).is_none(),
+        "the production resolver must pass the oracles"
+    );
+    let faulty = faulty_resolver(case, facts, ResolvedOutputFormat::Human);
+    assert!(
+        policy_contract_error(case, facts, ResolvedOutputFormat::Human, &faulty).is_some(),
+        "a resolver ignoring out_tty must be rejected"
     );
 }
 

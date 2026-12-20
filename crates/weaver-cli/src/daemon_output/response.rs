@@ -10,17 +10,21 @@
 //! let status = response.status;
 //! ```
 
-use std::io::{self, BufRead};
+use std::io::{self, BufRead, Write};
 
 use serde::Deserialize;
 
 use super::{
+    DefinitionsRenderer,
     HeldOutput,
     OutputMode,
     OutputSettings,
+    RenderedDefinitions,
+    ResponseState,
     StreamChunk,
     StreamTarget,
     check_empty_line_limit,
+    finish_streams,
     process_stream,
     render_definitions,
 };
@@ -200,7 +204,7 @@ fn read_messages<R, W, E, S>(
     reader: &mut io::BufReader<R>,
     io: &mut IoStreams<'_, S, W, E>,
     settings: OutputSettings<'_>,
-    held: &mut HeldOutput,
+    state: &mut ResponseState,
 ) -> Result<Option<i32>, AppError>
 where
     R: io::Read,
@@ -223,7 +227,7 @@ where
                     },
                     io,
                     settings,
-                    held,
+                    state,
                 )?;
             }
         }
@@ -238,6 +242,22 @@ pub(crate) struct ResponseRead {
     pub(crate) document: Option<CollectedDocument>,
 }
 
+/// Writes the localized notice for a malformed definitions payload.
+fn write_malformed_notice<E: Write>(
+    renderer: &DefinitionsRenderer<'_>,
+    stderr: &mut E,
+) -> Result<(), AppError> {
+    tracing::warn!(
+        fallback = "malformed_definitions_payload",
+        "definitions payload could not be parsed; writing neutralized text"
+    );
+    let notice = messages::render(renderer.localizer, Message::PayloadMalformed);
+    stderr
+        .write_all(notice.as_str().as_bytes())
+        .map_err(AppError::ForwardResponse)?;
+    stderr.write_all(b"\n").map_err(AppError::ForwardResponse)
+}
+
 /// Renders collected definitions text into a deliverable document.
 fn collected_document<S: io::Read, W: io::Write, E: io::Write>(
     io: &mut IoStreams<'_, S, W, E>,
@@ -250,7 +270,13 @@ fn collected_document<S: io::Read, W: io::Write, E: io::Write>(
     let Some(data) = held.take() else {
         return Ok(None);
     };
-    let text = render_definitions(settings.context, renderer, &data, &mut *io.stderr)?;
+    let text = match render_definitions(settings.context, renderer, &data) {
+        RenderedDefinitions::Structured(text) => text,
+        RenderedDefinitions::Fallback(text) => {
+            write_malformed_notice(renderer, &mut *io.stderr)?;
+            text
+        }
+    };
     Ok(Some(CollectedDocument {
         text,
         may_page: renderer.policy.may_page,
@@ -311,12 +337,13 @@ where
     E: io::Write,
 {
     let mut reader = io::BufReader::new(connection);
-    let mut held = HeldOutput::default();
+    let mut state = ResponseState::default();
     let outcome = prepare_response(&mut reader, io, settings)
-        .and_then(|()| read_messages(&mut reader, io, settings, &mut held));
+        .and_then(|()| read_messages(&mut reader, io, settings, &mut state));
+    let finish = finish_streams(&mut state.neutralizers, io);
 
-    let (document, flush) = match collected_document(io, settings, &mut held) {
-        Ok(document) => (document, flush_streams(io)),
+    let (document, flush) = match collected_document(io, settings, &mut state.held) {
+        Ok(document) => (document, finish.and_then(|()| flush_streams(io))),
         Err(error) => (None, Err(error)),
     };
     let status = match (outcome, flush) {
