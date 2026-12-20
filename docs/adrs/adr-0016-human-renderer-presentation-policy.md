@@ -151,7 +151,11 @@ Adopt option B. The presentation decisions are as follows.
   logical piece, and fitting and wrapping operate over that representation
   without descriptor structs per character or a full-line width vector, so a
   near-limit single-line source with mixed shapes remains bounded for narrow
-  displays and bounded-width wrapping uses a forward cursor.
+  displays and bounded-width wrapping uses a forward cursor. Wrapped output is
+  appended to one `Document` buffer as role-tagged spans arrive, and unstyled
+  paint erases the role SGR sequences, so a near-limit tab-heavy line wrapped
+  at a bounded width retains one output buffer rather than millions of line and
+  span records.
 - **D17.** In human mode this operation collects all standard-output text until
   the exit message, concatenates it, then renders and delivers it. The
   collected text is capped at 16 MiB; beyond it the held text is written
@@ -208,8 +212,9 @@ second consumer and a new decision.
 
 The interfaces were shaped by the invariants they must satisfy:
 
-- Output is a typed document with colour applied last, so removing SGR
-  sequences returns the unstyled output exactly (`INV-ERASE`).
+- Output is a typed document whose role SGR sequences are emitted as safe
+  spans arrive and erased to recover the unstyled output exactly (`INV-ERASE`),
+  keeping one output buffer instead of per-line span records.
 - Foreign text is a distinct type, so a raw string cannot be painted without
   passing neutralization (`INV-SAFE`).
 - "May page" is separate from "long enough to page", so policy stays a pure

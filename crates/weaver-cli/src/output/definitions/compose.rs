@@ -188,12 +188,13 @@ pub(super) fn push_prefixed_line(document: &mut Document, line: Prefixed<'_>, la
 /// Appends every line of `text`, each indented by [`CONTINUATION`].
 fn push_indented_line(document: &mut Document, role: Role, text: &SafeText, limit: usize) {
     let rest = limit.saturating_sub(CONTINUATION_CELLS);
+    let continuation = SafeText::literal(CONTINUATION);
     for (index, segment) in text.wrap_slices(rest, rest).enumerate() {
         if index > 0 {
             document.end_line();
         }
-        document.push_text(role, SafeText::literal(CONTINUATION));
-        document.push_text(role, segment);
+        document.push_text(role, &continuation);
+        document.push_text(role, &segment);
     }
     document.end_line();
 }
@@ -210,11 +211,12 @@ fn push_value_segments(
     text: &SafeText,
     limits: SegmentLimits,
 ) {
+    let continuation = SafeText::literal(CONTINUATION);
     for (index, segment) in text.wrap_slices(limits.first, limits.rest).enumerate() {
         if index > 0 {
             document.end_line();
-            document.push_text(role, SafeText::literal(CONTINUATION));
+            document.push_text(role, &continuation);
         }
-        document.push_text(role, segment);
+        document.push_text(role, &segment);
     }
 }

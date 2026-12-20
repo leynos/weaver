@@ -8,11 +8,11 @@ use std::{
 
 use super::super::{
     RenderRequest,
-    render,
+    compose,
     source::{SourceProvider, Unavailable},
 };
 use crate::{
-    output::models::DefinitionLocation,
+    output::{document::Document, models::DefinitionLocation},
     presentation::{Policy, ProgressMode, Width},
 };
 
@@ -81,6 +81,15 @@ pub(in crate::output::definitions) fn render_with(
     policy: Policy,
     sources: &RecordingSources,
 ) -> String {
+    render_document(definitions, policy, sources).into_paint(policy.styled)
+}
+
+/// Composes `definitions` into the unpainted document for resource checks.
+pub(in crate::output::definitions) fn render_document(
+    definitions: &[DefinitionLocation],
+    policy: Policy,
+    sources: &RecordingSources,
+) -> Document {
     let localizer =
         crate::localizer::try_build_localizer().expect("the embedded catalogue must parse");
     let request = RenderRequest {
@@ -88,7 +97,7 @@ pub(in crate::output::definitions) fn render_with(
         localizer: &localizer,
         sources,
     };
-    render(definitions, &request)
+    compose(definitions, &request)
 }
 
 /// Builds a definition location.

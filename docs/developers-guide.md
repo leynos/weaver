@@ -3341,10 +3341,10 @@ contributor must keep when extending it.
   answers descriptor probes and `ProcessPager` starts the resolved pager, holds
   conditional interrupt and quit handlers, and classifies its wait status.
 - `weaver-cli/src/output/text/` owns `SafeText`, classification, and fitting.
-  `output/document/` owns typed lines and spans and their unstyled painting.
-  `output/definitions/` builds the summary table, narrow labelled blocks,
-  source context, and plain spoken lines. `output/render/` remains the shared
-  location renderer for other human commands.
+  `output/document/` owns the role-tagged document buffer and its styled and
+  erased painting. `output/definitions/` builds the summary table, narrow
+  labelled blocks, source context, and plain spoken lines. `output/render/`
+  remains the shared location renderer for other human commands.
 - `weaver-cli/src/output/delivery/` owns the single-sink rule and pager
   outcome handling; `output/messages/` owns the renderer message vocabulary.
 - `weaver-cli/src/runner.rs` orchestrates parsing, preflight, configuration,
@@ -3366,11 +3366,11 @@ into styled output directly: `SafeText` is the only type the document builder
 accepts, so bypassing neutralization requires changing the type, not just
 forgetting a call.
 
-Neutralization replaces unsafe scalars with visible `<U+XXXX>` spellings,
-except for line feeds and the bounded SGR sequences painted last by
-`Document::paint`. Tabs expand to four-cell stops. Formatted messages are
-neutralized again before writing, because a localizer or interpolated value may
-introduce unsafe characters.
+Neutralization replaces unsafe scalars with visible `<U+XXXX>` spellings; tabs
+expand to four-cell stops. Line feeds separate lines of a `Document`, and the
+bounded role SGR sequences are emitted by `Document` itself, never carried in
+`SafeText`. Formatted messages are neutralized again before writing, because a
+localizer or interpolated value may introduce unsafe characters.
 
 Streamed daemon output uses `output::text::StreamNeutralizer`, which carries
 the running column, zero-width run, and pending CRLF state across message
@@ -3385,7 +3385,12 @@ character, mixed shapes remain bounded, and a narrow decorated view does not
 materialize a full-line width vector. Wrapped segments are emitted through a
 forward cursor so bounded-width output does not rescan the line per segment.
 `Piece` remains the logical layout unit yielded by iteration, including for
-escaped scalars and expanded tabs.
+escaped scalars and expanded tabs. `Document` appends role-tagged safe text
+into one output buffer and erases its role SGR sequences for unstyled output,
+so a near-limit tab-heavy line wrapped at a bounded width retains one buffer
+proportional to the painted text rather than millions of line and span records;
+`Document::into_paint` hands that buffer to delivery without copying when no
+erasure is needed.
 
 ### 28.3 Adding a message
 
