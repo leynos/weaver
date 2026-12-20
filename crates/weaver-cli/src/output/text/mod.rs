@@ -10,9 +10,9 @@
 //! character set is limited to visible, safe scalars, and whose pieces record
 //! both the display width and the source UTF-16 range each piece came from.
 //! Layout code uses those pieces to place carets without re-measuring text.
-//! Pieces are stored in compact runs of identical shape, so a long source
-//! line costs one run per scalar shape rather than one descriptor per
-//! character.
+//! Pieces are stored as one packed metadata byte each, so a long source line
+//! costs one byte per logical piece rather than a descriptor struct per
+//! character, and mixed source shapes remain bounded.
 //!
 //! ```text
 //! let safe = neutralize("a\u{1b}[31mb");

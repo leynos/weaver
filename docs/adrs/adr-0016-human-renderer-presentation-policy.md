@@ -147,10 +147,11 @@ Adopt option B. The presentation decisions are as follows.
   Control, format, separator, and over-wide characters are neutralized as
   visible `<U+XXXX>` spellings, with explicit exceptions for joiners and
   scripts that need them, and tabs expand to multiples of four cells.
-  `SafeText` stores logical pieces in compact runs of identical shape, and
-  fitting and wrapping operate over those runs without per-character metadata
-  or a full-line width vector, so a near-limit single-line source remains
-  bounded for narrow displays.
+  `SafeText` stores neutralized text once with one packed metadata byte per
+  logical piece, and fitting and wrapping operate over that representation
+  without descriptor structs per character or a full-line width vector, so a
+  near-limit single-line source with mixed shapes remains bounded for narrow
+  displays and bounded-width wrapping uses a forward cursor.
 - **D17.** In human mode this operation collects all standard-output text until
   the exit message, concatenates it, then renders and delivers it. The
   collected text is capped at 16 MiB; beyond it the held text is written

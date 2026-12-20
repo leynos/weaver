@@ -1,27 +1,41 @@
 //! Near-limit source-line tests for compact and bounded rendering.
 //!
 //! A single-line source file near the read cap must not require per-character
-//! metadata to render: a narrow decorated view clips around the caret, while
-//! plain output still prints the complete safe line.
+//! descriptor structs to render: narrow views clip around the caret, while
+//! plain output still prints the complete safe line. Mixed shapes exercise the
+//! packed metadata and forward-cursor wrapping paths.
 
 use unicode_width::UnicodeWidthStr;
 
 use super::helpers::{RecordingSources, definition, policy, render_with};
 
-/// Builds a single-line source file one byte below the read cap, plus newline.
-fn near_limit_source() -> String {
-    let length = usize::try_from(crate::output::source::MAX_SOURCE_BYTES)
+/// Returns a length one byte below the source read cap.
+fn near_limit_length() -> usize {
+    usize::try_from(crate::output::source::MAX_SOURCE_BYTES)
         .expect("the source cap fits in usize")
-        .saturating_sub(1);
-    let mut source = "x".repeat(length);
+        .saturating_sub(1)
+}
+
+/// Builds a single-line source file one byte below the read cap, plus newline.
+fn near_limit_source() -> String { mixed_source("x", near_limit_length()) }
+
+/// Builds a source file whose single line repeats `pattern`, plus newline.
+fn mixed_source(pattern: &str, repeats: usize) -> String {
+    let mut source = pattern.repeat(repeats);
     source.push('\n');
     source
 }
 
-/// A narrow decorated view clips a near-limit line around the caret.
-#[test]
-fn near_limit_line_is_windowed_with_the_caret_in_view() {
-    let source = near_limit_source();
+/// Builds a near-limit source line alternating a safe scalar and a tab.
+fn near_limit_mixed_source() -> String {
+    let repeats = near_limit_length()
+        .checked_div(2)
+        .expect("a near-limit length is non-zero");
+    mixed_source("a\t", repeats)
+}
+
+/// Renders `source` narrow and asserts clipping keeps the caret visible.
+fn assert_windowed(source: &str, path: &str) {
     let line_length = source.len().saturating_sub(1);
     let column = u32::try_from(
         line_length
@@ -29,10 +43,11 @@ fn near_limit_line_is_windowed_with_the_caret_in_view() {
             .expect("a near-limit length is non-zero"),
     )
     .expect("the column fits in u32");
-    let sources = RecordingSources::new(&[("/work/long.rs", Ok(source.as_str()))]);
+    let uri = format!("file://{path}");
+    let sources = RecordingSources::new(&[(path, Ok(source))]);
 
     let output = render_with(
-        &[definition("file:///work/long.rs", 1, column)],
+        &[definition(&uri, 1, column)],
         policy(false, true, Some(30)),
         &sources,
     );
@@ -40,7 +55,7 @@ fn near_limit_line_is_windowed_with_the_caret_in_view() {
     for line in output.lines() {
         assert!(
             UnicodeWidthStr::width(line) <= 30,
-            "line exceeds 30 columns: {line:?}"
+            "windowed line exceeds 30 columns: {line:?}"
         );
     }
     let target = output
@@ -59,6 +74,13 @@ fn near_limit_line_is_windowed_with_the_caret_in_view() {
         caret_cell, 28,
         "caret sits at window cell 24 after the 4-cell gutter: {caret:?}"
     );
+}
+
+/// A narrow decorated view clips a near-limit line around the caret.
+#[test]
+fn near_limit_line_is_windowed_with_the_caret_in_view() {
+    let source = near_limit_source();
+    assert_windowed(&source, "/work/long.rs");
 }
 
 /// Unbounded plain output retains every character of a near-limit line.
@@ -89,4 +111,42 @@ fn near_limit_line_is_complete_in_unbounded_plain_output() {
         tail.bytes().all(|byte| byte == b'x'),
         "plain output must preserve the whole source line"
     );
+}
+
+/// A near-limit mixed line clips around the caret with bounded metadata.
+#[test]
+fn near_limit_mixed_line_is_windowed_with_the_caret_in_view() {
+    let source = near_limit_mixed_source();
+    assert_windowed(&source, "/work/mixed.rs");
+}
+
+/// A bounded-width plain render wraps a mixed line through forward slices.
+#[test]
+fn bounded_width_mixed_line_wraps_into_short_lines() {
+    let repeats = 16_384usize;
+    let source = mixed_source("q\t", repeats);
+    let sources = RecordingSources::new(&[("/work/mixed.rs", Ok(source.as_str()))]);
+
+    let output = render_with(
+        &[definition("file:///work/mixed.rs", 1, 1)],
+        policy(true, false, Some(20)),
+        &sources,
+    );
+
+    for line in output.lines() {
+        assert!(
+            UnicodeWidthStr::width(line) <= 20,
+            "mixed line exceeds 20 columns: {line:?}"
+        );
+    }
+    assert!(
+        output.lines().count() > 1000,
+        "the mixed line wraps into many segments"
+    );
+    assert_eq!(
+        output.matches('q').count(),
+        repeats,
+        "every mixed scalar is retained across segments"
+    );
+    assert!(!output.contains('\t'), "tabs are expanded before wrapping");
 }

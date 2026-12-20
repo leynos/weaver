@@ -1,33 +1,34 @@
-//! Logical piece iteration over compact runs.
+//! Logical piece iteration over packed metadata.
 //!
-//! [`Pieces`] expands a safe text's runs only as callers consume them, keeping
-//! the per-piece view available without storing a descriptor for every scalar.
+//! [`Pieces`] decodes one metadata byte at a time and reconstructs the source
+//! UTF-16 range each piece shares or starts, keeping the per-piece view
+//! available without storing a descriptor struct per scalar.
 
-use super::{Piece, run::Run};
+use super::{Piece, meta::PieceMeta};
 
 /// Iterator over the logical pieces of a [`SafeText`](super::SafeText).
 pub(crate) struct Pieces<'a> {
-    /// Runs backing the text.
-    runs: &'a [Run],
-    /// Current run index.
-    run_index: usize,
-    /// Offset of the next piece within the current run.
-    offset: usize,
-    /// Byte offset at which the current run starts.
-    run_byte: usize,
-    /// Source UTF-16 offset at which the current run starts.
-    run_units: usize,
+    /// Packed metadata for every piece, in display order.
+    meta: &'a [PieceMeta],
+    /// Index of the next piece.
+    index: usize,
+    /// Byte offset of the next piece in the owning text.
+    byte_offset: usize,
+    /// Source UTF-16 offset at the start of the next new scalar.
+    unit_cursor: usize,
+    /// Source range shared by the current expansion's pieces.
+    current_units: std::ops::Range<usize>,
 }
 
 impl<'a> Pieces<'a> {
-    /// Builds an iterator over `runs`.
-    pub(super) const fn new(runs: &'a [Run]) -> Self {
+    /// Builds an iterator over `meta`.
+    pub(super) const fn new(meta: &'a [PieceMeta]) -> Self {
         Self {
-            runs,
-            run_index: 0,
-            offset: 0,
-            run_byte: 0,
-            run_units: 0,
+            meta,
+            index: 0,
+            byte_offset: 0,
+            unit_cursor: 0,
+            current_units: 0..0,
         }
     }
 }
@@ -36,33 +37,24 @@ impl Iterator for Pieces<'_> {
     type Item = Piece;
 
     fn next(&mut self) -> Option<Piece> {
-        loop {
-            let run = self.runs.get(self.run_index)?;
-            if self.offset >= run.piece_count() {
-                self.run_byte += run.bytes_total();
-                self.run_units += run.covered_units();
-                self.run_index += 1;
-                self.offset = 0;
-                continue;
-            }
-            let byte_start = self.run_byte + self.offset.saturating_mul(run.byte_len());
-            let byte_end = byte_start + run.byte_len();
-            let unit_len = run.piece_units();
-            let units = if run.is_expansion() {
-                self.run_units..self.run_units.saturating_add(unit_len)
-            } else {
-                let step = run.unit_step();
-                let start = self
-                    .run_units
-                    .saturating_add(self.offset.saturating_mul(step));
-                start..start.saturating_add(unit_len)
-            };
-            self.offset += 1;
-            return Some(Piece {
-                bytes: byte_start..byte_end,
-                width: run.width(),
-                units,
-            });
-        }
+        let meta = *self.meta.get(self.index)?;
+        let byte_start = self.byte_offset;
+        let byte_end = byte_start.saturating_add(meta.byte_len());
+        self.byte_offset = byte_end;
+        let units = if meta.shares_units() {
+            self.current_units.clone()
+        } else {
+            let end = self.unit_cursor.saturating_add(meta.units_len());
+            let range = self.unit_cursor..end;
+            self.unit_cursor = end;
+            self.current_units = range.clone();
+            range
+        };
+        self.index = self.index.saturating_add(1);
+        Some(Piece {
+            bytes: byte_start..byte_end,
+            width: meta.width(),
+            units,
+        })
     }
 }
