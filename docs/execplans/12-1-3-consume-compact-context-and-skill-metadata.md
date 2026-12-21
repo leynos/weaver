@@ -16,6 +16,12 @@ request or a green check alone does not authorize implementation.
 
 ## Progress
 
+- [x] 2026-12-21. The documentation checks passed on `b54aae7b`. Extend
+  the isolated Cargo build test with three invalid skill inputs. Clarify which
+  feature scenarios exercise the checker and retain the injected scenarios
+  required by EP-M2. The copied builder uses the same production validation,
+  propagation and output ordering for each refusal.
+
 - [x] 2026-12-21. The zombie regression and all local gates passed on
   `230d222f`. The workspace copy now skips symbolic links before opening
   entries. Its Unix fixture links to the active target and checks that the
@@ -490,15 +496,19 @@ to BLOCKED and obtain owner direction before proceeding.
 
 ### Tolerance accounting
 
+After the Cargo skill cases, code totals 4,922 additions and 55 deletions
+across 38 files. Including snapshots gives 5,480 lines across 50 files.
+Documentation totals 216 lines across five files. Configuration is unchanged.
+
 The 2026-12-21 owner-authorized repair replaces parent scans with process
 groups, restores the non-Unix fallback and bounds output collection. The three
 focused runner tests passed. Windows compilation first stopped in
 `weaver-config` because the cross-platform endpoint identifier imported
 `Sha256` only on Unix. The next check exposed an unconditional `socket2` import
-for a Unix-only probe. Align both imports with their callers. The revised
-totals are 4,837 additions and 55 deletions across 38 code files, or 5,395
-lines across 50 files including snapshots. Documentation totals 202 lines
-across five files. Configuration is unchanged.
+for a Unix-only probe. Align both imports with their callers. Before the Cargo
+skill cases, the totals were 4,837 additions and 55 deletions across 38 code
+files, or 5,395 lines across 50 files including snapshots. Documentation then
+totalled 202 lines across five files. Configuration is unchanged.
 
 Previous accounting measured against `ed64c1e1` (the branch's comparison base
 after rebasing onto main), excluding `docs/execplans/**`:
@@ -672,22 +682,22 @@ the positive control: the same command succeeds and writes both
 `agent-context.json` and `weaver.1`. The test removes its copied workspace and
 target when it finishes.
 
-This test covers duplicated-pilot refusal through `crates/weaver-cli/build.rs`
-and the no-write-on-failure ordering; it does not inject an invalid skill
-manifest. `trybuild` does not run a package build script, the shipped build has
-no external invalid skill manifest, and adding a test-only hook or seam to
-production remains forbidden. Skill-manifest refusals stay covered at the
-production checker boundary and by the focused `insta` snapshots in
-`error_tests.rs`, which the 2026-12-19 pre-merge report accepted. The test took
-93.5 s on CI with the warm compiler cache and 1,408.39 s locally under shared
-admission contention. `.config/nextest.toml` places it in `nested-cargo-builds`
-with a fifteen-period (1,800-second) override and raises the whole-run timeout
-to 35 minutes; the test-running coverage steps set a 3,100-second watchdog and
-the build-only warm-up 1,800 seconds, with job ceilings above each window. A
-warm-up script cannot help because each execution creates and removes its own
-fresh target, which the developers' guide records as an explicit exception. The
-test uses `--locked --offline` so it performs no network access. The 2026-12-19
-hosted review then asked for a deadline on the nested `cargo check` children,
+The 2026-12-21 testing review extended this same Cargo invocation sequence.
+After the duplicate refusal the test restores the registry. It replaces only
+the inputs in the copied compact builder, because registry records carry IDs
+but no flags or examples. Each of an unknown flag, an undeclared skill and an
+invalid example binding must fail with its own diagnostic and leave both
+outputs absent. The clean builder is restored for the positive control. No test
+hook ships. The original duplicate-only test took 93.5 s on CI with the warm
+compiler cache and 1,408.39 s locally under shared admission contention.
+`.config/nextest.toml` places it in `nested-cargo-builds` with a fifteen-period
+(1,800-second) override and raises the whole-run timeout to 35 minutes; the
+test-running coverage steps set a 3,100-second watchdog and the build-only
+warm-up 1,800 seconds, with job ceilings above each window. A warm-up script
+cannot help because each execution creates and removes its own fresh target,
+which the developers' guide records as an explicit exception. The test uses
+`--locked --offline` so it performs no network access. The 2026-12-19 hosted
+review then asked for a deadline on the nested `cargo check` children,
 exclusion of the active target directory by path rather than only the name
 `target`, fallible shared test fixtures, and a fuller module docstring on the
 artefact tests. The 2026-12-20 reassessment repaired three remaining gaps: the
@@ -743,8 +753,8 @@ tree before killing it. The 2026-12-21 watchdog superseded both strategies.
 - 2026-12-19. Add the Cargo-driven scratch-copy build-gate test rather than a
   test-only production seam. It exercises duplicated-pilot refusal and the
   no-write ordering through the real build script; invalid skill-manifest
-  refusal remains a documented limitation covered at the checker boundary and
-  by diagnostic snapshots.
+  refusal was initially covered at the checker boundary and by diagnostic
+  snapshots. The 2026-12-21 Cargo cases supersede that limitation.
 - 2026-12-19. The hosted review asked for a deadline on each nested
   `cargo check` in `compact_build_gate`, process-tree termination and elapsed
   time in the failure, and skipping the active target directory by path rather

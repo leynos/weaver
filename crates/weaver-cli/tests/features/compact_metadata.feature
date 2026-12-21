@@ -1,9 +1,8 @@
 Feature: Compact metadata rejects broken skill claims
 
-  The build writes the compact agent context only after validating the pilot
-  capability record and its skill claims. A declaration that names the wrong
-  command, an unknown flag, or a skill the record does not list must fail the
-  build, and no successful document may be produced.
+  The first scenario compares the shipped build artefact with the builder.
+  The remaining scenarios exercise the compact metadata checker with injected
+  declarations. A rejected claim must leave no successful document.
 
   Scenario: The shipped build artefact matches the checked compact context
     Given the shipped compact agent context artefact

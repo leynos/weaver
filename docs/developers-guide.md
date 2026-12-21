@@ -175,13 +175,15 @@ a longer allowance than the default:
   seconds; an instrumented from-scratch build is slower. `compact_build_gate`
   has its own override in the same group with fifteen 120-second periods (1,800
   seconds): it took 93.5 seconds on CI with a warm compiler cache and 1,408
-  seconds locally under shared admission contention. The test bounds both
-  nested checks and setup with a 29-minute deadline inside that allowance and
-  uses a dedicated process group per Unix command. The build-gate runner
-  creates commands through `process_tree::nested_command` so its watchdog can
-  kill the group when nextest terminates the test and closes the control pipe.
-  On other platforms the runner stops the direct child. Output waits are
-  bounded on all platforms.
+  seconds locally under shared admission contention. Only the build-gate test
+  uses `verify_skill_refusals` and `builder_with_claim` to replace empty inputs
+  in the copied builder. It checks refusal before either output and restores
+  the source for a clean build. The test bounds all nested checks and setup
+  with a 29-minute deadline inside that allowance and uses a dedicated process
+  group per Unix command. The build-gate runner creates commands through
+  `process_tree::nested_command` so its watchdog can kill the group when
+  nextest terminates the test and closes the control pipe. On other platforms
+  the runner stops the direct child. Output waits are bounded on all platforms.
 
 The end-to-end binaries can also run `cargo build` to find the `weaver` binary,
 but only when it is missing and at most once per process, so they stay in the
@@ -2210,12 +2212,12 @@ The augmented command is used in both places that need truthful help text:
 - `clap_mangen` man page generation in `crates/weaver-cli/build.rs`, so the
   generated roff output stays aligned with the runtime help surface.
 
-The build script directly includes `cli.rs`, `command_surface/tree.rs`,
-`command_ir/mod.rs`, and `help.rs` because it cannot link its own library. Its
-`cargo:rerun-if-changed` inputs additionally include `command_surface/mod.rs`,
-alongside those directly included files. When changing any of these metadata
-inputs, keep the corresponding rerun entry in `crates/weaver-cli/build.rs` so
-packaging regenerates the manual page from the same projection.
+The build script directly includes `cli.rs`, `command_surface/mod.rs`,
+`command_surface/tree.rs`, `command_ir/mod.rs`, `compact_metadata/mod.rs` and
+`help.rs` because it cannot link its own library. When changing any of these
+metadata inputs, keep the corresponding rerun entry in
+`crates/weaver-cli/build.rs` so packaging regenerates the manual page from the
+same projection.
 
 The daemon routing catalogue remains private in production. The
 `weaverd::test_support::routing_catalogue()` accessor, its internal re-export,
