@@ -60,7 +60,7 @@ jobs:
         if: inputs.platform != 'linux'
         # The same pin the estate's other consumers use. It runs on Node 24, and
         # with no Python dependency manifest to key a cache on, caching is off.
-        uses: astral-sh/setup-uv@8d293aae84cfe34ff8371dcea170a3c80e239e35
+        uses: astral-sh/setup-uv@eb0c6b3896f14ea099ae7b18aab3482002f6dfec
         with:
           enable-cache: false
 
