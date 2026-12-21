@@ -1,8 +1,96 @@
-//! Source resolution helpers for human-readable output.
+//! Source resolution and bounded reads for human-readable output.
+//!
+//! Resolution maps a `file://` URI or a path string to a location. Reading is
+//! bounded: [`read_bounded`] opens without blocking, refuses anything but a
+//! regular file, and caps the read at 16 MiB, because a source path is foreign
+//! input that may name a device, a FIFO, or a file that is still growing.
 
-use std::path::{Path, PathBuf};
+use std::{
+    io::Read,
+    path::{Path, PathBuf},
+};
 
+use cap_std::fs::{Dir, Metadata, OpenOptions};
+use thiserror::Error;
 use url::Url;
+
+/// Largest source file the renderer reads.
+///
+/// The cap bounds memory and time on a path that may name a device or a file
+/// that is still growing. It is applied to the open handle, because a reported
+/// size can be zero or stale.
+pub(crate) const MAX_SOURCE_BYTES: u64 = 16 * 1024 * 1024;
+
+/// Why a bounded source read failed.
+#[derive(Clone, Copy, Debug, Eq, Error, PartialEq)]
+pub(crate) enum SourceReadError {
+    /// The file could not be opened, inspected, or read.
+    #[error("the source file could not be read")]
+    Unreadable,
+    /// The path did not name a regular file.
+    #[error("the source path is not a regular file")]
+    NotRegular,
+    /// The file exceeded [`MAX_SOURCE_BYTES`].
+    #[error("the source file is too large")]
+    TooLarge,
+    /// The file contents were not valid UTF-8.
+    #[error("the source file is not valid UTF-8")]
+    NotUtf8,
+}
+
+/// Reads `path` as UTF-8 text within [`MAX_SOURCE_BYTES`].
+///
+/// # Errors
+///
+/// Returns the typed failure kind when the file cannot be opened or read, is
+/// not a regular file, exceeds the cap, or is not valid UTF-8. Callers map the
+/// kind without matching free-text phrases; the legacy renderer formats its
+/// display text at its boundary after neutralization.
+pub(crate) fn read_bounded(path: &Path) -> Result<String, SourceReadError> {
+    let file = open_read_only(path).ok_or(SourceReadError::Unreadable)?;
+    let metadata = file.metadata().map_err(|_| SourceReadError::Unreadable)?;
+    if !is_regular(&metadata) {
+        return Err(SourceReadError::NotRegular);
+    }
+    if metadata.len() > MAX_SOURCE_BYTES {
+        return Err(SourceReadError::TooLarge);
+    }
+
+    let mut buffer = Vec::new();
+    file.take(MAX_SOURCE_BYTES + 1)
+        .read_to_end(&mut buffer)
+        .map_err(|_| SourceReadError::Unreadable)?;
+    if u64::try_from(buffer.len()).unwrap_or(u64::MAX) > MAX_SOURCE_BYTES {
+        return Err(SourceReadError::TooLarge);
+    }
+    String::from_utf8(buffer).map_err(|_| SourceReadError::NotUtf8)
+}
+
+/// Reports whether `metadata` describes a regular file.
+fn is_regular(metadata: &Metadata) -> bool { metadata.is_file() }
+
+/// Opens `path` read-only, without blocking, through its parent capability.
+///
+/// The non-blocking flag keeps a FIFO from stalling the open; a regular file
+/// ignores it. A path without a parent is opened relative to the working
+/// directory, which matches how the daemon reports a relative location.
+fn open_read_only(path: &Path) -> Option<cap_std::fs::File> {
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let file_name = path.file_name()?;
+    let directory = Dir::open_ambient_dir(parent, cap_std::ambient_authority()).ok()?;
+
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use cap_std::fs::OpenOptionsExt as _;
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    directory.open_with(file_name, &options).ok()
+}
 
 /// A resolved or unresolved source location.
 #[derive(Debug, Clone)]

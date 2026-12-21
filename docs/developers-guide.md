@@ -1301,14 +1301,19 @@ becomes an array, while quoted and structured values keep their literal form.
 
 Documentation IR stays at version 2.0 and agent context stays at schema version
 `1`. The v0.11.0 and v0.12.0 releases add optional `renderer`, `output`, and
-`profile_field` metadata slots. Weaver deliberately leaves them absent (`None`)
-because it declares no renderer contract, structured-output declaration, or
-profile-field exposure. In documentation IR an absent slot is omitted from the
-wire, so the serialized command metadata and generated man page are unchanged.
-Agent context has a different rule: every command carries a `renderer` object
-even when it declares nothing, while `output` is omitted when absent. Weaver
-does not generate agent context, so that difference affects no artefact this
-repository ships.
+`profile_field` metadata slots. `weaver_config::Config` leaves them absent
+(`None`) because the config schema declares no renderer contract,
+structured-output declaration, or profile-field exposure. The CLI command
+surface declares rendering separately: `CommandNode` in
+`crates/weaver-cli/src/command_surface/tree.rs` carries a framework-independent
+`RendererKind`, and `command_ir` translates it into `RendererMetadata`. For
+`definitions get`, the human record is declared and the machine record stays
+undeclared until roadmap 13.2.2. In documentation IR an absent slot is omitted
+from the wire, so every other node still serializes without a `renderer` key
+and the `output` and `profile_field` slots stay absent. Agent context has a
+different rule: every command carries a `renderer` object even when it declares
+nothing, while `output` is omitted when absent. Weaver does not generate agent
+context, so that difference affects no artefact this repository ships.
 
 An explicit CLI value takes precedence even when it equals the clap default.
 OrthoConfig derives accept an attached value for boolean fields, such as
@@ -2194,22 +2199,24 @@ The built-in default is `en-US`. That value is part of the current shared
 configuration contract and is available from files, environment variables, and
 CLI configuration flags like any other config field.
 
-Full CLI localization bootstrap was historically deferred to prototype archive
-roadmap item `3.3.1`; the forward command-surface reset carries localized
-renderer work in roadmap item `13.2.1`. Weaver does not yet resolve the final
-locale and use it to construct the `Localizer` before clap parse errors are
-formatted. The current `Locale` type exists, so the configuration contract is
-real now, and the later localization bootstrap can reuse the validated domain
-value.
+Renderer prose for `definitions get` resolves through the injected
+`ortho_config::Localizer` (roadmap 13.2.1), but Weaver still does not resolve
+the configured locale into the `Localizer` before clap parse errors are
+formatted. Locale selection and bootstrap await OrthoConfig 11.3 and are
+tracked as leynos/weaver#451; localized parse errors and command help are
+carried by roadmap 13.3.3. The `Locale` configuration type exists so that the
+later bootstrap can reuse the validated domain value.
 
 Runtime diagnostics and guidance for the `en-US` catalogue are resolved through
 `crates/weaver-cli/src/localizer.rs`'s `build_localizer`, which disables
 Fluent's bidirectional isolation marks so Fluent does not wrap interpolated
 values in them. A future right-to-left localizer must keep isolation enabled to
-retain mixed-direction protection. Values supplied by callers are preserved
-verbatim, including any isolation controls they contain. New localized
-diagnostics must reuse `try_build_localizer` or `build_localizer` rather than
-construct a `FluentLocalizer` with default isolation.
+retain mixed-direction protection. Caller-supplied text is neutralized at the
+human sink (D11 and D26), so isolation controls such as U+2068 and U+2069 reach
+the terminal as visible `<U+2068>` and `<U+2069>` spellings rather than
+verbatim. New localized diagnostics must reuse `try_build_localizer` or
+`build_localizer` rather than construct a `FluentLocalizer` with default
+isolation.
 
 Prepared catalogues for the additional tags live under
 `crates/weaver-cli/locales/<tag>/messages.ftl` and are validated by
@@ -2226,9 +2233,13 @@ runtime stays small enough to scan. Its two `pub(crate)` entry points are:
 
 - **`execute_daemon_command`** — builds a `CommandRequest`, connects to the
   daemon socket (auto-starting the daemon if it is not running), writes the
-  request as JSON Lines, and processes daemon response messages, returning an
-  `ExitCode`. On transport or IO failure it writes a human-readable error to
-  `stderr` and returns `ExitCode::FAILURE`.
+  request as JSON Lines, and processes daemon response messages, returning a
+  `DaemonOutcome`. The outcome carries the process exit code, whether the
+  daemon reported status zero, an optional collected definitions document, and
+  an optional deferred response error. Transport or IO failures before the
+  response write a neutralized, human-readable error to `stderr` and return a
+  failed outcome. `CliRunner::deliver_outcome` in `runner.rs` hands any
+  collected document to the delivery path before surfacing the response error.
 
 - **`build_request`** — constructs a `CommandRequest` from a
   `CommandInvocation`. For `apply-patch` operations it drains `stdin` into the
@@ -2249,8 +2260,12 @@ small helper that writes a display message to `stderr` and returns
 `OutputCheck` private to the feature-bound CLI BDD steps. `OutputStream`
 selects stdout or stderr and reads its text, while `OutputCheck` pairs that
 stream with the unchanged `OutputAssertion` comparison kind before
-`assert_output` reads the selected stream. Do not promote these types to shared
-test support unless a second CLI BDD module needs this exact contract.
+`assert_output` reads the selected stream. The human-renderer BDD module,
+`crates/weaver-cli/src/tests/behaviour_human.rs`, needs terminal facts, width,
+locale injection, and styled output comparisons instead, so it asserts against
+`TestWorld::stdout_text` and `TestWorld::stderr_text` directly and shares no
+part of this contract. Keep both sets of helpers local until a second module
+needs the exact same contract.
 
 ## 22 Test infrastructure for rename-symbol coverage
 
@@ -3304,3 +3319,115 @@ parsed JSON value re-serialized as text. YAML formatting and comments are not
 preserved, but unknown shapes survive normalization. A recognized key with a
 malformed body produces `E_SEMPAI_SCHEMA_INVALID`, blamed on the fallback span
 because the clause value carries no span of its own.
+
+## 28 Human renderer internals
+
+The localized human renderer for `definitions get` (roadmap 13.2.1, ADR 0016)
+is assembled from pure policy, typed text, layout, and thin adapters. This
+section records where each responsibility lives and the conventions a
+contributor must keep when extending it.
+
+### 28.1 Module map
+
+- `weaver-config/src/presentation/` owns layered settings: `plain`, `width`,
+  `color`, and `no_pager`, with defaults, file, environment, and command-line
+  layers validated before merge. `boolean.rs`, `color.rs`, `columns.rs`, and
+  `validate.rs` hold the parsers and provenance reporting; `mod.rs` exposes
+  `PresentationConfig`, `PresentationOverrides`, and `PresentationError`.
+- `weaver-cli/src/presentation/` owns the pure policy. `probe.rs` turns the
+  environment and stream descriptors into `HostFacts`; `policy.rs` maps
+  settings, facts, and output format to a `Policy`; `pager_command.rs` parses
+  `PAGER`; `progress.rs` holds the time-driven progress state machine and its
+  stderr writer.
+- `weaver-cli/src/terminal/` owns the process adapters: `ProcessStreams`
+  answers descriptor probes and `ProcessPager` starts the resolved pager, holds
+  conditional interrupt and quit handlers, and classifies its wait status.
+- `weaver-cli/src/output/text/` owns `SafeText`, classification, and fitting.
+  `output/document/` owns the role-tagged document buffer and its styled and
+  erased painting. `output/definitions/` builds the summary table, narrow
+  labelled blocks, source context, and plain spoken lines. `output/render/`
+  remains the shared location renderer for other human commands.
+- `weaver-cli/src/output/delivery/` owns the single-sink rule and pager
+  outcome handling; `output/messages/` owns the renderer message vocabulary.
+- `weaver-cli/src/runner.rs` orchestrates parsing, preflight, configuration,
+  daemon execution, and delivery; `runner_glue.rs` owns request building and
+  the daemon transport.
+
+`presentation` and `output` are pure and import no adapter. Pager, source, and
+configuration access enter through the `Pager`, `SourceProvider`, and
+`ConfigLoader` ports; production adapters are chosen only at `run` or `main`.
+
+### 28.2 Safe-text rule
+
+Every foreign string bound for a human terminal passes through
+`output::text::neutralize`, `neutralize_lines`, or (for streamed output)
+`StreamNeutralizer` before it can be written. Foreign strings include source
+lines, file paths from URIs, daemon payloads, configuration values echoed in
+errors, and diagnostics. A raw payload must not be formatted or concatenated
+into styled output directly: `SafeText` is the only type the document builder
+accepts, so bypassing neutralization requires changing the type, not just
+forgetting a call.
+
+Neutralization replaces unsafe scalars with visible `<U+XXXX>` spellings; tabs
+expand to four-cell stops. Line feeds separate lines of a `Document`, and the
+bounded role SGR sequences are emitted by `Document` itself, never carried in
+`SafeText`. Formatted messages are neutralized again before writing, because a
+localizer or interpolated value may introduce unsafe characters.
+
+Streamed daemon output uses `output::text::StreamNeutralizer`, which carries
+the running column, zero-width run, and pending CRLF state across message
+chunks and writes bounded buffers without building a `SafeText` piece table.
+Complete lines still use `neutralize` or `neutralize_lines`.
+
+`SafeText` stores its neutralized text once with one packed metadata byte per
+logical piece, and the `output::text` helpers provide wrapping, windowing, and
+cell queries over that representation. A long source line therefore costs
+storage proportional to its text and piece count, not one descriptor struct per
+character, mixed shapes remain bounded, and a narrow decorated view does not
+materialize a full-line width vector. Wrapped segments are emitted through a
+forward cursor so bounded-width output does not rescan the line per segment.
+`Piece` remains the logical layout unit yielded by iteration, including for
+escaped scalars and expanded tabs. `Document` appends role-tagged safe text
+into one output buffer and erases its role SGR sequences for unstyled output,
+so a near-limit tab-heavy line wrapped at a bounded width retains one buffer
+proportional to the painted text rather than millions of line and span records;
+`Document::into_paint` hands that buffer to delivery without copying when no
+erasure is needed.
+
+### 28.3 Adding a message
+
+Renderer prose is defined once in `output/messages/mod.rs`: add a `Message`
+variant with its Fluent identifier and English fallback, then add the same
+identifier to `locales/en-US/messages.ftl` and to every prepared catalogue under
+`locales/*/messages.ftl`. Run
+`cargo test -p weaver-cli --test localization_catalogues`; it fails until every
+catalogue carries the new identifier. If the value cannot be translated
+immediately, carry it in English and add the identifier to
+`PENDING_TRANSLATION` in `tests/localization_catalogues.rs` rather than leaving
+a catalogue short. Command-surface help identifiers follow the same rule
+against the same catalogues.
+
+### 28.4 The pseudo-terminal harness
+
+`crates/weaver-e2e/tests/terminal_contexts/` proves terminal-sensitive
+behaviour that an in-process double cannot: colour decision, progress
+animation, and paging. `support/pty.rs` opens one pseudo-terminal pair and
+attaches each standard stream independently, so a test can mix a terminal with
+a pipe in the same invocation. The child starts in a new session with the
+pseudo-terminal as its controlling terminal, making it the foreground process
+group so a written `\x03` reaches the pager like Ctrl-C. One `unsafe`
+`pre_exec` call sets up that session and controlling terminal, documented with a
+`SAFETY` comment in `support/pty_io.rs`.
+
+`support/pty_io.rs` owns the descriptor plumbing, reader threads, process-group
+cleanup, and `ONLCR` normalisation. `terminal_contexts/support.rs` builds a
+fixture with a fake daemon, source files, and an isolated environment;
+`terminal_contexts/pager/` holds the Table 5 pager rows and the D6 outcome
+cases. `Session` records the terminal's local line-discipline modes before the
+child starts and exposes the current modes so the interrupt test can assert
+that the pager restored them.
+
+The harness requires a Unix host. `weaver-cli` uses `terminal_size` for stream
+sizes and, on Unix, `rustix` and `signal-hook` for terminal and pager
+behaviour; the `weaver-e2e` dev-dependencies enable `rustix`'s `pty`,
+`termios`, and `process` features under `cfg(unix)`.

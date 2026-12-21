@@ -3,12 +3,23 @@
 //! This module parses JSON payloads for location- and diagnostic-bearing
 //! responses and renders them with source context for humans. JSON payloads
 //! remain unchanged when JSON output is requested.
+//!
+//! # Foreign text
+//!
+//! Human output carries foreign text: source lines, paths, daemon messages, and
+//! error reasons. `text::neutralize` is the only route by which such text may
+//! reach a human sink, and `document::Document` is the only container a
+//! renderer may paint. Other modules in this crate must not escape, strip, or
+//! pass through characters themselves.
 
-mod models;
-mod render;
-mod source;
-
-use std::fmt::Write as _;
+pub(crate) mod definitions;
+pub(crate) mod delivery;
+pub(crate) mod document;
+pub(crate) mod messages;
+pub(crate) mod models;
+pub(crate) mod render;
+pub(crate) mod source;
+pub(crate) mod text;
 
 use weaver_daemon_types::UnknownOperationDetails;
 
@@ -16,6 +27,7 @@ use weaver_daemon_types::UnknownOperationDetails;
 pub(crate) use self::models::UNKNOWN_OPERATION_TYPE;
 pub use crate::cli::OutputFormat;
 use crate::output::{
+    document::{Document, Role},
     models::{
         CapabilityResolution,
         DefinitionLocation,
@@ -29,11 +41,12 @@ use crate::output::{
         parse_verification_failures,
     },
     source::{SourceLocation, SourcePosition, extract_uri_argument, from_path_or_uri, from_uri},
+    text::SafeText,
 };
 
 /// Output format after resolving `auto` based on TTY detection.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ResolvedOutputFormat {
+pub(crate) enum ResolvedOutputFormat {
     /// Human-readable output with source context.
     Human,
     /// Raw JSON payloads.
@@ -43,7 +56,7 @@ pub enum ResolvedOutputFormat {
 impl OutputFormat {
     /// Resolves the output format based on whether stdout is a terminal.
     #[must_use]
-    pub const fn resolve(self, stdout_is_terminal: bool) -> ResolvedOutputFormat {
+    pub(crate) const fn resolve(self, stdout_is_terminal: bool) -> ResolvedOutputFormat {
         match self {
             Self::Auto => {
                 if stdout_is_terminal {
@@ -60,19 +73,19 @@ impl OutputFormat {
 
 /// Context about the command whose output is being rendered.
 #[derive(Clone, Debug)]
-pub struct OutputContext {
+pub(crate) struct OutputContext {
     /// The command domain (for example `observe`).
-    pub domain: String,
+    pub(crate) domain: String,
     /// The operation within the domain.
-    pub operation: String,
+    pub(crate) operation: String,
     /// Raw CLI arguments supplied to the command.
-    pub arguments: Vec<String>,
+    pub(crate) arguments: Vec<String>,
 }
 
 impl OutputContext {
     /// Creates a new output context from command metadata.
     #[must_use]
-    pub fn new(
+    pub(crate) fn new(
         domain: impl Into<String>,
         operation: impl Into<String>,
         arguments: Vec<String>,
@@ -89,8 +102,12 @@ impl OutputContext {
 ///
 /// Returns `Some(rendered)` when the payload matches a known schema, otherwise
 /// returns `None` to indicate the raw payload should be forwarded.
+///
+/// This is crate-private because the rendering contract is an implementation
+/// detail of the CLI runtime: the end-to-end suites exercise the compiled
+/// binary against a fake daemon rather than calling the renderer directly.
 #[must_use]
-pub fn render_human_output(context: &OutputContext, data: &str) -> Option<String> {
+pub(crate) fn render_human_output(context: &OutputContext, data: &str) -> Option<String> {
     let trimmed = data.trim();
     if trimmed.is_empty() {
         return None;
@@ -231,57 +248,85 @@ fn render_verification_failures(failures: Vec<VerificationFailure>) -> String {
 }
 
 /// Renders a capability-resolution payload as human-readable lines.
+///
+/// Every daemon-supplied value is pushed as its own [`SafeText`], so a
+/// provider name or refusal reason cannot inject a control sequence into the
+/// operator's terminal, and no `format!` can join foreign text with literal
+/// syntax by accident.
 fn render_capability_resolution(resolution: CapabilityResolution) -> String {
     let details = resolution.details;
     let language = details.language.as_deref().unwrap_or("unknown");
 
-    let mut rendered = match details.selected_provider.as_deref() {
-        Some(provider) => format!(
-            "{} {} for {language}: selected {provider} ({})",
-            details.capability, details.selection_mode, details.outcome
-        ),
-        None => format!(
-            "{} {} for {language}: refused ({})",
-            details.capability, details.selection_mode, details.outcome
-        ),
-    };
-
-    if let Some(reason) = details.refusal_reason.as_deref() {
-        write!(rendered, " ({reason})").ok();
+    let mut document = Document::default();
+    document.push_text(Role::Plain, SafeText::literal(details.capability));
+    document.push_text(Role::Plain, SafeText::literal(" "));
+    document.push_text(Role::Plain, SafeText::literal(details.selection_mode));
+    document.push_text(Role::Plain, SafeText::literal(" for "));
+    document.push_text(Role::Plain, SafeText::literal(language));
+    document.push_text(Role::Plain, SafeText::literal(": "));
+    match details.selected_provider.as_deref() {
+        Some(provider) => {
+            document.push_text(Role::Plain, SafeText::literal("selected "));
+            document.push_text(Role::Plain, SafeText::literal(provider));
+        }
+        None => document.push_text(Role::Plain, SafeText::literal("refused")),
     }
-    rendered.push('\n');
+    document.push_text(Role::Plain, SafeText::literal(" ("));
+    document.push_text(Role::Plain, SafeText::literal(details.outcome));
+    if let Some(reason) = details.refusal_reason.as_deref() {
+        document.push_text(Role::Plain, SafeText::literal(" ("));
+        document.push_text(Role::Plain, SafeText::literal(reason));
+        document.push_text(Role::Plain, SafeText::literal(")"));
+    }
+    document.push_text(Role::Plain, SafeText::literal(")"));
+    document.end_line();
 
     if let Some(provider) = details.requested_provider.as_deref() {
-        writeln!(rendered, "requested provider: {provider}").ok();
+        document.push_text(Role::Plain, SafeText::literal("requested provider: "));
+        document.push_text(Role::Plain, SafeText::literal(provider));
+        document.end_line();
     }
 
     for candidate in details.candidates {
-        let outcome = if candidate.accepted {
-            "accepted"
-        } else {
-            "rejected"
-        };
-        writeln!(
-            rendered,
-            "candidate {outcome}: {} ({})",
-            candidate.provider, candidate.reason
-        )
-        .ok();
+        document.push_text(
+            Role::Plain,
+            SafeText::literal(if candidate.accepted {
+                "candidate accepted: "
+            } else {
+                "candidate rejected: "
+            }),
+        );
+        document.push_text(Role::Plain, SafeText::literal(candidate.provider));
+        document.push_text(Role::Plain, SafeText::literal(" ("));
+        document.push_text(Role::Plain, SafeText::literal(candidate.reason));
+        document.push_text(Role::Plain, SafeText::literal(")"));
+        document.end_line();
     }
 
-    rendered
+    document.paint(false)
 }
 
 /// Renders an unknown-operation error with the operations the domain accepts.
+///
+/// The domain, operation, and every known operation name are neutralized:
+/// all of them arrive from the daemon.
 fn render_unknown_operation(details: UnknownOperationDetails) -> String {
-    let mut rendered = format!(
-        "error: unknown operation '{}' for domain '{}'\n\nAvailable operations:\n",
-        details.operation, details.domain
-    );
-    for operation in details.known_operations {
-        writeln!(rendered, "  {operation}").ok();
+    let mut document = Document::default();
+    document.push_text(Role::Plain, SafeText::literal("error: unknown operation '"));
+    document.push_text(Role::Plain, SafeText::literal(details.operation));
+    document.push_text(Role::Plain, SafeText::literal("' for domain '"));
+    document.push_text(Role::Plain, SafeText::literal(details.domain));
+    document.push_text(Role::Plain, SafeText::literal("'"));
+    document.end_line();
+    document.end_line();
+    document.push_text(Role::Plain, SafeText::literal("Available operations:"));
+    document.end_line();
+    for known in details.known_operations {
+        document.push_text(Role::Plain, SafeText::literal("  "));
+        document.push_text(Role::Plain, SafeText::literal(known));
+        document.end_line();
     }
-    rendered
+    document.paint(false)
 }
 
 /// Converts a diagnostic entry into a renderable source location.
@@ -324,6 +369,31 @@ fn verification_failure_to_location(failure: VerificationFailure) -> SourceLocat
             String::from("missing file path for verification failure"),
         ),
     }
+}
+
+/// Everything the daemon-command path needs to render its output.
+///
+/// One struct rather than four parameters keeps every function in the path at
+/// or under the four-parameter limit, and groups the render inputs so a caller
+/// cannot pass the wrong localizer to the wrong layer.
+pub(crate) struct RenderPlan<'a, L> {
+    /// The resolved output format.
+    pub(crate) format: ResolvedOutputFormat,
+    /// Resolves the renderer's prose.
+    pub(crate) localizer: &'a dyn ortho_config::Localizer,
+    /// Loads the presentation settings that select the layout.
+    pub(crate) loader: &'a L,
+    /// The configuration arguments the loader reads `--config-path` from.
+    pub(crate) config_arguments: &'a [std::ffi::OsString],
+}
+
+/// Reports whether this domain and operation are the `definitions get` work.
+///
+/// The legacy `observe get-definition` spelling reaches the same daemon
+/// operation, so it selects the same renderer; that is the plan's D1.
+pub(crate) const fn is_definitions_operation(domain: &str, operation: &str) -> bool {
+    domain.eq_ignore_ascii_case("observe") && operation.eq_ignore_ascii_case("get-definition")
+        || domain.eq_ignore_ascii_case("definitions") && operation.eq_ignore_ascii_case("get")
 }
 
 #[cfg(test)]

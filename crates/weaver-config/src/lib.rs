@@ -28,6 +28,7 @@ mod capability;
 mod defaults;
 mod locale;
 mod logging;
+mod presentation;
 mod runtime;
 mod socket;
 
@@ -54,6 +55,19 @@ use ortho_config::{
     OrthoResult,
     PostMergeContext,
     PostMergeHook,
+};
+pub use presentation::{
+    BooleanSettingError,
+    ColorChoice,
+    ColorChoiceError,
+    MAX_OUTPUT_COLUMNS,
+    MIN_OUTPUT_COLUMNS,
+    OutputColumns,
+    OutputColumnsError,
+    PresentationConfig,
+    PresentationError,
+    PresentationOverrides,
+    parse_boolean_setting,
 };
 pub use runtime::{RuntimePaths, RuntimePathsError};
 use serde::{Deserialize, Serialize};

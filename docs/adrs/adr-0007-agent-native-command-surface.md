@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed.
+Proposed. Amended by ADR-0016 (2026-12-18).
 
 ## Date
 
@@ -204,10 +204,12 @@ the Markdown matrix as generated documentation.
 
 The default renderer is for humans. It emits localized, readable output with
 stable section headings, examples, and recovery guidance. It never relies on
-colour alone. It disables ANSI styling when colour is unavailable, when
-`NO_COLOR` is set, when `--color=never` is supplied, or when output is not a
-terminal. It supports `--plain` for screen-reader-friendly and log-friendly
-output.
+colour alone. `--plain` removes all styling and supports screen-reader-friendly
+and log-friendly output. Otherwise only `--color always` given on the command
+line forces styling over `NO_COLOR` or outside a terminal; an `always` from a
+file or the environment behaves as `auto`, because a file may come from an
+untrusted repository. Automatic styling needs a terminal on standard output, an
+empty or absent `NO_COLOR`, a usable `TERM`, and a colour other than `never`.
 
 Human rendering flags include:
 
@@ -220,10 +222,12 @@ Human rendering flags include:
 ```
 
 Progress, diagnostics, warnings, and prompts go to stderr. Primary command
-results go to stdout. Spinners and pagers are only allowed in terminal
+results go to stdout. Nothing forces a pager or animation outside terminal
 contexts. Tables need headings, narrow-width fallbacks, and ASCII fallbacks for
-Unicode decoration. Interactive behaviour requires `--interactive` or a
-dedicated review command and must fail fast when stdin is not a terminal.
+Unicode decoration. Unicode decoration needs a terminal on standard output, a
+UTF-8 locale, a usable `TERM`, and plain mode off. Interactive behaviour
+requires `--interactive` or a dedicated review command and must fail fast when
+stdin is not a terminal.
 
 ## Machine renderer contract
 
@@ -366,3 +370,19 @@ review is no longer sufficient as the primary consistency mechanism.
 
 The human interface remains first-class. The reset removes accidental prototype
 grammar and drift; it does not remove friendly terminal behaviour.
+
+## Amendments
+
+Amended by [ADR-0016](adr-0016-human-renderer-presentation-policy.md)
+(2026-12-18):
+
+- **D4.** Styling is forced only by `--color always` on the command line; an
+  `always` from a file or environment behaves as `auto`, and `--plain` removes
+  all styling.
+- **D5.** Nothing forces a pager or animation outside terminal contexts.
+- **D8.** Unicode decoration needs a terminal on standard output, a UTF-8
+  locale, a usable `TERM`, and plain mode off.
+- **D15.** Runtime presentation controls are Weaver-owned. The consumer
+  boundary row for renderer metadata records the v0.11.0 release of the
+  reusable metadata contract as `consumes`; it makes no claim that OrthoConfig
+  supplies the runtime layout, pager, or progress behaviour.

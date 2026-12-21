@@ -2,6 +2,7 @@
 
 use ortho_config::docs::{
     CliMetadata,
+    DefaultValue,
     DocMetadata,
     FieldMetadata,
     HeadingIds,
@@ -10,7 +11,9 @@ use ortho_config::docs::{
     ValueType,
 };
 
-use crate::command_tree::{CommandArgument, CommandNode, CommandSemantics};
+use crate::command_tree::{CommandArgument, CommandNode, CommandSemantics, ValueKind};
+
+mod renderer;
 
 /// Maximum supported command-tree depth.
 pub(crate) const MAX_COMMAND_DEPTH: usize = 8;
@@ -49,7 +52,7 @@ fn project_node(node: &CommandNode, depth: usize) -> Result<DocMetadata, Project
         fields: node.arguments.iter().map(field_metadata).collect(),
         subcommands: project_children(node, depth)?,
         behaviour: None,
-        renderer: None,
+        renderer: renderer::metadata(node.renderer),
         output: None,
         profiles: None,
         windows: None,
@@ -78,24 +81,86 @@ fn project_children(node: &CommandNode, depth: usize) -> Result<Vec<DocMetadata>
     }
 }
 
+/// The clap-facing value shape derived from an argument's declared kind.
+struct FieldValue {
+    /// The projected semantic value type, absent when the argument takes none.
+    value: Option<ValueType>,
+    /// The placeholder shown for the argument's value.
+    value_name: Option<String>,
+    /// Whether the argument consumes a value token at all.
+    takes_value: bool,
+    /// Whether the value token may be omitted.
+    value_optional: bool,
+    /// Values accepted by a closed choice argument.
+    possible_values: Vec<String>,
+}
+
+/// Derives the value shape for one command-tree argument.
+fn field_value(argument: &CommandArgument) -> FieldValue {
+    match argument.value_kind {
+        ValueKind::String => FieldValue {
+            value: argument.value_name.map(|_| ValueType::String),
+            value_name: argument.value_name.map(str::to_owned),
+            takes_value: argument.value_name.is_some(),
+            value_optional: false,
+            possible_values: Vec::new(),
+        },
+        ValueKind::OptionalBool => FieldValue {
+            value: Some(ValueType::Bool),
+            value_name: Some(String::from("BOOL")),
+            takes_value: true,
+            value_optional: true,
+            possible_values: vec![String::from("true"), String::from("false")],
+        },
+        ValueKind::Integer => FieldValue {
+            value: Some(ValueType::Integer {
+                bits: 16,
+                signed: false,
+            }),
+            value_name: argument.value_name.map(str::to_owned),
+            takes_value: argument.value_name.is_some(),
+            value_optional: false,
+            possible_values: Vec::new(),
+        },
+        ValueKind::Enum { variants } => FieldValue {
+            value: Some(ValueType::Enum {
+                variants: variants
+                    .iter()
+                    .map(|variant| (*variant).to_owned())
+                    .collect(),
+            }),
+            value_name: argument.value_name.map(str::to_owned),
+            takes_value: argument.value_name.is_some(),
+            value_optional: false,
+            possible_values: variants
+                .iter()
+                .map(|variant| (*variant).to_owned())
+                .collect(),
+        },
+    }
+}
+
 /// Projects one command-tree argument into `OrthoConfig` field metadata.
 fn field_metadata(argument: &CommandArgument) -> FieldMetadata {
+    let shape = field_value(argument);
     FieldMetadata {
         name: argument.long.to_owned(),
         help_id: argument.help_id.to_owned(),
         long_help_id: None,
-        value: argument.value_name.map(|_| ValueType::String),
-        default: None,
+        value: shape.value,
+        default: argument.default.map(|display| DefaultValue {
+            display: display.to_owned(),
+        }),
         required: argument.required,
         deprecated: None,
         cli: Some(CliMetadata {
             long: Some(argument.long.to_owned()),
             short: None,
-            value_name: argument.value_name.map(str::to_owned),
+            value_name: shape.value_name,
             multiple: false,
-            takes_value: argument.value_name.is_some(),
-            value_optional: false,
-            possible_values: Vec::new(),
+            takes_value: shape.takes_value,
+            value_optional: shape.value_optional,
+            possible_values: shape.possible_values,
             hide_in_help: false,
         }),
         env: None,

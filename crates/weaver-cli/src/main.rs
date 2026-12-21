@@ -5,16 +5,15 @@
 //! JSONL requests to the configured daemon transport.
 
 use std::{
-    io::{self, IsTerminal, StderrLock, StdinLock, StdoutLock},
+    io::{self, StderrLock, StdinLock, StdoutLock},
     process::ExitCode,
 };
 
 fn main() -> ExitCode {
-    let stdout_is_terminal = io::stdout().is_terminal();
+    let facts = weaver_cli::HostFacts::probe(&mockable::DefaultEnv, &weaver_cli::ProcessStreams);
     let mut stdin: StdinLock<'_> = io::stdin().lock();
     let mut stdout: StdoutLock<'_> = io::stdout().lock();
     let mut stderr: StderrLock<'_> = io::stderr().lock();
-    let mut io =
-        weaver_cli::IoStreams::new(&mut stdin, &mut stdout, &mut stderr, stdout_is_terminal);
+    let mut io = weaver_cli::IoStreams::new(&mut stdin, &mut stdout, &mut stderr, facts);
     weaver_cli::run(std::env::args_os(), &mut io)
 }
