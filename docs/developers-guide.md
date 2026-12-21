@@ -177,7 +177,11 @@ a longer allowance than the default:
   seconds): it took 93.5 seconds on CI with a warm compiler cache and 1,408
   seconds locally under shared admission contention. The test bounds both
   nested checks and setup with a 29-minute deadline inside that allowance and
-  keeps them in its own process group so nextest termination reaches them.
+  uses a dedicated process group per Unix command. The build-gate runner
+  creates commands through `process_tree::nested_command` so its watchdog can
+  kill the group when nextest terminates the test and closes the control pipe.
+  On other platforms the runner stops the direct child. Output waits are
+  bounded on all platforms.
 
 The end-to-end binaries can also run `cargo build` to find the `weaver` binary,
 but only when it is missing and at most once per process, so they stay in the

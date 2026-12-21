@@ -16,7 +16,6 @@ use std::{
 use dirs::runtime_dir;
 #[cfg(unix)]
 use rustix::process::geteuid;
-#[cfg(unix)]
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 

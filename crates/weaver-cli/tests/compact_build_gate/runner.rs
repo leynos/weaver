@@ -1,10 +1,4 @@
 //! Deadline-bounded command runner for the compact-context build gate.
-//!
-//! Each nested `cargo check` runs in the test process's own process group, so
-//! nextest's termination signal reaches Cargo and every compiler it spawned.
-//! When the test-body deadline expires first, the runner delegates process-tree
-//! cleanup to the sibling `process_tree` module before reporting the timeout.
-
 use std::{
     io::Read,
     path::Path,
@@ -16,8 +10,8 @@ use std::{
 #[cfg(unix)]
 use anyhow::ensure;
 use anyhow::{Context, Result, anyhow};
-#[cfg(unix)]
-use rustix::process::Pid;
+
+use super::process_tree::nested_command;
 
 /// Interval between completion checks while a nested command runs.
 const COMMAND_POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -36,6 +30,7 @@ enum CommandLabel {
     /// The nested `cargo check` invocation.
     CargoCheck,
     /// The short timeout regression command.
+    #[cfg(unix)]
     ShortTest,
 }
 
@@ -44,6 +39,7 @@ impl CommandLabel {
     const fn as_str(self) -> &'static str {
         match self {
             Self::CargoCheck => "cargo check",
+            #[cfg(unix)]
             Self::ShortTest => "short test command",
         }
     }
@@ -55,7 +51,7 @@ pub(super) fn run_cargo_check(
     target_dir: &Path,
     deadline: Instant,
 ) -> Result<Output> {
-    let mut command = Command::new(env!("CARGO"));
+    let mut command = nested_command(env!("CARGO"));
     command
         .args(["check", "--locked", "--offline", "-p", "weaver-cli"])
         .current_dir(workspace)
@@ -93,6 +89,8 @@ fn run_before_deadline(
             .try_wait()
             .with_context(|| format!("poll {label_text}"))?
         {
+            // Release the watchdog even if a reparented process holds output.
+            drop(child.stdin.take());
             break status;
         }
         if Instant::now() >= deadline {
@@ -109,6 +107,7 @@ fn run_before_deadline(
         thread::sleep(COMMAND_POLL_INTERVAL);
     };
 
+    wait_for_readers(&stdout_reader, &stderr_reader, deadline, label_text)?;
     let stdout =
         join_reader(stdout_reader).with_context(|| format!("collect {label_text} stdout"))?;
     let stderr =
@@ -136,6 +135,12 @@ fn finish_timed_out_command(
         drop(readers.stderr);
         return Err(error);
     }
+    wait_for_readers(
+        &readers.stdout,
+        &readers.stderr,
+        Instant::now() + Duration::from_secs(2),
+        label_text,
+    )?;
     let stdout =
         join_reader(readers.stdout).with_context(|| format!("collect {label_text} stdout"))?;
     let stderr =
@@ -152,10 +157,9 @@ fn finish_timed_out_command(
     ))
 }
 
-/// Spawns `command` with null stdin and piped output streams.
+/// Spawns `command` with piped output streams.
 fn spawn_child(command: &mut Command) -> Result<Child> {
     command
-        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -193,7 +197,7 @@ fn join_reader(handle: thread::JoinHandle<Result<Vec<u8>>>) -> Result<Vec<u8>> {
 fn a_command_past_its_deadline_is_killed_with_its_descendants() -> Result<()> {
     let temp_dir = super::workspace::isolated_temp_dir()?;
     let pid_file = temp_dir.path().join("pids");
-    let mut command = Command::new("sh");
+    let mut command = nested_command("sh");
     command.env("PID_FILE", &pid_file).args([
         "-c",
         "sleep 30 & printf '%s %s\\n' \"$$\" \"$!\" > \"$PID_FILE\"; wait",
@@ -229,7 +233,7 @@ fn a_command_past_its_deadline_is_killed_with_its_descendants() -> Result<()> {
 fn a_process_spawning_during_deadline_cleanup_is_killed_with_its_descendants() -> Result<()> {
     let temp_dir = super::workspace::isolated_temp_dir()?;
     let pid_file = temp_dir.path().join("spawned-pids");
-    let mut command = Command::new("sh");
+    let mut command = nested_command("sh");
     command.env("PID_FILE", &pid_file).args([
         "-c",
         concat!(
@@ -261,21 +265,41 @@ fn a_process_spawning_during_deadline_cleanup_is_killed_with_its_descendants() -
     Ok(())
 }
 
-/// Nested commands inherit the test process group so parent termination reaches them.
+/// Never block on an inherited output handle after the cleanup allowance.
+fn wait_for_readers(
+    stdout: &thread::JoinHandle<Result<Vec<u8>>>,
+    stderr: &thread::JoinHandle<Result<Vec<u8>>>,
+    deadline: Instant,
+    label: &str,
+) -> Result<()> {
+    while !stdout.is_finished() || !stderr.is_finished() {
+        anyhow::ensure!(Instant::now() < deadline, "{label} output deadline expired");
+        thread::sleep(Duration::from_millis(10));
+    }
+    Ok(())
+}
+
+/// Closing the test's control pipe simulates nextest terminating its process.
+/// The inner shell exits before the readiness line, orphaning the pipe holder.
 #[cfg(unix)]
 #[test]
-fn nested_commands_keep_the_test_process_group() -> Result<()> {
-    let mut command = Command::new("sleep");
-    command.arg("30");
+fn parent_exit_stops_a_reparented_pipe_holder() -> Result<()> {
+    use std::io::{BufRead, BufReader};
+
+    let mut command = nested_command("sh");
+    command.args([
+        "-c",
+        "sh -c 'sleep 30 & echo $!'; echo ready; exec sleep 30",
+    ]);
     let mut child = spawn_child(&mut command)?;
-    let raw = i32::try_from(child.id()).context("probe PID does not fit in i32")?;
-    let pid = Pid::from_raw(raw).context("probe PID must be non-zero")?;
-    let observed = rustix::process::getpgid(Some(pid)).context("read probe process group")?;
-    ensure!(
-        observed == rustix::process::getpgrp(),
-        "nested commands must stay in the test process group"
-    );
-    child.kill().context("stop process-group probe")?;
-    child.wait().context("reap process-group probe")?;
+    let mut lines = BufReader::new(child.stdout.take().context("missing stdout")?).lines();
+    let pid = lines
+        .next()
+        .context("missing orphan PID")??
+        .parse::<u32>()?;
+    ensure!(lines.next().context("missing readiness")?? == "ready");
+    drop(child.stdin.take());
+    super::process_tree::wait_until_gone(pid)?;
+    child.wait().context("reap group leader")?;
     Ok(())
 }

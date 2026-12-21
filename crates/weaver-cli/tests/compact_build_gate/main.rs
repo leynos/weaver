@@ -7,12 +7,12 @@
 //! must refuse the duplicated pilot before writing either generated output.
 //! Restoring the clean file then proves the same invocation succeeds and writes
 //! both artefacts. Both nested `cargo` invocations share a deadline inside the
-//! nextest test allowance, each runs in the test's process group, and the
+//! nextest test allowance, each has a Unix group watchdog on Unix, and the
 //! copied workspace and target are removed when the test ends.
 //!
 //! The helpers live in sibling modules: `workspace` copies the repository and
 //! excludes the active target subtree, `runner` bounds each nested command and
-//! reports timeouts, `process_tree` freezes and kills the nested process tree,
+//! reports timeouts, `process_tree` owns nested command cleanup,
 //! and `outputs` locates generated files beneath the isolated target.
 
 use std::{

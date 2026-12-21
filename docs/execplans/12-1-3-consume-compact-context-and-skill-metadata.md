@@ -1,6 +1,6 @@
 # Consume compact context and skill metadata (12.1.3)
 
-Status: COMPLETE (2026-12-20)
+Status: IMPLEMENTED (2026-12-21), pending validation and hosted review
 
 ## Purpose / big picture
 
@@ -15,6 +15,19 @@ the plan before implementation. Approval of a dependency choice, a draft pull
 request or a green check alone does not authorize implementation.
 
 ## Progress
+
+- [x] 2026-12-21. The owner authorized a third repair using a new strategy.
+  [Reassessment 7884202071](https://github.com/leynos/weaver/pull/515#issuecomment-7884202071)
+  found that both the single scan in `5b0e92d6` and repeated scans in
+  `7d727d03` depend on current parent links. A shell probe confirmed that a
+  grandchild reparented before the first scan kept stdout open after the root
+  exited. This invalidates the earlier claim that freezing closes every pipe.
+  Replace PID discovery with ownership that survives reparenting, preserve
+  nextest termination coverage and test a synchronized orphan holding a pipe.
+  Use a Unix process group with a control pipe. Scans cannot recover a lost
+  link. Also restore non-Unix compilation of the test target, which now imports
+  Unix-only `rustix` unconditionally, and verify on Windows. Keep the PR open
+  pending repair, validation and renewed review.
 
 - [x] 2026-12-16 13:03 UTC. Confirmed the open task, base and session branch.
 - [x] 2026-12-16 13:08 UTC. Reconciled upstream contracts and revised path
@@ -463,8 +476,18 @@ to BLOCKED and obtain owner direction before proceeding.
 
 ### Tolerance accounting
 
-Measured against `ed64c1e1` (the branch's comparison base after rebasing onto
-main), excluding `docs/execplans/**`:
+The 2026-12-21 owner-authorized repair replaces parent scans with process
+groups, restores the non-Unix fallback and bounds output collection. The three
+focused runner tests passed. Windows compilation first stopped in
+`weaver-config` because the cross-platform endpoint identifier imported
+`Sha256` only on Unix. The next check exposed an unconditional `socket2` import
+for a Unix-only probe. Align both imports with their callers. The revised
+totals are 4,787 additions and 55 deletions across 38 code files, or 5,345
+lines across 50 files including snapshots. Documentation totals 200 lines
+across five files. Configuration is unchanged.
+
+Previous accounting measured against `ed64c1e1` (the branch's comparison base
+after rebasing onto main), excluding `docs/execplans/**`:
 
 - Configuration: 5 lines for `crates/weaver-cli/Cargo.toml`, 104 lines
   (89 additions, 15 deletions) of `Cargo.lock` churn from the new

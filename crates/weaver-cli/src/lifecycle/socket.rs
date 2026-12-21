@@ -9,6 +9,7 @@ use std::{
     time::Duration,
 };
 
+#[cfg(unix)]
 use socket2::{Domain, SockAddr, Socket, Type};
 use weaver_config::SocketEndpoint;
 
