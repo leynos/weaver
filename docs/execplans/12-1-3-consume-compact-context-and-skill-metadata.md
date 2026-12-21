@@ -16,6 +16,14 @@ request or a green check alone does not authorize implementation.
 
 ## Progress
 
+- [x] 2026-12-21. All gates and the Windows MSVC cross-check passed on
+  `a575de6e` (2,100 workspace tests passed, 15 ignored). The
+  [follow-up assessment](https://github.com/leynos/weaver/pull/515#issuecomment-7917654833)
+  confirmed both repairs. Its portability finding concerns the observation of
+  exited processes. A PID can remain visible until its adopter reaps it. Accept
+  a positive zombie observation and test with a child deliberately left
+  unreaped until after the assertion. Keep the orphan regression.
+
 - [x] 2026-12-21. The owner authorized a third repair using a new strategy.
   [Reassessment 7884202071](https://github.com/leynos/weaver/pull/515#issuecomment-7884202071)
   found that both the single scan in `5b0e92d6` and repeated scans in
@@ -482,7 +490,7 @@ focused runner tests passed. Windows compilation first stopped in
 `weaver-config` because the cross-platform endpoint identifier imported
 `Sha256` only on Unix. The next check exposed an unconditional `socket2` import
 for a Unix-only probe. Align both imports with their callers. The revised
-totals are 4,787 additions and 55 deletions across 38 code files, or 5,345
+totals are 4,809 additions and 55 deletions across 38 code files, or 5,345
 lines across 50 files including snapshots. Documentation totals 200 lines
 across five files. Configuration is unchanged.
 

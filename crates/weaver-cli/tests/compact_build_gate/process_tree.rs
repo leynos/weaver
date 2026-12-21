@@ -63,13 +63,24 @@ fn process_is_gone(raw_pid: u32) -> Result<bool> {
     let raw = i32::try_from(raw_pid).context("probe PID does not fit in i32")?;
     let pid = Pid::from_raw(raw).context("probe PID must be non-zero")?;
     match test_kill_process(pid) {
-        Ok(()) => Ok(false),
+        Ok(()) => {
+            // An orphan may have exited without its adopter collecting its
+            // status. Only a positive zombie observation counts as an exit.
+            let output = Command::new("ps")
+                .args(["-p", &raw_pid.to_string(), "-o", "stat="])
+                .output()
+                .context("inspect descendant state")?;
+            Ok(output.status.success()
+                && String::from_utf8_lossy(&output.stdout)
+                    .trim_start()
+                    .starts_with('Z'))
+        }
         Err(error) if error == rustix::io::Errno::SRCH => Ok(true),
         Err(error) => Err(error).context("probe nested command descendant"),
     }
 }
 
-/// Waits briefly for a killed process to disappear.
+/// Waits briefly for a process to exit, regardless of when it is reaped.
 #[cfg(unix)]
 pub(super) fn wait_until_gone(raw_pid: u32) -> Result<()> {
     for _ in 0..100 {
@@ -79,4 +90,15 @@ pub(super) fn wait_until_gone(raw_pid: u32) -> Result<()> {
         thread::sleep(Duration::from_millis(10));
     }
     Err(anyhow!("process {raw_pid} survived deadline cleanup"))
+}
+
+/// An exited child remains observable until this test explicitly reaps it.
+#[cfg(unix)]
+#[test]
+fn an_unreaped_exit_counts_as_gone() -> Result<()> {
+    let mut child = Command::new("sh").args(["-c", "exit 0"]).spawn()?;
+    let observed = wait_until_gone(child.id());
+    let status = child.wait()?;
+    anyhow::ensure!(status.success(), "exit probe failed");
+    observed
 }
