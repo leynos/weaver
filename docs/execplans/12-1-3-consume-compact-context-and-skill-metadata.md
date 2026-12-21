@@ -1,6 +1,6 @@
 # Consume compact context and skill metadata (12.1.3)
 
-Status: IMPLEMENTED (2026-12-21), pending validation and hosted review
+Status: COMPLETE (2026-12-21)
 
 ## Purpose / big picture
 
@@ -15,6 +15,11 @@ the plan before implementation. Approval of a dependency choice, a draft pull
 request or a green check alone does not authorize implementation.
 
 ## Progress
+
+- [x] 2026-12-21. The zombie regression and all local gates passed on
+  `230d222f`. The workspace copy now skips symbolic links before opening
+  entries. Its Unix fixture links to the active target and checks that the
+  alias is absent while sibling sources survive.
 
 - [x] 2026-12-21. All gates and the Windows MSVC cross-check passed on
   `a575de6e` (2,100 workspace tests passed, 15 ignored). The
@@ -490,7 +495,7 @@ focused runner tests passed. Windows compilation first stopped in
 `weaver-config` because the cross-platform endpoint identifier imported
 `Sha256` only on Unix. The next check exposed an unconditional `socket2` import
 for a Unix-only probe. Align both imports with their callers. The revised
-totals are 4,809 additions and 55 deletions across 38 code files, or 5,345
+totals are 4,823 additions and 55 deletions across 38 code files, or 5,381
 lines across 50 files including snapshots. Documentation totals 200 lines
 across five files. Configuration is unchanged.
 

@@ -168,9 +168,13 @@ impl<'a> CopyDir<'a> {
         let display = entry_path.display();
         let file_type = self
             .source
-            .metadata(name)
+            .symlink_metadata(name)
             .with_context(|| format!("inspect workspace entry {display}"))?
             .file_type();
+        // An alias can lead back into the destination under the active target.
+        if file_type.is_symlink() {
+            return Ok(());
+        }
         if file_type.is_dir() {
             self.destination
                 .create_dir(name)
@@ -230,6 +234,9 @@ fn a_nested_target_subtree_is_skipped_without_hiding_its_workspace_parent() -> R
     fixture.write("crates/weaver-cli/src/lib.rs", "pub fn surface() {}\n")?;
     fixture.write("crates/build-cache/artifact", "custom target\n")?;
 
+    #[cfg(unix)]
+    fixture.symlink("crates/build-cache", "cache-link")?;
+
     let destination_path = temp_dir.path().join("copy");
     Dir::create_ambient_dir_all(&destination_path, ambient_authority())?;
     let destination = Dir::open_ambient_dir(&destination_path, ambient_authority())?;
@@ -244,6 +251,13 @@ fn a_nested_target_subtree_is_skipped_without_hiding_its_workspace_parent() -> R
     ensure!(
         destination.read_to_string("crates/weaver-cli/src/lib.rs")? == "pub fn surface() {}\n",
         "a workspace member beside the nested target must be copied"
+    );
+    #[cfg(unix)]
+    ensure!(
+        destination
+            .symlink_metadata("cache-link")
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound),
+        "a symbolic link to the target must be skipped"
     );
     ensure!(
         !entry_exists(&destination, Path::new("crates/build-cache")),
