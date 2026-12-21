@@ -34,13 +34,13 @@ request or a green check alone does not authorize implementation.
   found that both the single scan in `5b0e92d6` and repeated scans in
   `7d727d03` depend on current parent links. A shell probe confirmed that a
   grandchild reparented before the first scan kept stdout open after the root
-  exited. This invalidates the earlier claim that freezing closes every pipe.
-  Replace PID discovery with ownership that survives reparenting, preserve
-  nextest termination coverage and test a synchronized orphan holding a pipe.
-  Use a Unix process group with a control pipe. Scans cannot recover a lost
-  link. Also restore non-Unix compilation of the test target, which now imports
-  Unix-only `rustix` unconditionally, and verify on Windows. Keep the PR open
-  pending repair, validation and renewed review.
+  exited. This invalidates the earlier claim that freezing closes every pipe. A
+  dedicated Unix process group and control pipe now preserve ownership across
+  reparenting. The synchronized orphan regression and Windows MSVC cross-check
+  passed. The
+  [reassessment](https://github.com/leynos/weaver/pull/515#issuecomment-7921910175)
+  confirmed the functional repairs. This revision updates the module and
+  developer documentation. Hosted review of this revision remains pending.
 
 - [x] 2026-12-16 13:03 UTC. Confirmed the open task, base and session branch.
 - [x] 2026-12-16 13:08 UTC. Reconciled upstream contracts and revised path
@@ -137,9 +137,9 @@ request or a green check alone does not authorize implementation.
     fifteen 120-second periods (1,800 s) and the whole-run timeout to 35
     minutes, sized the test-running watchdogs to 3,100 s, and bounded both
     nested `cargo check` invocations and setup with one 29-minute test-body
-    deadline inside that allowance. The test now keeps nested commands in the
-    test process group so nextest termination reaches them, skips only the
-    active target subtree during recursive copying, and restores
+    deadline inside that allowance. The old design kept commands in the
+    test process group so nextest termination reached them, skipped only the
+    active target subtree during recursive copying, and restored
     `pretty_assertions` diagnostics for path and parsed JSON comparisons. A
     focused `cargo nextest run -p weaver-cli --test compact_build_gate` passed
     in 1,282.82 s on the preceding tree under shared admission contention (log
@@ -154,9 +154,10 @@ request or a green check alone does not authorize implementation.
     435.94 s. A subsequent 2026-12-20 reassessment found a cleanup race: a
     process spawning after the descendant snapshot could retain an output pipe
     and block the reader join, including under `cargo test`. `process_tree`
-    now stops the direct child first, repeatedly scans process states, stops
-    newly seen descendants until the direct child and descendants are stopped
-    or zombies and a full scan finds no new process, then kills the frozen
+    then stopped the direct child and scanned for descendants. This
+    superseded version stopped
+    newly seen descendants until the direct child and descendants were stopped
+    or zombies and a full scan found no new process, then killed the frozen
     tree. The runner skips joining readers when cleanup returns an error, and a
     regression test exercises a command that keeps spawning children during
     the deadline sweep (focused `compact_build_gate` run: 5 passed). `make lint`
@@ -495,8 +496,8 @@ focused runner tests passed. Windows compilation first stopped in
 `weaver-config` because the cross-platform endpoint identifier imported
 `Sha256` only on Unix. The next check exposed an unconditional `socket2` import
 for a Unix-only probe. Align both imports with their callers. The revised
-totals are 4,823 additions and 55 deletions across 38 code files, or 5,381
-lines across 50 files including snapshots. Documentation totals 200 lines
+totals are 4,837 additions and 55 deletions across 38 code files, or 5,395
+lines across 50 files including snapshots. Documentation totals 202 lines
 across five files. Configuration is unchanged.
 
 Previous accounting measured against `ed64c1e1` (the branch's comparison base
@@ -690,15 +691,15 @@ hosted review then asked for a deadline on the nested `cargo check` children,
 exclusion of the active target directory by path rather than only the name
 `target`, fallible shared test fixtures, and a fuller module docstring on the
 artefact tests. The 2026-12-20 reassessment repaired three remaining gaps: the
-nested commands stay in the test process group so nextest termination reaches
-them while expiry recursively kills their descendants; the copy skips only the
-active target subtree so a target beneath `crates` does not hide the workspace
-members; and `pretty_assertions` supplies the path and parsed JSON comparison
-diagnostics required by the verification plan. Short regression tests cover
-deadline tree cleanup, process-group inheritance, and the nested target
-exclusion. A follow-up reassessment then found that capturing descendants
-before stopping Cargo left a spawn-during-cleanup race; the process-tree helper
-now freezes the tree over repeated state-checked scans before killing it.
+superseded design kept commands in the test group so termination reached them.
+Expiry killed descendants recursively. The copy skipped only the active target
+subtree so a target beneath `crates` does not hide the workspace members; and
+`pretty_assertions` supplies the path and parsed JSON comparison diagnostics
+required by the verification plan. Short regression tests cover deadline tree
+cleanup, process-group inheritance, and the nested target exclusion. A
+follow-up reassessment then found that capturing descendants before stopping
+Cargo left a spawn-during-cleanup race; the process-tree helper then froze the
+tree before killing it. The 2026-12-21 watchdog superseded both strategies.
 
 ## Decision log
 
@@ -766,17 +767,21 @@ now freezes the tree over repeated state-checked scans before killing it.
   of equating them: `compact_build_gate` now has fifteen 120-second periods
   (1,800 s), the whole-run timeout is 35 minutes, and the test-running coverage
   watchdogs are 3,100 s. Both nested checks and setup share one 29-minute
-  test-body deadline inside that allowance. Nested commands inherit the test
-  process group so nextest termination reaches Cargo and its compilers, while
-  the deadline path enumerates and kills descendants. The workspace copy skips
-  only the active target subtree at any depth, preserving sibling workspace
-  sources. Restore `pretty_assertions` for path and parsed JSON comparison
-  diagnostics.
-- 2026-12-20. Close the deadline cleanup race by freezing the direct child
+  test-body deadline inside that allowance. The superseded approach used the
+  test process group so nextest termination reaches Cargo and its compilers,
+  while the deadline path enumerates and kills descendants. The workspace copy
+  skips only the active target subtree at any depth, preserving sibling
+  workspace sources. Restore `pretty_assertions` for path and parsed JSON
+  comparison diagnostics.
+- 2026-12-20 (superseded). Freeze the direct child
   before scanning and repeating the scan until process states confirm the child
   and every descendant are stopped or zombies with no new PID. Killing a frozen
-  tree closes all inherited output pipes, and the runner avoids joining readers
-  if cleanup reports an error so a failed cleanup cannot deadlock.
+  tree was assumed to close all pipes. The runner avoided joining readers if
+  cleanup reports an error so a failed cleanup cannot deadlock.
+
+- 2026-12-21. A dedicated Unix process group and control-pipe watchdog
+  supersede both 2026-12-20 cleanup decisions. Reparenting breaks the ancestry
+  chain used by scans but preserves group membership.
 
 ## Outcomes & retrospective
 

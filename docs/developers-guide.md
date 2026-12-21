@@ -1360,7 +1360,9 @@ not part of the runtime library. Its files divide by responsibility:
 - `extension.rs` — the private pairing of `AgentContext` with the pilot record.
 - `errors.rs` — the failure vocabulary.
 - `production.rs` — the production root, included by the build script and
-  tests. `mod.rs` mounts it and owns the unit-test modules: `support.rs`,
+  tests. `mod.rs` mounts it. Fixtures live in `support/mod.rs` and
+  `support/assertions.rs` returns `CompactContextError::SkillValidation` for
+  failed predicates instead of panicking. The unit-test modules are
   `claim_tests.rs`, `completeness_tests.rs`, `control_tests.rs`,
   `error_tests.rs`, `projection_tests.rs` and `property_tests.rs`. Keeping
   tests in `mod.rs` means a target that includes `production.rs` directly does

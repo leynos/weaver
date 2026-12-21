@@ -1,4 +1,11 @@
 //! Own nested commands independently of changing parent PID links.
+//!
+//! For the build gate driven by `main.rs`, `runner.rs` uses `nested_command`
+//! to launch each Unix command in a dedicated process group. A watchdog
+//! kills that group if the test's control pipe closes. On timeout,
+//! `terminate_process_tree` kills the group before reaping its leader.
+//! Other platforms kill and reap only the direct child. Unix regressions
+//! use `wait_until_gone` to distinguish live descendants from zombies.
 
 use std::process::{Child, Command, Stdio};
 

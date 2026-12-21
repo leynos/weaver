@@ -1,4 +1,11 @@
 //! Deadline-bounded command runner for the compact-context build gate.
+//!
+//! `main.rs` passes the shared test deadline to `run_cargo_check` for each
+//! workspace build. The runner delegates launch and termination to
+//! `process_tree.rs` and drains stdout and stderr concurrently. Reader
+//! waits are bounded so an inherited pipe cannot stall the test. Timeout
+//! errors include captured output when cleanup and collection succeed.
+
 use std::{
     io::Read,
     path::Path,
