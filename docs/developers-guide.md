@@ -488,12 +488,13 @@ than letting the breakage surface only in a scheduled run. Run it locally with
 ## 7 GitHub Actions runner placement
 
 Each lane sits where the kind of work decides. Every Linux lane runs on
-Ubicloud, at a size its own workload decides, with one exception: the release
-dry run, which runs the `metadata` job and both Linux legs on `ubuntu-latest`
-for every trigger except a tag push. What else stays GitHub-hosted is the macOS
-build, which needs hardware Ubicloud do not offer, and the FreeBSD leg, which
-is switched off and so has nothing to measure; there, public-repository minutes
-are free.
+Ubicloud, at a size its own workload decides, with two exceptions:
+`coverage-main.yml`'s `coverage-upload`, which is GitHub-hosted, and the
+release dry run, which runs the `metadata` job and both Linux legs on
+`ubuntu-latest` for every trigger except a tag push. What else stays
+GitHub-hosted is the macOS build, which needs hardware Ubicloud do not offer,
+and the FreeBSD leg, which is switched off and so has nothing to measure;
+there, public-repository minutes are free.
 
 The dry run moved to hosted runners because this repository is public, so
 hosted minutes are free, and the queue tail risk is accepted. A tag push keeps
@@ -554,11 +555,11 @@ and it moves when somebody re-enables the leg and can watch it run.
 
 `ubicloud-standard-4` for anything that compiles the workspace on the critical
 path, and `ubicloud-standard-2` for the rest, including the `build-linux`
-release builds, which are short, and on a pull request no job waits on them (the
-`release` job needs them only on a tag push). Ubicloud's four vCPU are 1.5 to
-2 times slower than a GitHub public runner's four for Rust compilation,
-measured on wireframe, so two vCPU would roughly triple a lane that already
-takes a quarter of an hour.
+release builds on a tag push, which are short. A dry run builds both Linux legs
+on `ubuntu-latest` instead, and no job in it waits on them (the `release` job
+needs them only on a tag push). Ubicloud's four vCPU are 1.5 to 2 times slower
+than a GitHub public runner's four for Rust compilation, measured on wireframe,
+so two vCPU would roughly triple a lane that already takes a quarter of an hour.
 
 `coverage-main.yml` is split three ways. `coverage-upload`, which measures and
 uploads, is GitHub-hosted (four vCPU, no compiler cache), because its whole
@@ -611,8 +612,9 @@ runs-on: >-
   && 'ubuntu-latest' || 'ubicloud-standard-4' }}
 ```
 
-The shared build job takes its runner from its caller's `runner` input, which
-carries the same expression.
+The shared build job takes its runner from its caller's `runner` input. For the
+Linux legs, `release.yml` fills that input with an expression that chooses on
+the event, not with the fork guard shown here, which `ci.yml` carries.
 
 The continuation line sits at the same indent as the line above it. A
 more-indented continuation in a folded scalar keeps its line break, putting a
