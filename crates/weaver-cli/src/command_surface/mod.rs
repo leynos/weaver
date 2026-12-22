@@ -9,10 +9,9 @@
 //! Removal policy: replace `CommandSurfaceRecord` with `OrthoConfig` 6.1
 //! recursive command metadata and `OrthoConfig` 7.2.7 generic
 //! capability/provenance metadata once those contracts can carry the
-//! Weaver-specific fields below. Replace the read-only catalogue and lookup
-//! helpers with the `OrthoConfig` 6.1 generated command registry, and use
-//! `OrthoConfig` 6.2/6.3 output for context and skill surfaces. ADR 0007 records
-//! the same policy for reviewers.
+//! Weaver-specific fields below. The compact-context build consumes the pilot
+//! record through `crate::compact_metadata`. ADR 0007 records the same policy
+//! for reviewers.
 
 /// A public selector form accepted by a command-surface record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,6 +95,21 @@ pub(crate) const DEFINITIONS_GET: CommandSurfaceRecord = CommandSurfaceRecord {
     skill_refs: &["code-reading-loop"],
 };
 
+/// The one read-only record with a structured invocation.
+///
+/// The compact agent-context build starts from this record: its key must
+/// resolve to exactly one command path, and its capability data and skill
+/// identifiers are checked against that path.
+pub(crate) const PILOT_COMMAND: &CommandSurfaceRecord = &DEFINITIONS_GET;
+
+/// Pilot read-only records owned by the local adapter.
+///
+/// Temporary adapter: replaced by generated `OrthoConfig` 6.1 metadata once the
+/// same records can feed routing, context, and skills. Only [`DEFINITIONS_GET`]
+/// has a structured clap invocation; [`REFERENCES_LIST`] is metadata-only and
+/// therefore contributes no command path to the compact context.
+pub(crate) const READ_ONLY_COMMANDS: &[CommandSurfaceRecord] = &[DEFINITIONS_GET, REFERENCES_LIST];
+
 /// Metadata-only sibling that proves the read command family can grow without
 /// a second adapter shape.
 pub(crate) const REFERENCES_LIST: CommandSurfaceRecord = CommandSurfaceRecord {
@@ -113,12 +127,6 @@ pub(crate) const REFERENCES_LIST: CommandSurfaceRecord = CommandSurfaceRecord {
     examples: &["weaver references list --uri file:///src/main.rs --position 10:5"],
     skill_refs: &["code-reading-loop"],
 };
-
-/// Pilot read-only records owned by the local adapter.
-///
-/// Temporary adapter: replaced by generated `OrthoConfig` 6.1 metadata once the
-/// same records can feed routing, context, and skills.
-pub(crate) const READ_ONLY_COMMANDS: &[CommandSurfaceRecord] = &[DEFINITIONS_GET, REFERENCES_LIST];
 
 /// Finds a read-only resource command by canonical path and verb.
 ///
@@ -158,5 +166,14 @@ mod tests {
         assert_eq!(DEFINITIONS_GET.daemon_operation, "get-definition");
         assert_eq!(DEFINITIONS_GET.mutability, Mutability::ReadOnly);
         assert_eq!(DEFINITIONS_GET.provider_policy, ProviderPolicy::Auto);
+    }
+
+    #[test]
+    fn lookup_returns_the_record_for_a_known_key_and_none_otherwise() {
+        assert_eq!(
+            find_read_only_command(&["definitions"], "get").map(|record| record.capability_id),
+            Some("definition.get")
+        );
+        assert!(find_read_only_command(&["graphs"], "render").is_none());
     }
 }

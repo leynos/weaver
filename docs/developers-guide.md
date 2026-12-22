@@ -149,20 +149,41 @@ which does not touch the lock). Run `cargo fetch --locked` once before running
 the e2e tests offline.
 
 Some tests start a child `cargo` or `rustc` of their own: the `weaver-docs-gate`
-`load_manifest` binary runs the renderer example through `cargo`, and the
+`load_manifest` binary runs the renderer example through `cargo`; the
 `compile_time` binaries (`weaver-config`, `weaver-docs-gate`, `weaver-plugins`
-and `weaverd`, each with its own warm-up script) build fixtures. Run beside
-each other they contend for Cargo's package-cache and build-directory locks,
-and a cold build then looks like a hang. `.config/nextest.toml` therefore puts
-those binaries in the `nested-cargo-builds` test group, which runs one test at
-a time, and gives them a longer allowance than the default:
+and `weaverd`, each with its own warm-up script) build fixtures; and
+`crates/weaver-cli/tests/compact_build_gate/main.rs` copies the workspace under
+`target/tmp` and runs `cargo check --locked --offline -p weaver-cli` in a fresh
+isolated `CARGO_TARGET_DIR`. Run beside each other they contend for Cargo's
+package-cache and build-directory locks, and a cold build then looks like a
+hang. `.config/nextest.toml` therefore puts those binaries in the
+`nested-cargo-builds` test group, which runs one test at a time, and gives them
+a longer allowance than the default:
 
 - The default profile warns after 60 seconds and terminates a test after 180
-  seconds (three periods), and the whole run after 15 minutes, which is below
-  the coverage job's own limit.
-- The `nested-cargo-builds` group terminates after 600 seconds (five
-  120-second periods). On CI the slowest of these tests took 26, 39 and 85
-  seconds; an instrumented from-scratch build is slower.
+  seconds (three periods), and the whole run after 35 minutes. Every coverage
+  step sets `cargo-wait-timeout` explicitly: 3,100 seconds on the test-running
+  steps, sized above the 35-minute whole-run timeout plus nextest's 10-second
+  grace period, a 60-second safety margin, a 600-second cold build and a
+  300-second report phase (3,070 seconds required), and 1,800 seconds on the
+  build-only warm-up. The coverage jobs' 50- and 75-minute ceilings sit above
+  their watchdog windows, the recorded outside work or allowance, and the
+  shared-actions fifteen-minute safety margin, so nextest or the watchdog
+  reports an overrun before the job is cancelled.
+- The `nested-cargo-builds` group terminates after 600 seconds (five 120-second
+  periods). On CI the slowest trybuild and renderer tests took 26, 39 and 85
+  seconds; an instrumented from-scratch build is slower. `compact_build_gate`
+  has its own override in the same group with fifteen 120-second periods (1,800
+  seconds): it took 93.5 seconds on CI with a warm compiler cache and 1,408
+  seconds locally under shared admission contention. Only the build-gate test
+  uses `verify_skill_refusals` and `builder_with_claim` to replace empty inputs
+  in the copied builder. It checks refusal before either output and restores
+  the source for a clean build. The test bounds all nested checks and setup
+  with a 29-minute deadline inside that allowance and uses a dedicated process
+  group per Unix command. The build-gate runner creates commands through
+  `process_tree::nested_command` so its watchdog can kill the group when
+  nextest terminates the test and closes the control pipe. On other platforms
+  the runner stops the direct child. Output waits are bounded on all platforms.
 
 The end-to-end binaries can also run `cargo build` to find the `weaver` binary,
 but only when it is missing and at most once per process, so they stay in the
@@ -174,10 +195,10 @@ builds it with the other targets before any test starts.
 `tests/workflow_contracts/nextest_config_test.py` reads the file with `tomllib`
 and checks the group, the override and the timeouts; it starts no `cargo`. The
 Concordat `nested-cargo-nextest` rule (NC-004, NC-005) holds the same property
-from outside. A new test binary that starts a compiler needs two entries in
-`.config/nextest.toml`, and leaving either out leaves it unprepared:
+from outside. A new test binary that starts a compiler needs an entry in the
+override's `filter`, which puts it in the serial group. If its nested or
+trybuild build directory survives across invocations, it also needs a warm-up:
 
-- Add it to the override's `filter`, which puts it in the serial group.
 - Add a `[scripts.setup.warm-…]` script that runs it with
   `cargo test --frozen --all-features -p <package> --test <binary>`, and a
   `[[profile.default.scripts]]` rule whose `filter` selects that binary with
@@ -185,6 +206,11 @@ from outside. A new test binary that starts a compiler needs two entries in
   where it cannot follow an intersection. The script pays for the nested or
   trybuild build once, before any selected test starts, so the timed body finds
   it built.
+- `compact_build_gate` is the exception: every execution creates and removes
+  its own fresh isolated target, so a warm-up execution cannot prepare the
+  timed run's target and would only repeat the cold build. It therefore has no
+  setup script; its 1,800-second override allowance bounds its cold build
+  directly.
 
 Each warm-up script has its own allowance of 300 seconds per period and
 terminates after three periods. A test in a warm-up that fails makes its script
@@ -504,10 +530,10 @@ earlier placement of those lanes on Ubicloud.
 
 | Workflow                | Job                 | Trigger                | Runner                                                    | Ceiling  |
 | ----------------------- | ------------------- | ---------------------- | --------------------------------------------------------- | -------- |
-| `ci.yml`                | `build-test`        | pull request, dispatch | `ubicloud-standard-4`                                     | 60 min   |
-| `coverage-main.yml`     | `coverage-upload`   | push, dispatch         | `ubuntu-latest`                                           | 60 min   |
+| `ci.yml`                | `build-test`        | pull request, dispatch | `ubicloud-standard-4`                                     | 75 min   |
+| `coverage-main.yml`     | `coverage-upload`   | push, dispatch         | `ubuntu-latest`                                           | 75 min   |
 | `coverage-main.yml`     | `coverage-baseline` | push, dispatch         | `ubicloud-standard-2`                                     | 15 min   |
-| `coverage-main.yml`     | `coverage-warmup`   | push, dispatch         | `ubicloud-standard-2`                                     | 30 min   |
+| `coverage-main.yml`     | `coverage-warmup`   | push, dispatch         | `ubicloud-standard-2`                                     | 50 min   |
 | `release.yml`           | `metadata`          | tag push, dry run      | tag push: `ubicloud-standard-2`; dry run: `ubuntu-latest` | 10 min   |
 | `release.yml`           | `release`           | tag push               | `ubicloud-standard-2`                                     | 15 min   |
 | `release.yml`           | `build-linux`       | tag push, dry run      | tag push: `ubicloud-standard-2`; dry run: `ubuntu-latest` | callee's |
@@ -643,9 +669,11 @@ default is the expensive failure mode. A ceiling close to the measured work is
 the other one, because it cancels the run at the moment an overrun becomes
 interesting and discards the log that would explain it.
 
-Every ceiling above is measured except `release.yml`'s `release` job, which is
-skipped on every dry run and so has no green run to size from. That one is a
-judgement and says so in the workflow.
+Most ceilings above are measured. The three jobs that run `generate-coverage`
+add their cargo watchdog windows, the recorded outside work or allowance and
+the shared-actions fifteen-minute margin, as section 3.3 records. The `release`
+job is a judgement because it is skipped on every dry run, and says so in the
+workflow.
 
 The three release build legs carry no ceiling of their own, and cannot: GitHub
 rejects `timeout-minutes` on a job with `uses:`. What bounds them is
@@ -1306,9 +1334,9 @@ because it declares no renderer contract, structured-output declaration, or
 profile-field exposure. In documentation IR an absent slot is omitted from the
 wire, so the serialized command metadata and generated man page are unchanged.
 Agent context has a different rule: every command carries a `renderer` object
-even when it declares nothing, while `output` is omitted when absent. Weaver
-does not generate agent context, so that difference affects no artefact this
-repository ships.
+even when it declares nothing, while `output` is omitted when absent. The
+compact-context build therefore uses the agent-context schema, not the
+documentation IR, and reads `renderer` on every command rather than omitting it.
 
 An explicit CLI value takes precedence even when it equals the clap default.
 OrthoConfig derives accept an attached value for boolean fields, such as
@@ -1319,6 +1347,63 @@ is rejected. Weaver defines no `--force` option.
 duplicate capability directives there. This keeps the invariant consistent for
 both generated production loading and `Config::merge_from_layers` policy tests;
 CLI and daemon adapters must not repeat the normalization.
+
+### 15.1.1 Compact context and skill checks
+
+`cargo-orthohelp` v0.12.0 is a **build and dev dependency only** of
+`weaver-cli`. `cargo tree -p weaver-cli -e normal` must show no
+`cargo-orthohelp` edge; the runtime binary never links it.
+
+`crates/weaver-cli/src/compact_metadata/` is the build-time consumer. It is
+included by `build.rs` with `#[path]` and by the library's test build; it is
+not part of the runtime library. Its files divide by responsibility:
+
+- `build.rs` — project with `CommandNameStyle::new(true)`, bridge, resolve the
+  unique pilot record, serialize.
+- `check.rs` — the declared-link rules and the upstream `validate` call.
+- `extension.rs` — the private pairing of `AgentContext` with the pilot record.
+- `errors.rs` — the failure vocabulary.
+- `production.rs` — the production root, included by the build script and
+  tests. `mod.rs` mounts it. Fixtures live in `support/mod.rs` and
+  `support/assertions.rs` returns `CompactContextError::SkillValidation` for
+  failed predicates instead of panicking. The unit-test modules are
+  `claim_tests.rs`, `completeness_tests.rs`, `control_tests.rs`,
+  `error_tests.rs`, `projection_tests.rs` and `property_tests.rs`. Keeping
+  tests in `mod.rs` means a target that includes `production.rs` directly does
+  not repeat them and their module paths stay stable.
+- `tests/compact_metadata.rs` — the integration target. It includes
+  `production.rs` by `#[path]`, reads the shipped artefact, and binds the
+  `rstest-bdd` scenarios in `tests/features/compact_metadata.feature` to the
+  real builder and checker with injected inputs.
+
+The build validates the compact context before manual generation or any output
+write, then writes `OUT_DIR/agent-context.json` and publishes the path through
+`cargo:rustc-env=WEAVER_AGENT_CONTEXT_PATH`. `weaver_build_util`'s neutral
+`write_generated_file` writer serves both the manual page and this artefact.
+Regeneration is deterministic. It runs as part of any Cargo build of
+`weaver-cli`; the script re-executes when `src/command_surface/mod.rs`,
+`src/command_ir/mod.rs`, or `src/compact_metadata/mod.rs` changes, because each
+is a registered `cargo:rerun-if-changed` input. Formatting targets such as
+`make fmt` never run it, since they do not invoke the compiler.
+
+The production check runs the upstream validator with `PolicyMode::Off` and an
+empty root-global surface. The pilot flags (`uri`, `position`) are not yet in
+the upstream canonical vocabulary that policy advice enforces, and that work
+belongs to roadmap 12.1.4, so `Deny` would fail on policy advice rather than on
+a broken claim. The CLI also resolves its configuration flags (`config-path`,
+`daemon-socket`, `log-filter`, `log-format`, `capability-overrides`, `locale`)
+only ahead of the command tokens, so none is declared as a global option and a
+claim naming one on the pilot is reported as an unknown flag rather than
+validated. `ROOT_ONLY_CONFIG_FLAGS` records that restriction and the
+`debug_assert!` in `run_validation` keeps the surface honest. `Deny` is
+exercised only by tests, proving the mode is honoured without making the
+shipped build depend on vocabulary it does not yet declare.
+
+Ownership and re-use are deliberately narrow. The module has no callers outside
+the build script and its tests, exports nothing from the runtime library, and
+must not grow a second registry: it reads `command_surface::PILOT_COMMAND` and
+`READ_ONLY_COMMANDS` rather than duplicating them. Adding a new read-only pilot
+means updating that record, not this module.
 
 ### 15.2 Configuration test boundary
 
@@ -2129,12 +2214,12 @@ The augmented command is used in both places that need truthful help text:
 - `clap_mangen` man page generation in `crates/weaver-cli/build.rs`, so the
   generated roff output stays aligned with the runtime help surface.
 
-The build script directly includes `cli.rs`, `command_surface/tree.rs`,
-`command_ir/mod.rs`, and `help.rs` because it cannot link its own library. Its
-`cargo:rerun-if-changed` inputs additionally include `command_surface/mod.rs`,
-alongside those directly included files. When changing any of these metadata
-inputs, keep the corresponding rerun entry in `crates/weaver-cli/build.rs` so
-packaging regenerates the manual page from the same projection.
+The build script directly includes `cli.rs`, `command_surface/mod.rs`,
+`command_surface/tree.rs`, `command_ir/mod.rs`, `compact_metadata/mod.rs` and
+`help.rs` because it cannot link its own library. When changing any of these
+metadata inputs, keep the corresponding rerun entry in
+`crates/weaver-cli/build.rs` so packaging regenerates the manual page from the
+same projection.
 
 The daemon routing catalogue remains private in production. The
 `weaverd::test_support::routing_catalogue()` accessor, its internal re-export,

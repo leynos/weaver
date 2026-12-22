@@ -43,8 +43,12 @@ jobs:
     # admits `main` alone; the codescene environment contract holds it to
     # this job.
     environment: codescene
-    # A cold hosted build compiles everything with no cache.
-    timeout-minutes: 60
+    # A cold hosted build compiles everything with no cache. This ceiling
+    # covers one 3,100 s cargo watchdog window in the coverage step, 60 s of
+    # outside-work allowance (two sampled runs spent 36 s and 49 s), and the
+    # fifteen-minute safety margin the shared-actions guide requires above
+    # that sum.
+    timeout-minutes: 75
     permissions:
       contents: read
     env:
@@ -76,6 +80,13 @@ jobs:
         with:
           output-path: lcov.info
           format: lcov
+          # The watchdog starts with Cargo, so it covers compilation as well as
+          # the test run. Size it above nextest's 2,100 s global timeout plus
+          # the 10 s termination grace period, a 60 s termination safety margin,
+          # a 600 s cold build and a 300 s report phase (required 3,070 s).
+          # The job's 75-minute ceiling exceeds that window plus its measured
+          # outside work and the fifteen-minute safety margin.
+          cargo-wait-timeout: '3100'
           with-ratchet: 'true'
           # The nightly-2026-10-22 bump alone moved measured coverage from 78.35%
           # to 77.08% (tests unchanged). The cached baseline is keyed by this
@@ -136,7 +147,11 @@ jobs:
     # Ubicloud scope, which a pull request reads only if a main job on
     # Ubicloud writes it. It runs no test and uploads nothing.
     runs-on: ubicloud-standard-2
-    timeout-minutes: 30
+    # Build-only compiles with no test run, and the longest sampled step took
+    # 106 s. Its explicit 1,800 s watchdog lets a cold build finish; this
+    # ceiling covers that window, a 60 s outside-work allowance, and the
+    # fifteen-minute safety margin.
+    timeout-minutes: 50
     permissions:
       contents: read
     env:
@@ -158,4 +173,7 @@ jobs:
         with:
           output-path: lcov.info
           format: lcov
+          # Explicit rather than inheriting the 1,800 s default silently; this
+          # build-only step measured 97-106 s, leaving room for a cold compile.
+          cargo-wait-timeout: '1800'
           build-only: 'true'

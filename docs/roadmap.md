@@ -74,10 +74,15 @@ Boundary classifications for this step are tracked in the
     recursive metadata shape. This item establishes the input shape for shell
     completion and `weaver context --json`; those outputs remain deferred to
     13.3.3 and 13.3.1 respectively.
-- [ ] 12.1.3. Consume compact context and skill metadata.
+- [x] 12.1.3. Consume compact context and skill metadata.
   - Depends on OrthoConfig 6.2.1 through 6.3.2.
   - Success: Weaver-specific capability fields extend the reusable context and
     skill shapes instead of forking them.
+  - Completed through `cargo-orthohelp` v0.12.0: the build bridges the command
+    tree into the compact context with invocation-token paths, and the pilot
+    capability record plus its skill claims are checked before the artefact is
+    written. The shipped document declares no manifest; the populated route is
+    proved by tests.
 - [ ] 12.1.4. Consume canonical vocabulary and behavioural metadata.
   - Depends on OrthoConfig 7.1.1 through 7.2.7 and 8.1.1 through 8.1.2.
   - Success: renderer, JSON, exit-code, bounded-list, mutation,
