@@ -19,7 +19,7 @@ request or a green check alone does not authorize implementation.
 - [x] 2026-12-21. The three invalid skill builds, clean restore and all
   gates passed on `a9276a36`. Hosted CI and Release Dry Run passed. The
   [assessment](https://github.com/leynos/weaver/pull/515#issuecomment-7927348649)
-  confirmed this coverage. The scenario and step now describe a missing pilot
+  confirmed this coverage. The scenario and step describe a missing pilot
   path. Deadline comments cover all five nested checks.
 
 - [x] 2026-12-21. The documentation checks passed on `b54aae7b`. Extend
@@ -502,8 +502,8 @@ to BLOCKED and obtain owner direction before proceeding.
 
 ### Tolerance accounting
 
-After the Cargo skill cases, code totals 4,922 additions and 55 deletions
-across 38 files. Including snapshots gives 5,480 lines across 50 files.
+After the Cargo skill cases, code totals 4,923 additions and 55 deletions
+across 38 files. Including snapshots gives 5,481 lines across 50 files.
 Documentation totals 216 lines across five files. Configuration is unchanged.
 
 The 2026-12-21 owner-authorized repair replaces parent scans with process

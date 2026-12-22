@@ -1,6 +1,6 @@
 //! Scenario state and production runs for the compact-metadata behaviour tests.
 //!
-//! Every scenario drives the same production builder and checker as the build
+//! Scenarios exercise the production builder or the skill checker used by the build
 //! script. Negative cases record the specific refusal and leave the produced
 //! document unset, so a scenario proves that no successful output exists.
 

@@ -70,4 +70,4 @@ compact_scenario!(
     changed_capability,
     "A changed capability leaves the generic document unchanged"
 );
-compact_scenario!(absent_pilot, "The checker rejects a missing pilot path");
+compact_scenario!(absent_pilot, "The build guard rejects a missing pilot path");

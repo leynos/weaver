@@ -1,8 +1,9 @@
 Feature: Compact metadata rejects broken skill claims
 
   The first scenario compares the shipped build artefact with the builder.
-  The remaining scenarios exercise the compact metadata checker with injected
-  declarations. A rejected claim must leave no successful document.
+  Skill scenarios exercise the checker with injected declarations. The last
+  two scenarios exercise the extension builder directly, including its pilot
+  path guard. A rejected claim must leave no successful document.
 
   Scenario: The shipped build artefact matches the checked compact context
     Given the shipped compact agent context artefact
@@ -95,8 +96,8 @@ Feature: Compact metadata rejects broken skill claims
     When the compact metadata is checked
     Then both compact documents serialize identically and the record differs
 
-  Scenario: The checker rejects a missing pilot path
+  Scenario: The build guard rejects a missing pilot path
     Given a pilot record naming a command the tree does not contain
     When the compact metadata is checked
-    Then the checker reports a missing pilot path
+    Then the build guard reports a missing pilot path
     Then no compact document is produced
