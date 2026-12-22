@@ -54,11 +54,11 @@ test-group = "nested-cargo-builds"
 slow-timeout = { period = "120s", terminate-after = 5 }
 
 [[profile.default.overrides]]
-# `compact_build_gate` copies the workspace and runs a nested `cargo check` in
+# `compact_build_gate` copies the workspace and runs nested Cargo checks in
 # a fresh isolated target every time. It measured 93.5 s on CI with a warm
 # compiler cache and 1,408 s locally under shared admission contention, so it
 # gets fifteen 120-second periods (1,800 s) rather than the group's 600 s. The
-# test bounds its own two nested checks and setup with a 29-minute deadline,
+# test bounds all nested checks and setup with a 29-minute deadline,
 # leaving a minute for cleanup inside this allowance.
 filter = 'binary(=compact_build_gate)'
 test-group = "nested-cargo-builds"

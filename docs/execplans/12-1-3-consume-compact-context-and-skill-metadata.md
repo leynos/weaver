@@ -16,6 +16,12 @@ request or a green check alone does not authorize implementation.
 
 ## Progress
 
+- [x] 2026-12-21. The three invalid skill builds, clean restore and all
+  gates passed on `a9276a36`. Hosted CI and Release Dry Run passed. The
+  [assessment](https://github.com/leynos/weaver/pull/515#issuecomment-7927348649)
+  confirmed this coverage. The scenario and step now describe a missing pilot
+  path. Deadline comments cover all five nested checks.
+
 - [x] 2026-12-21. The documentation checks passed on `b54aae7b`. Extend
   the isolated Cargo build test with three invalid skill inputs. Clarify which
   feature scenarios exercise the checker and retain the injected scenarios

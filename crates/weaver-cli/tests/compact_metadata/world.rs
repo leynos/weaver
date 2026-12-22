@@ -267,7 +267,7 @@ impl ClaimsWorld {
             ..*PILOT_COMMAND
         };
         match build_extension(&ABSENT) {
-            Ok(_) => bail!("an absent pilot record must not build"),
+            Ok(_) => bail!("an absent pilot path must be rejected"),
             Err(error) => self.refusal = Some(error),
         }
         Ok(())

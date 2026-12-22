@@ -95,8 +95,8 @@ Feature: Compact metadata rejects broken skill claims
     When the compact metadata is checked
     Then both compact documents serialize identically and the record differs
 
-  Scenario: An absent pilot command fails the build
+  Scenario: The checker rejects a missing pilot path
     Given a pilot record naming a command the tree does not contain
     When the compact metadata is checked
-    Then the build fails because the pilot path is missing
+    Then the checker reports a missing pilot path
     Then no compact document is produced

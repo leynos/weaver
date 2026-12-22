@@ -8,7 +8,7 @@
 //! The same copy then exercises three invalid skill inputs. Restoring the
 //! clean files proves that the same invocation succeeds and writes
 //! both artefacts. All nested `cargo` invocations share a deadline inside the
-//! nextest test allowance, each has a Unix group watchdog on Unix, and the
+//! nextest test allowance, each has a watchdog on Unix, and the
 //! copied workspace and target are removed when the test ends.
 //!
 //! The helpers live in sibling modules: `workspace` copies the repository and
@@ -33,7 +33,7 @@ use outputs::{AGENT_CONTEXT_FILE, MANUAL_PAGE_FILE, generated_outputs};
 use runner::run_cargo_check;
 use workspace::{active_target_tmp, copy_workspace, isolated_temp_dir, workspace_root};
 
-/// Shared deadline for both nested `cargo check` invocations and setup.
+/// Shared deadline for all nested `cargo check` invocations and setup.
 ///
 /// Nextest terminates this binary after fifteen 120-second periods (1,800 s)
 /// in `.config/nextest.toml`; this 29-minute deadline leaves a minute for

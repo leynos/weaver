@@ -245,8 +245,8 @@ fn then_fails_with(world: &RefCell<ClaimsWorld>, code: String) -> Result<()> {
     Ok(())
 }
 
-#[then("the build fails because the pilot path is missing")]
-fn then_build_missing_path(world: &RefCell<ClaimsWorld>) -> Result<()> {
+#[then("the checker reports a missing pilot path")]
+fn then_missing_pilot_path(world: &RefCell<ClaimsWorld>) -> Result<()> {
     let borrowed = world.borrow();
     ensure!(
         matches!(
