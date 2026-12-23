@@ -493,6 +493,12 @@ change what runs here. The contract test asserts only that the pin is a full
 commit SHA, not a particular value, so Dependabot bumps it automatically
 without any accompanying test edit, per the shape-only policy described above.
 
+When a scheduled run fails, the `report-failure` job opens an issue that links
+to the run. Later scheduled failures add a comment to that issue while it stays
+open; once it is closed, the next failure opens a new one. Manual runs do not
+report. Survivors do not fail the run, so an issue means that the run itself
+broke, for example in the unmutated baseline.
+
 Because the caller is configuration rather than code, a contract test in
 `tests/workflow_contracts/mutation_testing_test.py` pins the shape it must
 uphold, failing the pull request when the caller drifts — repointing the pin at
@@ -514,13 +520,13 @@ than letting the breakage surface only in a scheduled run. Run it locally with
 ## 7 GitHub Actions runner placement
 
 Each lane sits where the kind of work decides. Every Linux lane runs on
-Ubicloud, at a size its own workload decides, with two exceptions:
-`coverage-main.yml`'s `coverage-upload`, which is GitHub-hosted, and the
-release dry run, which runs the `metadata` job and both Linux legs on
-`ubuntu-latest` for every trigger except a tag push. What else stays
-GitHub-hosted is the macOS build, which needs hardware Ubicloud do not offer,
-and the FreeBSD leg, which is switched off and so has nothing to measure;
-there, public-repository minutes are free.
+Ubicloud, at a size its own workload decides, with three exceptions:
+`coverage-main.yml`'s `coverage-upload` and `mutation-testing.yml`'s
+`report-failure`, which are GitHub-hosted, and the release dry run, which runs
+the `metadata` job and both Linux legs on `ubuntu-latest` for every trigger
+except a tag push. What else stays GitHub-hosted is the macOS build, which
+needs hardware Ubicloud do not offer, and the FreeBSD leg, which is switched
+off and so has nothing to measure; there, public-repository minutes are free.
 
 The dry run moved to hosted runners because this repository is public, so
 hosted minutes are free, and the queue tail risk is accepted. A tag push keeps
