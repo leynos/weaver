@@ -5,8 +5,7 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: DRAFT (four approver answers applied; six questions open; awaiting
-approval)
+Status: DRAFT (all ten approver questions answered; awaiting approval)
 
 Branch: `12-3-1-ratify-multi-workspace-daemon-contracts`
 
@@ -36,29 +35,38 @@ This task settles the contract before that code is written. Afterwards:
 - the RFC and the three ADRs are `Accepted`, agree with that document, and leave
   no open question that a later task must guess at; and
 - an executable model shows that the rules can hold together, and that the
-  wording they replace breaks.
+  wording they replace breaks; and
+- Verus, a deductive verifier for Rust, proves the two rules that must hold for
+  inputs of any size: which repository owns a path, and that a repository in
+  use is never retired.
 
 No daemon behaviour changes: the commands above still go wrong until 12.3.2 and
 12.3.3 land. Success is observable by running:
 
 ```sh
 cargo nextest run -p weaver-tenancy-model
+make verus
 ```
 
-Expected: the ratified rules pass in every scenario, and each superseded rule
-is rejected with the invariant it breaks.
+Expected: the ratified rules pass in every scenario, each superseded rule is
+rejected with the invariant it breaks, and Verus reports every proof verified
+with no error.
 
 ## Constraints
 
 - C1. Implementation begins only after the user approves this plan.
 - C2. No production behaviour changes. Existing crates and their tests are not
-  modified.
+  modified. Outside `crates/`, the only non-document changes are the Verus
+  tooling in `EP-M3`: `Makefile` targets, `.gitignore`, pin files under
+  `tools/`, proofs under `verus/`, one workflow, and one contract test.
 - C3. No production crate may depend on the model crate. Tasks 12.3.2 to 12.3.6
   may use it as a development dependency.
-- C4. No new third-party dependency. `rstest` 0.29, `rstest-bdd` 0.6,
+- C4. No new Cargo dependency. `rstest` 0.29, `rstest-bdd` 0.6,
   `rstest-bdd-macros`, `proptest`, `googletest`, `pretty_assertions`,
   `cap-std`, and `camino` are workspace dependencies already, and are
-  authorized for the model crate as development dependencies.
+  authorized for the model crate as development dependencies. Verus and
+  `leynos/rust-prover-tools` are tools pinned in the tree, not dependencies of
+  any crate; the user required the latter on 2026-12-26.
 - C5. `docs/documentation-style-guide.md` governs status lines and requires an
   accepted ADR to have no outstanding decision. It is shared and not edited.
 - C6. The contract must not weaken RFC 0002's six invariants, ADR 0005's trust
@@ -74,14 +82,25 @@ is rejected with the invariant it breaks.
   (`ConfigFilePolicy::project_root`, `scope_order`, and `EnvSource`) were read
   in the 0.12.0 sources (`src/discovery/policy.rs:304` and `:311`,
   `src/env_source.rs:56`). This task changes no dependency, and 12.3 adds no
-  OrthoConfig command-contract consumer, so
-  `docs/orthoconfig-consumer-boundary.toml` is unchanged.
+  OrthoConfig command-contract consumer, so this task leaves
+  `docs/orthoconfig-consumer-boundary.toml` as 12.1.3 left it.
 - C9. `typos.toml` is generated. Completed ExecPlans and `docs/archive/` stay
   untouched.
 - C10. Rust files stay within 400 lines. Clippy limits functions to four
   parameters, 70 lines, and four nesting levels, and denies indexing, integer
   division, shadowing, `unwrap`, `expect` outside tests, and undocumented
   private items. Whitaker limits cognitive complexity to nine.
+- C11. `AGENTS.md` (#531) forbids a test from paying for a cold build or
+  installing anything online. Model tests start no compiler. The Verus contract
+  test substitutes a recording fake for `prover-tools`; the verifier is
+  installed only by `make install-verus`, never by a test.
+- C12. Proofs contain no `assume`, `admit`, `external_body`, `external`
+  specification, or other trusted body, and no `#[allow]`. A lemma must state
+  more than the definition it is about. If a theorem cannot be proved without
+  one of these, stop and escalate; do not weaken the statement silently.
+- C13. `make verus` stays out of `make test`, `make lint`, `make all`, and the
+  required pull-request checks, as roadmap 19.3.1 requires of slow proof
+  suites. It runs on demand and on a schedule.
 
 ## Tolerances (exception triggers)
 
@@ -90,24 +109,28 @@ minus deletions) with `git diff --numstat "$(git merge-base origin/main HEAD)"`
 and these pathspecs. ExecPlan files are excluded from every count, including
 file counts. Each limit is enforced independently.
 
-- Code: `crates/weaver-tenancy-model/**/*.rs` and `**/*.feature`.
+- Code: `crates/weaver-tenancy-model/**/*.rs`, `**/*.feature`, and
+  `tests/workflow_contracts/verus_*.py`.
+- Proofs: `verus/**/*.rs`.
 - Configuration: `Cargo.toml`, `crates/weaver-tenancy-model/Cargo.toml`,
-  `.config/**`, and `typos.local.toml`.
+  `.config/**`, `typos.local.toml`, `Makefile`, `.gitignore`, `tools/**`, and
+  `.github/workflows/**`.
 - Documentation: `docs/**/*.md` except `docs/execplans/**`.
 - Generated, uncounted: `Cargo.lock` and `typos.toml`.
 
-| Milestone | Code estimate | Code limit | Configuration limit | Documentation limit |
-| --------- | ------------- | ---------- | ------------------- | ------------------- |
-| `EP-M0`   | 0             | 0          | 0                   | 0                   |
-| `EP-M1`   | 0             | 0          | 5                   | 950                 |
-| `EP-M2`   | 1,000         | 1,200      | 40                  | 70                  |
-| `EP-M3`   | 1,700         | 2,040      | 5                   | 60                  |
-| `EP-M4`   | 650           | 780        | 5                   | 20                  |
-| `EP-M5`   | 0             | 0          | 5                   | 350                 |
-| `EP-M6`   | 200           | 240        | 5                   | 80                  |
-| Total     | 3,550         | 4,260      | 65                  | 1,530               |
+| Milestone | Code estimate | Code limit | Proof limit | Configuration limit | Documentation limit |
+| --------- | ------------- | ---------- | ----------- | ------------------- | ------------------- |
+| `EP-M0`   | 0             | 0          | 0           | 0                   | 0                   |
+| `EP-M1`   | 0             | 0          | 0           | 5                   | 950                 |
+| `EP-M2`   | 1,000         | 1,200      | 0           | 40                  | 70                  |
+| `EP-M3`   | 150           | 180        | 600         | 90                  | 60                  |
+| `EP-M4`   | 1,700         | 2,040      | 0           | 5                   | 60                  |
+| `EP-M5`   | 650           | 780        | 0           | 5                   | 20                  |
+| `EP-M6`   | 0             | 0          | 0           | 5                   | 420                 |
+| `EP-M7`   | 200           | 240        | 0           | 5                   | 80                  |
+| Total     | 3,700         | 4,440      | 600         | 155                 | 1,660               |
 
-_Table 1: Net-line estimates and limits._
+_Table 1: Net-line estimates and limits. The proof estimate is 450 lines._
 
 Stop and escalate when any of these is reached:
 
@@ -117,12 +140,17 @@ Stop and escalate when any of these is reached:
 - a contradiction the model finds that no rewording removes within three tries;
 - any scenario above 500,000 states, or the crate's tests above 60 seconds once
   compiled;
-- a need to edit production code, add a dependency, or renumber the roadmap;
+- a need to edit production code, add a Cargo dependency, or renumber the
+  roadmap;
+- a proof that needs anything C12 forbids, or that still fails after three
+  restructurings; report the failing obligation and the options;
+- a proof file that takes more than 60 seconds to verify, or needs a raised
+  resource limit;
 - a gate that still fails after three fix attempts; or
 - a milestone above eight hours of active work, excluding compile queueing.
 
 `Budget evidence` explains the numbers. If `EP-M2` finishes above 1,000 code
-lines, re-estimate `EP-M3` before starting it. Measure the test time of `EP-M2`
+lines, re-estimate `EP-M4` before starting it. Measure the test time of `EP-M2`
 in the unoptimized profile before adding the larger scenarios.
 
 ## Risks
@@ -150,10 +178,33 @@ in the unoptimized profile before adding the larger scenarios.
   cites ADR 0014 for artefact names, and allocates no ADR number; ADRs 0014 and
   0015 are taken.
 - R7. The host compile queue is long. Severity: low. Likelihood: high.
-  Mitigation: start each gate once and wait.
+  Mitigation: start each gate once and wait. Since #515 `make test` includes
+  `compact_build_gate`, a fresh nested build measured at 1,408 seconds locally,
+  under a 35-minute whole-run limit.
 - R8. Upstream behaviour of `pyrefly` and `tsgo` was not checked from source.
   Severity: medium. Likelihood: medium. Mitigation: clauses require adapter
   conformance tests in 12.3.4, with stopping the server as the safe fallback.
+- R9. A Verus proof costs more than estimated. Severity: medium. Likelihood:
+  medium; counting leases is the usual trap. Mitigation: the lifecycle state
+  keeps one finite set of leases per key, so each step changes a set by one
+  element and needs no cardinality-of-filter lemma; the kernels of `EP-M2`
+  check inductiveness first, so a false invariant is found by a test, not by
+  the solver; and the tolerance stops work after three restructurings. No Verus
+  run was made during planning, so the sketches and the 450-line estimate are
+  untested by a solver.
+- R10. The proofs are about the contract's specification, not production code,
+  which does not exist yet. Severity: medium. Likelihood: certain. Mitigation:
+  the claim is worded as such everywhere; 12.3.2 and 12.3.3 must prove that
+  their kernels refine the same specifications, and the roadmap says so.
+- R11. Verus is not a Cargo build, so it runs outside the host's compile
+    admission, and its first run installs the Rust toolchain it reports through
+  `rustup`. Severity: low. Likelihood: certain. Mitigation: the proofs are
+  small; run one `make verus` at a time; `.verus/` and `.cache/` are ignored by
+  Git.
+- R12. Without `TR-2`'s ownership check, a root that another user can write is
+  served like any other. Severity: medium on shared hosts. Likelihood: low for
+  a per-user daemon. Mitigation: `TR-2` states the limit, ADR 0008 lists it as
+  a known risk, and a tracking issue carries it to a later roadmap step (D15).
 
 ## Progress
 
@@ -170,14 +221,20 @@ in the unoptimized profile before adding the larger scenarios.
       (`Decision log`).
       Branch rebased onto `origin/main` at `e2389266`; the effects of 41
       intervening commits are recorded in `Surprises & discoveries`.
+- [x] (2026-12-26) Approver answered Q2, Q4, Q6, Q8, Q9, and Q10
+      (`Decision log`): `TR-2` is deferred, and Verus moves into this task
+      through `leynos/rust-prover-tools`. Branch rebased onto `origin/main` at
+      `b00ab1a8` with no conflict; nine intervening commits are recorded in
+      `Surprises & discoveries`.
 - [ ] Plan approved by the user.
 - [ ] `EP-M0` baseline and drift check.
 - [ ] `EP-M1` contract document, proof sketches, and revised RFC and ADRs.
 - [ ] `EP-M2` registry, permit, and ownership kernels.
-- [ ] `EP-M3` coordination, server, and mutation kernels.
-- [ ] `EP-M4` behavioural scenarios and fault matrix.
-- [ ] `EP-M5` dependent documents reconciled.
-- [ ] `EP-M6` reference check, acceptance, and roadmap closure.
+- [ ] `EP-M3` Verus tooling and proofs of `T-OWNER` and `T-LIFECYCLE`.
+- [ ] `EP-M4` coordination, server, and mutation kernels.
+- [ ] `EP-M5` behavioural scenarios and fault matrix.
+- [ ] `EP-M6` dependent documents reconciled.
+- [ ] `EP-M7` reference check, acceptance, and roadmap closure.
 
 ## Surprises & discoveries
 
@@ -232,17 +289,39 @@ in the unoptimized profile before adding the larger scenarios.
   `get-definition` still accept targets outside the workspace. Impact: X7 and
   `WS-6` now follow #489 (D13); X24 is closed; C8 and R6 are updated; `WS-3`
   builds on `WorkspaceBoundary`.
+- Observation: by 2026-12-26 `main` had moved nine more commits, to `b00ab1a8`.
+  None touches a daemon, language-server, or sandbox file this plan cites;
+  `crates/weaver-config/src/runtime.rs` lost one line above the cited one.
+  Relevant: #531 added the test rules in C11; #516 changed `make nixie` to the
+  `merman` renderer, so it needs no browser; 12.1.3 (#515) merged, and its plan
+  records 4,977 code lines against a limit of 900, almost all of it tests; the
+  nextest whole-run limit rose from 15 to 35 minutes; and the command line now
+  honours its configuration flags, `--daemon-socket` among them, only before
+  the command tokens (`docs/weaver-design.md` §2.1.1). Impact: C11, R7, Table
+  4; the last bears on how 12.3.2 spells any option under `WS-1` and `CF-1`.
+- Observation: the repository has no verifier tooling: no `tools/`, no `verus/`,
+  and no formal target in the `Makefile`.
+  `docs/formal-verification-methods-in-weaver.md` still prescribes
+  `scripts/install-verus.sh` and `scripts/run-verus.sh`, a form that
+  `rust-prover-tools` retired. Evidence: `prover-tools verus --help` on the
+  host (0.1.0) offers `install` and `run`; its users' guide at `8529fbff`
+  (2026-12-24) says `install` reads `tools/verus/VERSION` and `SHA256SUMS` and
+  unpacks to `.verus/<version>`, and `run` verifies each `--proof-file` in
+  turn, stops at the first failure, and exits with Verus's status. The newest
+  Verus release that is not a rolling build is `0.2026.12.20.7c69201`. Impact:
+  `EP-M3`, and the document is corrected in `EP-M6`.
 - Observation: the first draft's `L-INDEPENDENT`, `L-COMMIT`, `L-DOMAIN`,
   `INV-PIN`, and `INV-BASE` were false as stated, and its probe did not monitor
   several of them. Impact: `Verification plan` was rewritten.
 
 ## Decision log
 
-All dated 2026-11-24. All were proposed by the planning agent and revised after
-review. Approving the plan approves `Clauses`.
+D1 to D12 are dated 2026-11-24; later decisions carry their own dates. All were
+proposed by the planning agent and revised after review, except where the text
+names the user. Approving the plan approves `Clauses`.
 
 - D1. Decision: revise first, accept last, in one pull request. Documents stay
-  `Proposed` until `EP-M6`. Rationale: the style guide forbids outstanding
+  `Proposed` until `EP-M7`. Rationale: the style guide forbids outstanding
   decisions in an accepted ADR, and accepting contradictory text would mislead
   12.3.2. Precedent: ADR 0013, accepted inside its pull request.
 - D2. Decision: normative clauses live in a new
@@ -289,8 +368,19 @@ review. Approving the plan approves `Clauses`.
   Rationale: RFC §4.2 excludes coordination across daemons, and a lock in the
   runtime directory fails in exactly the multi-daemon cases. If wanted later,
   an advisory lock on the open root handle is the better form; a reviewer
-  confirmed that it contends across mount and user namespaces.
-- D8. Decision: no Verus or Kani milestone. See `Formal verification decision`.
+  confirmed that it contends across mount and user namespaces. Approved by the
+  user on 2026-12-26 (Q9).
+- D8. Decision (2026-12-26, replacing "no Verus or Kani milestone"): `EP-M3`
+  installs Verus through `leynos/rust-prover-tools` and proves `T-OWNER` and
+  `T-LIFECYCLE` over the contract's specification; 12.3.2 and 12.3.3 then prove
+  that their kernels refine those specifications as the code lands. No Kani
+  harness is added here. Rationale: the user answered Q8 with "Earlier is
+  better", and required `rust-prover-tools`. The earliest point is this task,
+  which introduces the lemmas; `AGENTS.md` asks for a Verus proof of introduced
+  lemmas. Proving the specification now and refinement later is the planning
+  agent's reading of that answer, and the plan's approval confirms or corrects
+  it. This brings forward the Verus half of roadmap 19.3.1; the Kani half stays
+  there. See `Formal verification decision`.
 - D9. Decision: `tracing` only; no `metrics` use in 12.3. Rationale: RFC 0001
   makes a metrics crate a non-goal pending its own design, and `AGENTS.md`
   requires `metrics` only where metrics are required. RFC 0002 §7.2 is amended
@@ -299,11 +389,12 @@ review. Approving the plan approves `Clauses`.
   documented risk for the first implementation (`TR-4`), and repository files
   may not choose what Weaver executes (`TR-1`). Rationale: opening a repository
   in an editor carries the first risk already; the second would be new.
+  Approved by the user on 2026-12-26 (Q4), both parts.
 - D11. Decision: narrow RFC invariant 4 to "equals the identity observed at
   grant, with inputs outside the workspace at most `identity_freshness` old",
   and check it again before commit entry (`LS-4`, `MU-7`). Rationale: nothing
   can hold an external identity still, so the absolute form cannot be met. Put
-  to the approver as Q10, as C6 requires.
+  to the approver as C6 requires, and approved on 2026-12-26 (Q10).
 - D12. Decision: children inherit the daemon's startup environment minus a
   scrub list. Rationale: reviewers disagreed. An allowlist breaks builds that
   need variables it omits, and missing variables make diagnostics weaker, so a
@@ -315,10 +406,23 @@ review. Approving the plan approves `Clauses`.
   private to one user. Approved by the user on 2026-12-16 (Q3), accepting that
   explicit TCP and the non-Unix defaults stop serving workspace requests until
   a later task adds authentication.
+- D15. Decision (user, 2026-12-26, Q2): hardening for checkouts that other
+  users can write is out of scope and is examined at a later roadmap step. The
+  ownership and permission check drafted as `TR-2`, its `workspace_untrusted`
+  code, and the `allowed_workspace_roots` setting are withdrawn. `TR-2` now
+  states the limit instead, so that RFC 0002 §6.1's undefined "allowed
+  capability root" is removed and not left open (X5). Consequence: 12.3.2 adds
+  no such check; the limit is a known risk in ADR 0008; and `EP-M0` raises a
+  tracking issue, because this plan adds no roadmap task.
+- D16. Decision: `CF-1`, neither binary reads daemon-scope settings from a
+  project file. Approved by the user on 2026-12-26 (Q6), accepting that
+  documented behaviour changes when 12.3.2 lands: a `daemon_socket` in a project
+  `weaver.toml` stops taking effect, and the user file, environment, and
+  command line remain.
 
-Decision records: D5, D13, D14, `TR-2`, `TR-3`, and `CF-1` are recorded in ADR
-0008; D10, D11, D12, `TR-1`, `TR-4`, and `TR-5` in ADR 0009; D6 and D7 in ADR
-0010.
+Decision records: D5, D13, D14, D15, `TR-2`, `TR-3`, and `CF-1` (D16) are
+recorded in ADR 0008; D10, D11, D12, `TR-1`, `TR-4`, and `TR-5` in ADR 0009; D6
+and D7 in ADR 0010; D8 in `docs/formal-verification-methods-in-weaver.md`.
 
 ## Contract conflicts
 
@@ -339,7 +443,8 @@ Identity and trust:
   `WS-7`.
 - X5. RFC §6.1 rejects locators outside "an allowed capability root" that is
   never defined, and non-Unix endpoints default to loopback TCP, which is not
-  per-user. `TR-2`, `TR-3`.
+  per-user. `TR-3` resolves the second; for the first, the phrase is removed and
+  `TR-2` states the limit that remains (D15).
 - X6. Durable selectors carry a `workspace_id`, telemetry wants an opaque one,
   and the registry key is a path. `WS-8`, `OB-2`.
 - X7. Commands must affect only their own repository, but target bases are
@@ -459,12 +564,10 @@ Trust:
   variable, or uses a toolchain path because a workspace file names it; only
   daemon or user scope may. A workspace `path=` toolchain is
   `toolchain_untrusted`.
-- `TR-2` (12.3.2; integration): The root and its marker must be owned by the
-  effective user or the superuser and not be writable by every user; a
-  group-writable root or marker also needs user scope to list the root in
-  `allowed_workspace_roots`, which can waive this clause and nothing else.
-  Otherwise the refusal is `workspace_untrusted`. Inputs Weaver itself reads
-  above the root follow the same rule without a waiver.
+- `TR-2` (12.3.2; review): Weaver checks nothing about who owns a root or who
+  may write to it beyond what the operating system enforces when the effective
+  user opens it. Hardening for roots that other users can write is deferred to
+  a later roadmap step and is a known risk until then.
 - `TR-3` (12.3.2; integration): Requests that select a workspace are served only
   on an endpoint in an owner-only directory, or one with equivalent
   authentication; otherwise the refusal is `endpoint_not_private`.
@@ -652,16 +755,16 @@ Reasons, configuration, and observability:
 
 ### Reason vocabulary
 
-| Class             | Retryable | Codes                                                                                                                                                                                                                                                          |
-| ----------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `invalid_request` | no        | `protocol_unsupported`, `workspace_missing`, `workspace_malformed`, `workspace_inaccessible`, `workspace_not_utf8`, `workspace_unmarked`, `workspace_untrusted`, `workspace_view_mismatch`, `topology_unsupported`, `target_not_owned`, `endpoint_not_private` |
-| `unavailable`     | no        | `toolchain_missing`, `component_missing`, `toolchain_untrusted`, `resolver_failed`, `server_start_failed`, `server_circuit_open`, `workspace_create_failed`, `workspace_config_invalid`, `server_set_too_large`, `identity_unstable`                           |
-| `overloaded`      | yes       | `connection_capacity`, `daemon_capacity`, `workspace_capacity`, `workspace_limit`, `server_capacity`, `process_budget`, `auxiliary_budget`, `queue_deadline`                                                                                                   |
-| `transitional`    | yes       | `workspace_draining`, `workspace_alias`, `workspace_replaced`, `daemon_stopping`, `server_restarting`                                                                                                                                                          |
-| `stale`           | no        | `stale_base`, `execution_identity_changed`, `server_lost` (mutations; a read receives `server_restarting`)                                                                                                                                                     |
-| `cancelled`       | no        | `client_disconnected`, `shutdown`, `request_deadline`                                                                                                                                                                                                          |
-| `commit`          | no        | `commit_rolled_back` (effects none), `commit_incomplete` (effects unknown)                                                                                                                                                                                     |
-| `internal`        | no        | `internal`                                                                                                                                                                                                                                                     |
+| Class             | Retryable | Codes                                                                                                                                                                                                                                   |
+| ----------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid_request` | no        | `protocol_unsupported`, `workspace_missing`, `workspace_malformed`, `workspace_inaccessible`, `workspace_not_utf8`, `workspace_unmarked`, `workspace_view_mismatch`, `topology_unsupported`, `target_not_owned`, `endpoint_not_private` |
+| `unavailable`     | no        | `toolchain_missing`, `component_missing`, `toolchain_untrusted`, `resolver_failed`, `server_start_failed`, `server_circuit_open`, `workspace_create_failed`, `workspace_config_invalid`, `server_set_too_large`, `identity_unstable`    |
+| `overloaded`      | yes       | `connection_capacity`, `daemon_capacity`, `workspace_capacity`, `workspace_limit`, `server_capacity`, `process_budget`, `auxiliary_budget`, `queue_deadline`                                                                            |
+| `transitional`    | yes       | `workspace_draining`, `workspace_alias`, `workspace_replaced`, `daemon_stopping`, `server_restarting`                                                                                                                                   |
+| `stale`           | no        | `stale_base`, `execution_identity_changed`, `server_lost` (mutations; a read receives `server_restarting`)                                                                                                                              |
+| `cancelled`       | no        | `client_disconnected`, `shutdown`, `request_deadline`                                                                                                                                                                                   |
+| `commit`          | no        | `commit_rolled_back` (effects none), `commit_incomplete` (effects unknown)                                                                                                                                                              |
+| `internal`        | no        | `internal`                                                                                                                                                                                                                              |
 
 _Table 2: Reason classes and codes._
 
@@ -681,11 +784,11 @@ task fixes spelling. Limits: `connection_max`, `daemon_max_admitted`,
 `resolver_deadline`, `start_deadline`, `restore_deadline`, `kill_deadline`,
 `shutdown_deadline`, `identity_freshness`, `workspace_idle`, `server_idle`,
 `backoff_delay`, `circuit_delay`, `retry_hint_max`. Counts: `restart_limit`,
-`timeout_limit`, `healthy_reset`. Trust: `allowed_workspace_roots`, adapter
-commands, additional environment, toolchain override. Workspace scope holds
-only settings that select no program: capability overrides and adapter options
-of that kind. The existing `daemon_socket`, `log_filter`, and `log_format` are
-daemon scope, and `locale` belongs to the client.
+`timeout_limit`, `healthy_reset`. Trust: adapter commands, additional
+environment, toolchain override. Workspace scope holds only settings that
+select no program: capability overrides and adapter options of that kind. The
+existing `daemon_socket`, `log_filter`, and `log_format` are daemon scope, and
+`locale` belongs to the client.
 
 Relations: `workspace_max <= daemon_max_admitted < connection_max`;
 `1 <= workspace_max_running <= workspace_max_admitted`;
@@ -710,6 +813,7 @@ duration is positive and finite; `queue_deadline < request_deadline`; and
 | ADR 0010: fairness, cancellation           | `AD-4`, `MU-8`, `MU-13`                                                                                                                 |
 | RFC §6.8: eviction order                   | Least recently used, ties by slot order; 12.3.4                                                                                         |
 | RFC §6.9: symlink policy                   | Canonicalize the start; targets resolve beneath the handle and stay inside (`WS-6`); 12.3.2                                             |
+| RFC §6.1: "allowed capability root"        | Removed; `TR-2` states the limit, and hardening for shared checkouts is deferred to a later roadmap step (D15)                          |
 | RFC §8.1: vocabulary                       | Table 2, `Configuration vocabulary`, Tables 5 and 6; wire shape is 12.3.2's                                                             |
 | RFC invariants 3 and 6                     | `LC-2`; `AD-1`, `AD-2`                                                                                                                  |
 
@@ -723,8 +827,9 @@ falsified any clause.
 
 ## Context and orientation
 
-Inspected revision: `fe56d226`, re-checked against `e2389266` on 2026-12-16.
-Line numbers are from `fe56d226` unless stated.
+Inspected revision: `fe56d226`, re-checked against `e2389266` on 2026-12-16 and
+against `b00ab1a8` on 2026-12-26. Line numbers are from `fe56d226` unless
+stated.
 
 ### How the daemon works today
 
@@ -773,6 +878,12 @@ the startup directory (`crates/weaver-config/src/lib.rs:107`).
   `docs/developers-guide.md`, `docs/users-guide.md`, and
   `docs/formal-verification-methods-in-weaver.md`.
 
+Tooling in scope, all new except the first two: `Makefile`, `.gitignore`,
+`tools/verus/VERSION`, `tools/verus/SHA256SUMS`, `tools/verus/README.md`,
+`tools/rust-prover-tools/REF`, `verus/tenancy_contract.rs` and its two modules,
+`.github/workflows/verus.yml`, and
+`tests/workflow_contracts/verus_tooling_test.py`.
+
 ### Abstraction sweep
 
 A search of the workspace found no state-space explorer, lease, registry,
@@ -788,27 +899,39 @@ errors, and remediation text are specific to that purpose.
 | 12.1.2 | 25 files, 1,200 lines                      | 35 files in the squash; net code 1,441 |
 | 5.2.1  | 12 source files, 380 lines                 | Completed; no breach recorded          |
 | 13.2.1 | Draft raised from 4,420 to 5,930 in review | Not yet implemented                    |
+| 12.1.3 | 18 files, 900 code lines, 300 of snapshots | 36 files and 4,977 code lines          |
 
 _Table 4: Recorded budgets of comparable plans._
 
 Earlier plans under-counted tests, behavioural steps, and private-item
-documentation; 12.1.2 also recorded a 116-file pull request as a breach. The
-first probe was 184 dense Python lines that omitted six areas. Two reviewers
-judged the draft's 2,000-line model estimate too low (2,800 to 3,800). The
-estimate is now 3,550 over four milestones with 20 per cent contingency, and
-splitting the model into kernels allows a stop after any of them. Documentation
-is estimated at about five lines for each of 64 clauses, plus the tables, proof
-sketches, and the dependent documents. 12.1.1's checking crate, with files of
-530 and 401 lines, shows that the 400-line limit needs early decomposition.
+documentation; 12.1.2 also recorded a 116-file pull request as a breach, and
+12.1.3 exceeded its code limit fivefold, by test volume alone. The model crate
+is almost entirely test-like code, so this is the plan's most likely breach;
+the estimate below already counts tests, and the stop after `EP-M2` is the
+safeguard. The first probe was 184 dense Python lines that omitted six areas.
+Two reviewers judged the draft's 2,000-line model estimate too low (2,800 to
+3,800). The estimate is now 3,700 over five milestones with 20 per cent
+contingency, and splitting the model into kernels allows a stop after any of
+them. Documentation is estimated at about five lines for each of 64 clauses,
+plus the tables, proof sketches, and the dependent documents. 12.1.1's checking
+crate, with files of 530 and 401 lines, shows that the 400-line limit needs
+early decomposition. The proof estimate of 450 lines is about 150 for ownership
+and 250 for the lifecycle, plus shared definitions; the reviewer of this
+revision put the lifecycle at 350 to 450 once per-step lemmas and the granted
+sets are counted, so the limit of 600 is tight; there is no comparable proof in
+this repository to calibrate it, hence the tolerance on proof restructuring.
 
 ### Test facilities and gates
 
 `rstest` 0.29, `rstest-bdd` 0.6, `proptest` 1.12, `googletest` 0.14.4, and
-`pretty_assertions` 1.4.1 are locked. Kani 0.67 and `prover-tools` are on the
-host, but the repository configures neither Kani nor Verus. Gates:
-`make check-fmt`, `make lint`, `make test`, `make markdownlint` (which runs
-`make spelling`), and `make nixie`. Run them one at a time, each through `tee`
-to `/tmp/<action>-weaver-<branch>.out`, preferably by the `scrutineer` agent.
+`pretty_assertions` 1.4.1 are locked. Kani 0.67 and `prover-tools` 0.1.0 are on
+the host, but the repository configures neither Kani nor Verus; `EP-M3` adds
+Verus, and the `Makefile` runs `prover-tools` at a pinned commit, not the
+host's copy. Gates: `make check-fmt`, `make typecheck`, `make lint`,
+`make test`, `make test-workflow-contracts`, `make markdownlint` (which runs
+`make spelling`), `make nixie`, and from `EP-M3` `make verus`. Run them one at
+a time, each through `tee` to `/tmp/<action>-weaver-<branch>.out`, preferably
+by the `scrutineer` agent.
 
 ### Documents and skills to consult
 
@@ -824,10 +947,12 @@ Documents: those in scope, and
 
 Skills: `sdlc-implementation`, `execplans`, `rust-router`, then
 `rust-state-machines`, `rust-unit-testing`, `proptest`, `rust-verification`,
-`verus` for the sketches, and `arch-crate-design`; `hexagonal-architecture`;
-`codegraph-mcp`; `arch-decision-records`; `domain-cli-and-daemons`;
-`addressing-whitaker-findings`; `nextest`; `firecrawl-mcp`;
-`en-gb-oxendict-style`; `commit-message`; `pr-creation`; `pr-babysitting`.
+`verus` (with its project on-ramp and review checklist) for the sketches and
+`EP-M3`, and `arch-crate-design`; `python-testing` for the contract test;
+`hexagonal-architecture`; `codegraph-mcp`; `arch-decision-records`;
+`domain-cli-and-daemons`; `addressing-whitaker-findings`; `nextest`;
+`firecrawl-mcp`; `en-gb-oxendict-style`; `commit-message`; `pr-creation`;
+`pr-babysitting`.
 
 ### Prior art consulted
 
@@ -841,6 +966,9 @@ Skills: `sdlc-implementation`, `execplans`, `rust-router`, then
   lock during `initialize` blocks every client, which supports `LC-2`.
 - AIP-194 and gRPC status guidance: exhausted capacity is retryable only when
   short-lived and free of side effects, which supports `RC-2`.
+- `leynos/rust-prover-tools` users' guide at `8529fbff`, and the Verus guide:
+  pinned installation, one verifier run per proof file, and what the verifier
+  trusts.
 
 ## Conformance basis
 
@@ -854,15 +982,17 @@ There is no Terms of Reference. Upstream artefacts at `fe56d226`: roadmap
 - `REQ-VOCAB`: RFC §8.1 vocabulary is fixed, or its owner is named (D4).
 - `REQ-OPEN`: every open item has a disposition (Table 3).
 - `REQ-TRACE`: every clause has an owner and a kind of evidence.
+- `REQ-PROOF`: `T-OWNER` and `T-LIFECYCLE` are proved by Verus under C12 (D8).
 - `GAP-DRIFT`: statements about the current state that are not true.
 
 ```plaintext
 REQ-VOCAB, REQ-OPEN, GAP-DRIFT -> EP-M1 -> contract document, RFC, ADRs
 REQ-CONSISTENT (identity)      -> EP-M2 -> registry, permit, ownership kernels
-REQ-CONSISTENT (the rest)      -> EP-M3 -> coordination, server, mutation kernels
-REQ-CONSISTENT                 -> EP-M4 -> fault matrix, behavioural scenarios
-REQ-CONSISTENT, GAP-DRIFT      -> EP-M5 -> reconciled documents
-REQ-TRACE, REQ-ACCEPT          -> EP-M6 -> reference check, statuses
+REQ-PROOF                      -> EP-M3 -> Verus tooling and two proofs
+REQ-CONSISTENT (the rest)      -> EP-M4 -> coordination, server, mutation kernels
+REQ-CONSISTENT                 -> EP-M5 -> fault matrix, behavioural scenarios
+REQ-CONSISTENT, GAP-DRIFT      -> EP-M6 -> reconciled documents
+REQ-TRACE, REQ-ACCEPT          -> EP-M7 -> reference check, statuses
 ```
 
 ## Verification plan
@@ -949,7 +1079,7 @@ violation is a configuration error reported before admission.
 | staged flag                | overlay known to the session (12.3.5)        | clear exactly when `MU-10` completed or the server stopped |
 | file version               | digest, mode, kind, or absence (16.1.6)      | equal versions imply equal expected state                  |
 | revision                   | token of nonce, generation, counter (12.3.3) | changes with every Weaver commit                           |
-| marked directory           | `.git` or `.weaver-root` entry (12.3.2)      | evaluated beneath the held root handle                     |
+| marked directory           | a root marker of `WS-2` (12.3.2)             | evaluated beneath the held root handle                     |
 
 _Table 7: What later conformance tests must relate._
 
@@ -1065,12 +1195,17 @@ stated limits, not lemmas.
   beyond. Oracle: the set-based definition, not a walk. Artefact:
   `tests/ownership.rs`. Excluded: symlinks, ownership, mounts, hard links,
   races.
+- Obligation: `T-OWNER` and `T-LIFECYCLE`, for inputs of any size. Method:
+  Verus, after the bounded checks above have passed. Artefacts:
+  `verus/tenancy_ownership.rs` and `verus/tenancy_lifecycle.rs`. Evidence:
+  `make verus` reports every proof verified and no error. See
+  `Formal verification decision`.
 - Obligation: each replaced rule is really broken. Method: the fault matrix,
   Table 8. Artefact: `tests/faults.rs`. Each row changes one rule; the named
   invariant is checked alone, so that an earlier violation cannot hide it; the
   ratified control passes in the same scenario.
 - Obligation: clause references resolve. Method: reference check. Artefact:
-  `tests/references.rs`. See `EP-M6` for its limits.
+  `tests/references.rs`. See `EP-M7` for its limits.
 - Obligation: `integration`, `unit`, and `end-to-end` clauses. Method: none
   here; the owner task supplies them. `review` clauses are read by the approver.
 
@@ -1131,61 +1266,159 @@ are committed if a failure is found.
 
 ### Formal verification decision
 
-No lemma is selected for Verus or Kani in this task:
-
-- there is no production kernel, so a proof would cover a second description
-  whose correspondence rests on review;
-- the interleaving obligations concern finite control state, where exploration
-  reports concrete traces, and the inductiveness checks remove the main reason
-  a later proof would fail; and
-- the pure lemmas are small: `L-FIRST` is four lines of arithmetic above, and
-  `L-OWNER` and `L-REFINE` are checked against an independent specification.
+Verus is selected for two theorems, proved in `EP-M3` (D8). They are the two
+whose statements quantify over something a bounded search cannot exhaust, and
+whose subject is pure: paths of any length under any set of markers, and any
+number of keys, generations, and leases.
 
 `AGENTS.md` asks for an exhaustive Verus proof of introduced lemmas or
-contractual business logic. The task brief asks for selective use, with theorem
-statements left in design documents until implementation reaches them. This
-plan reads the first through the second; Q8, still open, asks the approver to
-confirm. `EP-M1` writes, for each theorem, the ghost state, preconditions,
-strengthened invariant, measure, and key cases. These are hypotheses about
-proof structure; no `assume`, `admit`, or external proof body is introduced.
+contractual business logic; the task brief asks for selective use. The
+selection is: `T-OWNER` and `T-LIFECYCLE` by Verus now; the others by
+exploration and property tests, as Table 9 records, because they concern finite
+control state where a search reports a concrete trace, or arithmetic that four
+lines settle (`L-FIRST`). No Kani harness is added: nothing here is a bounded
+property of executable code that the kernels do not already explore.
 
-| Theorem          | Statement                                      | Contract and strengthening                                     | Kernel | Tested by                  | Not covered by tests       |
+What is proved, and of what. There is no production kernel yet, so the proofs
+are about the contract's specification:
+
+- `T-OWNER`. Paths are sequences of components and markers are a set of paths.
+  `owns(m, markers, p)` is the declarative definition: `m` is marked, is a
+  prefix of `p`, and no marked prefix of `p` is longer. `walk(markers, p, n)`
+  is the procedure `WS-2` ratifies: test the prefix of length `n`, then
+  `n - 1`, down to the empty path. Proved: `walk` from the full length returns
+  `m` exactly when `owns(m, markers, p)`, and returns nothing exactly when no
+  prefix of `p` is marked; the owner is unique (`L-OWNER`); and adding a marker
+  `m` changes the owner of `p` only if `m` is a prefix of `p` and the old owner
+  was shorter or absent, and then changes it to `m` (`L-REFINE`). This is more
+  than a restatement: it relates a procedure to a definition that does not
+  mention it.
+- `T-LIFECYCLE`. The state is a map from key to an entry (generation, count,
+  and one of `creating`, `ready`, `draining`); for each key a set of
+  outstanding leases, each a pair of generation and identifier; for each key a
+  set of every lease ever granted, which never shrinks; and the greatest
+  generation used per key. The steps are those of Table 5 with lookup and
+  release, one lemma for each, so that a failure names its step. Proved: the
+  invariant sketched below holds initially and is preserved by every step; an
+  outstanding lease always has a live entry of its own generation; a step that
+  removes an entry starts from a state in which its key has no outstanding
+  lease; and a step that creates an entry gives it a generation greater than
+  that of every lease the key was ever granted.
+
+Not theorems. That a key has one entry follows from the map, and that only
+Table 5 steps occur is the definition of a step; neither is presented as
+proved. The proof covers the lease conjuncts of `INV-GEN` with `INV-COUNT`. It
+does not cover the conjuncts about server instances or about a lease having
+been granted while its entry was ready: `LC-6`'s refusal while draining is a
+guard that the invariant does not need, and those conjuncts stay with
+`tests/registry.rs`.
+
+Proof-sketch-first. `EP-M1` writes the ghost state, preconditions, strengthened
+invariant, measure, and key cases for both into the design document before any
+Verus is written, and `EP-M2` checks the same invariants for inductiveness over
+a bounded domain. A failure there corrects the sketch cheaply. The sketches are
+hypotheses about proof structure, not proofs.
+
+What the proofs trust, and do not show:
+
+- Trusted: Verus, `vstd`, and the Z3 release that `prover-tools z3 install`
+  pins. Nothing else: C12 forbids every trusted body, the contract test rejects
+  the forbidden forms in the code under `verus/`, and acceptance runs
+  `make verus VERUS_FLAGS="--extra-arg=--no-cheating"` if the pinned release
+  accepts that flag (checked from its own help text in `EP-M3`, and recorded).
+- Not shown: that production code refines these specifications. 12.3.2 proves
+  that its root resolution returns the `owns` owner, and 12.3.3 that its
+  registry steps refine these, each in the pull request that adds the kernel;
+  `EP-M6` writes that into the roadmap.
+- Not shown: that the model kernels of `EP-M2` equal the Verus definitions.
+  They are written from the same tables, and `tests/ownership.rs` uses the
+  declarative definition as its oracle; that is sampled evidence, and is
+  described as tests.
+- Not shown: machine arithmetic. Generations and counts are unbounded naturals
+  here; overflow is a question for the production kernels.
+- Outside both: symlinks, mounts, hard links, races, and everything in
+  `Axioms`.
+
+Checks against an empty or vacuous proof, each run in `EP-M3` and recorded in
+`Artefacts and notes` with its output:
+
+- Witnesses: a marker set and path with an owner, one with none, and a reachable
+  lifecycle state with two leases, each proved to satisfy the definitions
+  without assuming them.
+- Negative controls, as uncommitted edits. A failing lemma's conclusion is still
+  assumed where it is called, so each control names the lemma that must fail,
+  and that lemma must not rest on another the same edit falsifies. Changing
+  `owns` to prefer the outermost marker must fail both the walk equivalence and
+  `L-REFINE`, which is therefore stated over `owns` alone and does not call the
+  walk lemma. A walk that returns its starting directory must fail the walk
+  equivalence. The invariant without its count conjunct must fail the
+  retirement lemma. Retirement without its zero-count guard must fail the
+  retirement lemma. Creation that reuses the greatest generation must fail the
+  generation theorem. A control counts only if the intended obligation fails,
+  not if the file fails to parse or times out.
+
+| Theorem          | Statement                                      | Contract and strengthening                                     | Kernel | Tested by                  | Not covered                |
 | ---------------- | ---------------------------------------------- | -------------------------------------------------------------- | ------ | -------------------------- | -------------------------- |
-| `T-OWNER`        | `L-OWNER`, `L-REFINE` for any path length      | post of `owner`: the set-based definition; induction on length | 12.3.2 | exhaustive, `proptest`     | paths beyond the bound     |
-| `T-LIFECYCLE`    | `INV-GEN` inductive for any keys and requests  | conjoin `INV-COUNT`; sketch below                              | 12.3.3 | inductiveness check        | unbounded keys             |
+| `T-OWNER`        | `L-OWNER`, `L-REFINE` for any path length      | post of `owner`: the set-based definition; induction on length | 12.3.2 | exhaustive, `proptest`     | none; Verus in `EP-M3`     |
+| `T-LIFECYCLE`    | lease parts of `INV-GEN`, for any keys, leases | conjoin `INV-COUNT`; sketch below                              | 12.3.3 | inductiveness check        | instances; grant phase     |
 | `T-PERMIT`       | `INV-PERMIT` inductive, hence `L-FIRST`        | pre `D >= N`; post of `admit` preserves it                     | 12.3.5 | exhaustive, `proptest`     | unbounded limits           |
 | `T-COORDINATION` | `INV-EXCL`, `INV-FIFO` inductive for any queue | queue sorted by ticket; holders conflict-free                  | 12.3.5 | inductiveness check        | longer queues              |
 | `T-RANK`         | the wait graph is acyclic                      | measure: rank, strictly increasing                             | 12.3.5 | `INV-RANK` in `K-MUTATION` | composition across kernels |
 | `T-COMMIT`       | `INV-EFFECT` for any number of files           | per-file status: untouched, replaced, restored, or abandoned   | 16.1.6 | `tests/mutation.rs`        | more than two files        |
 
-_Table 9: Theorem statements, and how they relate to tests._
+_Table 9: Theorem statements, and how they relate to tests. "Kernel" names the
+task whose production code must refine the statement. Verus proves the first
+two in `EP-M3`; the last column says what neither it nor the tests cover._
 
-Sketch of `T-LIFECYCLE`. Ghost state: a finite set `L` of leases, each with a
-key and a generation, and the greatest generation ever used per key. Invariant:
-at most one entry per key; its count is the number of leases in `L` with that
-key; each of those has the entry's generation; no lease has a key without an
-entry; and no entry exceeds the greatest generation. Lookup requires a ready
-entry and adds one lease of its generation and one to the count. Release
-requires membership and removes both. Retirement and the end of draining
-require a count of zero, so by the invariant no lease has that key, and
-removing the entry preserves it. Draining changes no lease. Creation requires
-no entry, so no lease has the key, and uses a greater generation. Without the
-count conjunct, retirement's step does not follow; the probe exhibits it.
+Sketch of `T-OWNER`. Measure: `n`, the prefix length still to test, at most the
+length of `p`. Key lemma, by induction on `n`: if no marked prefix of `p` is
+longer than `n`, then `walk(markers, p, n)` returns the longest marked prefix
+of length at most `n`, or nothing when there is none. The base case tests the
+empty path. In the step, either the prefix of length `n` is marked, and by the
+hypothesis nothing marked is longer, so it satisfies `owns`; or it is not, and
+the hypothesis holds for `n - 1`. Uniqueness: two prefixes of one path with
+equal length are equal, and `owns` forces equal length. `L-REFINE`: with `m`
+added, the marked prefixes of `p` gain `m` exactly when `m` is a prefix of `p`,
+so the longest is unchanged unless `m` is a prefix and longer than the old one,
+when it is `m`. A planning check of all 60,171 cases with two component names,
+paths up to length four, and up to four markers, including the empty path as a
+marker, found no counterexample, and `L-REFINE` held in both directions; state
+it as an equivalence.
 
-Verus is warranted for `T-OWNER` and `T-LIFECYCLE` if their kernels stay pure,
-and Kani first for `T-COMMIT`, as 19.3.3 says. The others are adequately served
-by exploration and property tests unless their kernels grow. Roadmap 19.3.1
-owns the tools and requires 16.1.1, which depends on 13.4.1 and so on 12.3.5;
-the theorems are therefore candidates for 19.3.4, not obligations of 12.3.x,
-unless 19.3.1 moves earlier. Identity equality, reason classes, configuration
-validation, telemetry, and references need only conventional tests. A later
-proof does not replace the integration tests of 12.3.6.
+Sketch of `T-LIFECYCLE`. Ghost state: as above. A lease is a pair of generation
+and identifier in its own key's set, and "fresh" means not in that key's
+granted set; one map from identifier to generation shared by all keys is not
+inductive, because another key's grant can overwrite an entry. Invariant: each
+outstanding set is finite and is a subset of its key's granted set; an entry's
+count is the size of its key's outstanding set; each of those leases has the
+entry's generation; a key without an entry has no outstanding lease; a
+`creating` entry has none; and no entry or granted lease exceeds the key's
+greatest generation. Lookup requires a ready entry and adds one fresh lease of
+its generation to both sets and one to the count. Release requires membership
+and removes one from the outstanding set and the count. Retirement and the end
+of draining require a count of zero, so by finiteness the key has no
+outstanding lease, and removing the entry preserves the invariant; they change
+no lease set. Draining changes no lease. A `draining` entry whose count has
+reached zero is a state of its own, and its removal is a separate step; 12.3.3
+may merge the two. Creation requires no entry and uses a generation greater
+than the greatest, which with the last conjunct gives the generation theorem.
+Without the count conjunct, retirement's step does not follow, and without the
+granted sets the generation theorem cannot be stated: a planning check found
+that creation reusing a generation preserved the earlier, weaker invariant in
+all 3,364 states.
+
+Kani remains first for `T-COMMIT`, as 19.3.3 says, and the other theorems stay
+candidates for 19.3.4 unless their kernels grow. Roadmap 19.3.1 owns the
+tooling and requires 16.1.1; `EP-M3` delivers its Verus half early, and `EP-M6`
+records that in 19.3.1 without renumbering. Identity equality, reason classes,
+configuration validation, telemetry, and references need only conventional
+tests. A proof does not replace the integration tests of 12.3.6.
 
 ### Suggested BDD features
 
 Proposed feature file:
 `crates/weaver-tenancy-model/tests/features/tenancy_contract.feature`, run by
-`rstest-bdd` against the kernels (`EP-M4`).
+`rstest-bdd` against the kernels (`EP-M5`).
 
 ```gherkin
 Feature: Multi-workspace daemon contract
@@ -1242,7 +1475,7 @@ Feature: Multi-workspace daemon contract
     When a request starts in "/work/alpha/src/lib"
     Then its workspace is "/work/alpha"
 
-    Scenario: A Jujutsu workspace is its own workspace
+  Scenario: A Jujutsu workspace is its own workspace
     Given a Jujutsu workspace rooted at "/work/beta" with a ".jj" directory
     When a request starts in "/work/beta/docs"
     Then its workspace is "/work/beta"
@@ -1258,35 +1491,41 @@ Feature: Multi-workspace daemon contract
 ### `EP-M0` baseline and drift check
 
 Record the revision and each gate's result. Re-check every "today" claim whose
-file changed since `fe56d226`, and the state of pull requests #260 and #453.
-With scratch tests that are not committed, determine whether the sandbox
-refuses plugins from the multi-threaded daemon, whether a cold `rust-analyzer`
-returns empty diagnostics, and whether closing a staged document leaves staged
-content visible to a later read. Raise an issue for each confirmed defect and
-record its number. Correct any falsified conflict here and escalate if a clause
-changes. If the baseline is red, stop.
+file changed since `fe56d226`, and the state of pull request #453 (13.2.1, open
+on 2026-12-26). Resolve the Verus release and the `rust-prover-tools` commit to
+pin, starting from the candidates in `Surprises & discoveries`, and record both
+with the release archive's SHA-256. Raise the tracking issue for
+shared-checkout hardening (D15). With scratch tests that are not committed,
+determine whether the sandbox refuses plugins from the multi-threaded daemon,
+whether a cold `rust-analyzer` returns empty diagnostics, and whether closing a
+staged document leaves staged content visible to a later read. Raise an issue
+for each confirmed defect and record its number. Correct any falsified conflict
+here and escalate if a clause changes. If the baseline is red, stop.
 
 ### `EP-M1` contract document and revised decisions
 
 Create `docs/multi-workspace-daemon-design.md`: purpose, terms, clauses, Tables
-2, 3, 5, 6, and 7, wait order, configuration vocabulary, axioms, theorem
-sketches, and how a clause is amended (a pull request that changes the clause,
-its evidence, and any ADR whose decision it alters). Before freezing the text,
-check any invariant whose statement changes by enumerating every state of its
-small domain that satisfies it and confirming that each step preserves it; a
-scratch script is enough, because `EP-M2` and `EP-M3` make the check permanent.
+2, 3, 5, 6, and 7, wait order, configuration vocabulary, axioms, the theorem
+statements with the two proof sketches that `EP-M3` follows, and how a clause
+is amended (a pull request that changes the clause, its evidence, and any ADR
+whose decision it alters). Before freezing the text, check any invariant whose
+statement changes by enumerating every state of its small domain that satisfies
+it and confirming that each step preserves it; a scratch script is enough,
+because `EP-M2` and `EP-M4` make the check permanent.
 
-Revise RFC 0002: correct §§3 and 6.1; rewrite §§6.1 to 6.9 and 7 where a
-conflict applies, citing clauses; drop the metrics requirement; replace §11
-with the dispositions; extend §9 with the alternatives in D3 to D7; add the
-prior art. Revise ADRs 0008 to 0010: decision outcome, consequences, and risks
-cite clauses; ADR 0008 keeps its 2026-12-06 addendum as history; each
-outstanding decision becomes a resolution or a named, non-blocking deferral
-under known risks. Keep options and decision statements as history unless a
-clause changes them. Status stays `Proposed`.
+Revise RFC 0002: correct §§3 and 6.1, removing "an allowed capability root"
+(D15); rewrite §§6.1 to 6.9 and 7 where a conflict applies, citing clauses;
+drop the metrics requirement; replace §11 with the dispositions; extend §9 with
+the alternatives in D3 to D7; add the prior art. Revise ADRs 0008 to 0010:
+decision outcome, consequences, and risks cite clauses; ADR 0008 keeps its
+2026-12-06 addendum as history; each outstanding decision becomes a resolution
+or a named, non-blocking deferral under known risks; ADR 0008 lists
+shared-checkout hardening there with its issue number. Keep options and
+decision statements as history unless a clause changes them. Status stays
+`Proposed`.
 
 Validation: `make fmt`, `make check-fmt`, `make markdownlint`, `make nixie`.
-The other live documents lag until `EP-M5`.
+The other live documents lag until `EP-M6`.
 
 ### `EP-M2` registry, permit, and ownership kernels
 
@@ -1302,7 +1541,48 @@ produces it; add the ratified control, which fails until the rule exists. Add
 the workspace member and the repository-layout entry. Module documentation
 states what each kernel leaves out.
 
-### `EP-M3` coordination, server, and mutation kernels
+### `EP-M3` Verus tooling and proofs
+
+Tooling first, red then green. Add
+`tests/workflow_contracts/verus_tooling_test.py` asserting:
+`tools/verus/VERSION` and `SHA256SUMS` are non-empty and the checksum row names
+the pinned archive; `tools/rust-prover-tools/REF` holds one `ref:` line with a
+40-character commit; the `install-verus` and `verus` recipes delegate to
+`prover-tools` and contain no `curl`, `unzip`, `sha256sum`, or `rustup`;
+`verus` is not a prerequisite of `test`, `lint`, or `all`; a dry run with a
+recording fake, passed as `PROVER_TOOLS_CONTRACT_TEST=1` and
+`PROVER_TOOLS=<fake>` on the `make` command line, records exactly
+`verus run --repo-root . --z3 pinned --proof-file verus/tenancy_contract.rs`,
+followed by the `--extra-arg` values of `VERUS_FLAGS` when it is set; and no
+file under `verus/` contains, outside comments, a form C12 forbids. It fails.
+Then add the pin files with a short `tools/verus/README.md`; `.verus/` and
+`.cache/` in `.gitignore`; and the `Makefile` targets, of which `install-verus`
+also runs `prover-tools z3 install`, because the Verus archive ships no solver
+and two solver builds can disagree, which run `prover-tools` from the pinned
+commit through `$(UV_GATE)`, as the other pinned tools do, with the pin guard
+and the command-line-only test seam from the `verus` skill's on-ramp. Add
+`.github/workflows/verus.yml`, triggered by hand and weekly, not required, and
+shaped to pass `make test-workflow-contracts`.
+
+Then the proofs. `verus/tenancy_contract.rs` is the one entry point: it holds
+the shared types and declares the modules `tenancy_ownership` and
+`tenancy_lifecycle`, each of which begins `use super::*`. For each theorem:
+state it with an empty body and run `make verus`, which must fail on that
+obligation; then add the lemmas of the sketch until it passes. Scope helper
+lemmas with `assert(...) by { ... }`, review every trigger note, and split a
+lemma before raising any limit. Run the witnesses and the negative controls,
+and record their output. Each file begins with a `//!` comment that says what
+it proves and what it does not; each lemma has a doc comment stating its
+property in words.
+
+Add the proof inventory to `docs/developers-guide.md`: file, theorem, clauses,
+what is trusted, what is not covered, and how to run and extend the proofs.
+
+Validation: `make test-workflow-contracts`, `make install-verus`, `make verus`,
+then the Markdown gates. Record the Verus version, the toolchain it reports, the
+`prover-tools` commit, and the verified and error counts.
+
+### `EP-M4` coordination, server, and mutation kernels
 
 Add `coordination`, then `servers` and `mutation`, in the same way. Keep the
 scenario table in one file, each row naming the conflict it contains. Renumber
@@ -1311,13 +1591,13 @@ counts in `Artefacts and notes`. A surviving violation of a ratified rule is a
 contract defect: reword the clause in the same commit and log it, or escalate
 if its obligation changes.
 
-### `EP-M4` behavioural scenarios and the full fault matrix
+### `EP-M5` behavioural scenarios and the full fault matrix
 
 Add the feature file and steps, complete Table 8, and add a test that every
 `model` clause, invariant, and lemma has at least one fault row that is killed
 for the stated reason.
 
-### `EP-M5` dependent documents
+### `EP-M6` dependent documents
 
 - `docs/weaver-design.md`: align the listed sections and cite clauses. §2.3.2
   already describes endpoint-scoped artefacts (#260) and needs no change.
@@ -1326,20 +1606,27 @@ for the stated reason.
   12.3.3 and 12.3.5; note in 13.2.2 and 15.3.3 the constraints `RC-4` and
   `WS-8`; add the new document to 12.3's list; and replace "remains internal to
   the daemon protocol and runtime" with the user-visible effects of `WS-2`,
-  `TR-2`, `TR-3`, and `CF-1`. Do not renumber or add tasks.
+  `TR-3`, and `CF-1`; add to 12.3.2 that its root resolution is proved to refine
+  `T-OWNER`, and to 12.3.3 that its registry steps are proved to refine
+  `T-LIFECYCLE`, each with `make verus`; and note in 19.3.1 that 12.3.1
+  delivered the pinned Verus tooling, and in 19.3.4 that these two kernels
+  precede it. Do not renumber or add tasks.
 - RFC 0003 §6.9 and ADR 0012: cite `MU-12` and `WS-8`. Their status is
   unchanged.
 - `docs/developers-guide.md`: where clauses live, how to amend one, the model's
   scope, reuse and retirement policy, and how to add a scenario or fault.
 - `docs/users-guide.md`: state plainly that a daemon serves the directory it was
   started in, whichever directory a command is run from.
-- `docs/formal-verification-methods-in-weaver.md`: list the theorem statements.
+- `docs/formal-verification-methods-in-weaver.md`: list the theorem statements
+  and which are proved; replace the install and run scripts in its layout,
+  `Makefile` sketch, and implementation sequence with `rust-prover-tools`; and
+  record D8.
 - `docs/contents.md` and `docs/repository-layout.md`: entries.
 
 Search for stale claims with
 `git grep -nE 'RFC 0002|ADR 00(08|09|10)|workspace manager' -- docs ':!docs/execplans'`.
 
-### `EP-M6` reference check, acceptance, and closure
+### `EP-M7` reference check, acceptance, and closure
 
 Add `tests/references.rs`: clause identifiers are unique; every identifier
 cited in live documents is defined; each clause has an owner that exists in the
@@ -1364,18 +1651,20 @@ the approver in `Decision log`.
 | `EP-M0`   | baseline                    | Nothing tracked changes but this plan | All                  |
 | `EP-M1`   | `REQ-VOCAB`, `REQ-OPEN`     | The contract exists, `Proposed`       | No machine evidence  |
 | `EP-M2`   | `REQ-CONSISTENT` (identity) | Three kernels verified                | Coordination onwards |
-| `EP-M3`   | `REQ-CONSISTENT` (the rest) | All kernels verified                  | Matrix incomplete    |
-| `EP-M4`   | `REQ-CONSISTENT`            | Every invariant has a killed fault    | Other documents lag  |
-| `EP-M5`   | `GAP-DRIFT`                 | Live documents describe one contract  | Not accepted         |
-| `EP-M6`   | `REQ-TRACE`, `REQ-ACCEPT`   | Accepted                              | Implementation tasks |
+| `EP-M3`   | `REQ-PROOF`                 | Two theorems proved; Verus is pinned  | Refinement, in 12.3  |
+| `EP-M4`   | `REQ-CONSISTENT` (the rest) | All kernels verified                  | Matrix incomplete    |
+| `EP-M5`   | `REQ-CONSISTENT`            | Every invariant has a killed fault    | Other documents lag  |
+| `EP-M6`   | `GAP-DRIFT`                 | Live documents describe one contract  | Not accepted         |
+| `EP-M7`   | `REQ-TRACE`, `REQ-ACCEPT`   | Accepted                              | Implementation tasks |
 
 _Table 10: Milestones._
 
 At each boundary check: assigned requirements met; no production file changed;
-no obligation changed without escalation; no new dependency; trace links
-current. Compatibility decision for every milestone: none, because the crate is
-private and the documents have no external consumer. Recovery: revert the
-milestone's commits; earlier milestones stand without later ones.
+no obligation changed without escalation; no new Cargo dependency; nothing C12
+forbids under `verus/`; trace links current. Compatibility decision for every
+milestone: none, because the crate is private and the documents have no
+external consumer. Recovery: revert the milestone's commits; earlier milestones
+stand without later ones.
 
 ## Concrete steps
 
@@ -1384,23 +1673,40 @@ git fetch origin
 git rev-parse HEAD
 B=$(git branch --show-current)
 make check-fmt 2>&1 | tee "/tmp/check-fmt-weaver-$B.out"
+make typecheck 2>&1 | tee "/tmp/typecheck-weaver-$B.out"
 make lint 2>&1 | tee "/tmp/lint-weaver-$B.out"
 make test 2>&1 | tee "/tmp/test-weaver-$B.out"
 make markdownlint 2>&1 | tee "/tmp/markdownlint-weaver-$B.out"
 make nixie 2>&1 | tee "/tmp/nixie-weaver-$B.out"
 cargo nextest run -p weaver-tenancy-model   # EP-M2 onwards
+make test-workflow-contracts 2>&1 | tee "/tmp/contracts-weaver-$B.out"  # EP-M3 onwards
+make install-verus 2>&1 | tee "/tmp/install-verus-weaver-$B.out"        # EP-M3, once
+make verus 2>&1 | tee "/tmp/verus-weaver-$B.out"                        # EP-M3 onwards
+```
+
+Expected from `make verus`, once, because one entry point declares every
+module, with the count recorded in `EP-M3`:
+
+```plaintext
+verification results:: <n> verified, 0 errors
 ```
 
 Use the default target directory and the shared Cargo cache. A message about
 waiting for a compile slot is normal; do not retry or kill the build. Run any
 `rustup` command with `RUSTUP_AUTO_INSTALL=0` and outside directories that have
-a toolchain file.
+a toolchain file. `make install-verus` downloads and unpacks only; the first
+`make verus` installs the Rust toolchain that Verus reports. That is the tool's
+design, and never happens in a test.
 
 ## Validation and acceptance
 
 - `make check-fmt`, `make lint`, and `make test` pass after `EP-M2`, `EP-M3`,
-  `EP-M4`, and `EP-M6`; `make check-fmt`, `make markdownlint`, and `make nixie`
-  pass after every milestone that changes documentation.
+  `EP-M4`, `EP-M5`, and `EP-M7`; `make check-fmt`, `make markdownlint`, and
+  `make nixie` pass after every milestone that changes documentation.
+- `make verus` exits 0 after `EP-M3` and again at `EP-M7`, reporting every
+  proof in `verus/tenancy_contract.rs` verified with no error, under C12; each
+  negative control fails on its intended obligation; and
+  `make test-workflow-contracts` passes.
 - `cargo nextest run -p weaver-tenancy-model` passes; reverting any ratified
   rule makes a control fail with a named invariant.
 - `git diff --stat "$(git merge-base origin/main HEAD)" -- crates` lists only
@@ -1408,13 +1714,14 @@ a toolchain file.
 - Every conflict maps to a clause, and every item in Table 3 to a disposition.
 - Roadmap 12.3.1 is checked; 12.3.2 to 12.3.6 are not.
 
-There is no Verus milestone, so no Verus command is an acceptance criterion.
-
 ## Idempotence and recovery
 
 All steps can be repeated. Model tests are deterministic. Faults are permanent
-table entries, not edits to revert. `make fmt` may reflow Markdown; commit that
-separately if it touches unrelated files.
+table entries, not edits to revert. `make install-verus` verifies the archive
+again and may be repeated; delete `.verus/` to start afresh. Negative controls
+are scratch edits: confirm `git status` shows `verus/` clean before committing.
+`make fmt` may reflow Markdown; commit that separately if it touches unrelated
+files.
 
 ## Artefacts and notes
 
@@ -1466,7 +1773,18 @@ results of repeating them with real transitions and history monitors:
 _Table 12: Repeated probes. They cover two mutations, two files, one external
 edit, and one input/output failure. `MU-5` to `MU-7`, `MU-10`, `MU-13`, `AD-4`,
 `AD-6`, `AD-7`, and `LS-2` have not been probed in their present form; `EP-M2`
-and `EP-M3` are their first test._
+and `EP-M4` are their first test._
+
+Review of the 2026-12-26 revision. One verification reviewer checked the Verus
+decision, `EP-M3`, and the proof surface, by brute force over small domains and
+against the `rust-prover-tools` guide; no solver was run. Verdict: "revise".
+`T-OWNER` was sound as stated. Applied: granted sets and a generation theorem,
+since the first statement was vacuous; leases keyed per key; finiteness as a
+conjunct; one lemma for each step; a theorem for removal; controls that name
+the lemma that must fail; `T-LIFECYCLE` no longer claimed to prove all of
+`INV-GEN`; and the tooling corrections (one entry point, the pinned solver,
+where the toolchain is installed, how `--no-cheating` is passed). Nobody has
+reviewed the result.
 
 Design review, 2026-11-24. Five reviewers covered concurrency, identity and
 security, language servers and mutation, verification, and contracts and
@@ -1476,17 +1794,21 @@ restored (D6); cross-daemon lock removed (D7); trust clauses added (D10);
 readiness, barriers, and project-model inputs added; permit rule replaced by
 one with a proof; commit section corrected; false lemmas replaced; kernels,
 representation table, inductiveness checks, and fault matrix added; estimates
-raised. Two suggestions were not taken: deferring `TR-2` and `LS-9` wholesale,
-because both close contradictions in the four documents, and committing a
-formal proof now. All five reviewers then rechecked the rewrite. Their
-remaining points were applied: a strictly increasing rank order, separate
-deadlock and deadline checks, a fault matrix keyed by clause, ghost state,
-overlay-based synchronization, rustup resolution without a circular
-environment, truthful trust clauses, group-writable roots, retryable codes
-never raised after staging, an ownership clause, and `MU-3` owned by 12.3.5.
-Nobody has reviewed the result of that last pass, except by the probes above.
+raised. Two suggestions were not taken then: deferring `TR-2` and `LS-9`
+wholesale, because both close contradictions in the four documents, and
+committing a formal proof now. The approver has since decided both: `TR-2` is
+deferred (D15) and the proofs are brought forward (D8). `LS-9` stands. All five
+reviewers then rechecked the rewrite. Their remaining points were applied: a
+strictly increasing rank order, separate deadlock and deadline checks, a fault
+matrix keyed by clause, ghost state, overlay-based synchronization, rustup
+resolution without a circular environment, truthful trust clauses,
+group-writable roots, retryable codes never raised after staging, an ownership
+clause, and `MU-3` owned by 12.3.5. Nobody has reviewed the result of that last
+pass, except by the probes above.
 
-Questions for the approver, labelled as first asked. Answered on 2026-12-16:
+Questions for the approver, labelled as first asked. All are answered.
+
+Answered on 2026-12-16:
 
 - Q1. Root markers (D5, `WS-2`): `.git` and `.weaver-root`, extended to
   Mercurial (`.hg`), Jujutsu (`.jj`), and Sapling (`.sl`).
@@ -1494,21 +1816,16 @@ Questions for the approver, labelled as first asked. Answered on 2026-12-16:
 - Q5. Inherited environment (D12, `LS-5`): yes.
 - Q7. Model crate (D3): yes, at this size.
 
-Still open:
+Answered on 2026-12-26:
 
-- Q2. `TR-2`: refuse roots and markers that every user can write, and
-  group-writable ones unless listed? Shared checkouts and some containers must
-  then be listed.
-- Q4. D10: is `TR-4` (servers may run any program a repository's own build or
-  server configuration names) acceptable? And is `TR-1` (Weaver itself never
-  runs a program because a workspace file names it) wanted?
-- Q6. `CF-1`: stop reading `daemon_socket` and other daemon settings from
-  project `weaver.toml` files? This changes documented behaviour when 12.3.2
-  lands.
-- Q8. D8: leave Verus to 19.3.4, or move 19.3.1 earlier so that `T-OWNER` and
-  `T-LIFECYCLE` are proved with their kernels?
-- Q9. D7, `MU-14`: is a guarantee within one daemon enough?
-- Q10. D11: is the narrower form of invariant 4 acceptable?
+- Q2. Shared checkouts (`TR-2`): out of scope for now; multi-user hardening is
+  examined at a later roadmap step (D15).
+- Q4. Programs a repository can run (D10): yes to `TR-4`, and yes to `TR-1`.
+- Q6. Project files (`CF-1`, D16): yes, stop reading daemon settings from them.
+- Q8. Verus timing (D8): "Earlier is better", through
+  `leynos/rust-prover-tools`.
+- Q9. Guarantee within one daemon (D7, `MU-14`): yes.
+- Q10. Narrower invariant 4 (D11): yes.
 
 ## Interfaces and dependencies
 
@@ -1545,6 +1862,31 @@ pub fn reserve(budget: &Budget, set: &ServerSet) -> Reservation;
 pub fn owner<'a>(markers: &'a MarkerSet, path: &PathSegments) -> Option<&'a PathSegments>;
 ```
 
+Provisional proof surface, in `verus/`, outside Cargo:
+
+```rust,ignore
+pub type Path = Seq<nat>; // components, abstracted
+pub open spec fn is_prefix(a: Path, b: Path) -> bool;
+pub open spec fn owns(m: Path, markers: Set<Path>, p: Path) -> bool;
+pub open spec fn walk(markers: Set<Path>, p: Path, n: nat) -> Option<Path>;
+proof fn theorem_walk_is_owner(markers: Set<Path>, p: Path);      // L-OWNER
+proof fn theorem_owner_unique(a: Path, b: Path, markers: Set<Path>, p: Path);
+proof fn theorem_marker_refines(markers: Set<Path>, m: Path, p: Path); // L-REFINE
+
+pub open spec fn lifecycle_inv(s: Registry) -> bool;
+pub open spec fn lifecycle_next(s: Registry, t: Registry) -> bool; // Table 5
+proof fn theorem_lifecycle_init();
+proof fn theorem_lifecycle_preserved(s: Registry, t: Registry); // per-step lemmas
+proof fn theorem_lease_has_live_entry(s: Registry, key: Key, lease: Lease);
+proof fn theorem_removal_has_no_lease(s: Registry, t: Registry, key: Key);
+proof fn theorem_new_generation_is_fresh(s: Registry, t: Registry, key: Key);
+```
+
+`walk` recommends `n <= p.len()`. `Makefile` surface: `make install-verus` and
+`make verus`, with `VERUS_PROOF_FILE` defaulting to `verus/tenancy_contract.rs`
+and `VERUS_FLAGS` passed through. 12.3.2 and 12.3.3 add their proofs as further
+modules of that entry point and use these definitions; they do not copy them.
+
 Reuse policy, to be recorded in `docs/developers-guide.md`: the crate is an
 executable specification and test oracle with no runtime consumer. Tasks 12.3.2
 to 12.3.6 may depend on it for tests. It must not gain input/output, threads,
@@ -1557,6 +1899,17 @@ resolver, clock, and telemetry sink; their adapters are outside this task, and
 the dependency rule forbids the policy from naming them.
 
 ## Revision note
+
+2026-12-26: recorded the approver's answers to the remaining six questions.
+`TR-2` now states a limit, and its check, refusal code, and setting are
+withdrawn (D15). `TR-1`, `TR-4`, `CF-1`, `MU-14`, and the narrowed invariant 4
+are approved as drafted. Verus moves into this task: a new `EP-M3` pins Verus
+through `leynos/rust-prover-tools` and proves `T-OWNER` and `T-LIFECYCLE` over
+the contract's specification, and the later milestones are renumbered by one
+(D8). Rebased onto `origin/main` at `b00ab1a8` without conflict, and aligned
+with the test rules of #531 and the budget evidence of 12.1.3. The remaining
+work grows by one milestone, 150 code lines, up to 600 proof lines, 90
+configuration lines, and 130 documentation lines. No question remains open.
 
 2026-12-16: recorded the approver's answers to four questions, extended root
 markers to Mercurial, Jujutsu, and Sapling, aligned `WS-6` with the containment
