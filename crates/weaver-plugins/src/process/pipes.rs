@@ -65,22 +65,30 @@ impl Invocation<'_> {
         let mut response = None;
         let mut progress = Progress::Pending(3);
         while let Progress::Pending(_) = progress {
-            let result = match receive.recv_timeout(self.remaining()?) {
-                Ok(result) => result,
-                Err(RecvTimeoutError::Timeout) => return Err(self.timeout()),
-                Err(RecvTimeoutError::Disconnected) => {
-                    return Err(self.io(io::Error::other("plugin worker disconnected")));
-                }
-            };
-            progress = progress.observe(self.remaining().is_err(), result.is_err());
-            if progress == Progress::Expired {
-                return Err(self.timeout());
-            }
-            if let Some(value) = result? {
-                response = Some(value);
-            }
+            response = self.next_completion(receive, &mut progress)?.or(response);
         }
         response.ok_or_else(|| self.io(io::Error::other("missing plugin response")))
+    }
+
+    /// Observe the clock again after waking so expiry wins a tie with a worker error.
+    fn next_completion(
+        &self,
+        receive: &mpsc::Receiver<Completion>,
+        progress: &mut Progress,
+    ) -> Completion {
+        let result = receive
+            .recv_timeout(self.remaining()?)
+            .map_err(|error| match error {
+                RecvTimeoutError::Timeout => self.timeout(),
+                RecvTimeoutError::Disconnected => {
+                    self.io(io::Error::other("plugin worker disconnected"))
+                }
+            })?;
+        *progress = progress.observe(self.remaining().is_err(), result.is_err());
+        if *progress == Progress::Expired {
+            return Err(self.timeout());
+        }
+        result
     }
 }
 

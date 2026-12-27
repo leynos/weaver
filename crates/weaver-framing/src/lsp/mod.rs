@@ -66,20 +66,26 @@ pub fn read_frame(reader: &mut impl BufRead) -> Result<Vec<u8>, FrameError> {
     Ok(body)
 }
 
+/// Translate record errors at the LSP boundary. For example, an empty
+/// stream while waiting for the blank separator is a premature EOF.
+fn read_header_line(reader: &mut impl BufRead, budget: usize) -> Result<Vec<u8>, FrameError> {
+    match read_record(reader, budget, EofPolicy::RequireLf) {
+        Ok(Some(bytes)) => Ok(bytes),
+        Err(RecordError::Io(error)) => Err(error.into()),
+        Err(RecordError::TooLarge { .. }) => Err(FrameError::InvalidHeader),
+        Ok(None) | Err(RecordError::Unterminated) => {
+            Err(io::Error::from(io::ErrorKind::UnexpectedEof).into())
+        }
+    }
+}
+
 /// Charge the separator and every ignored field against the same budget.
 fn read_length(reader: &mut impl BufRead) -> Result<usize, FrameError> {
     let mut length = None;
     let mut used = 0;
     loop {
         let budget = line_budget(used).ok_or(FrameError::InvalidHeader)?;
-        let bytes = match read_record(reader, budget, EofPolicy::RequireLf) {
-            Ok(Some(bytes)) => bytes,
-            Err(RecordError::Io(error)) => return Err(error.into()),
-            Err(RecordError::TooLarge { .. }) => return Err(FrameError::InvalidHeader),
-            Ok(None) | Err(RecordError::Unterminated) => {
-                return Err(io::Error::from(io::ErrorKind::UnexpectedEof).into());
-            }
-        };
+        let bytes = read_header_line(reader, budget)?;
         used = admitted_size(used, bytes.len(), HEADERS).ok_or(FrameError::InvalidHeader)?;
         let line = std::str::from_utf8(&bytes)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?

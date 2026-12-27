@@ -188,18 +188,18 @@ would require JSON decoding at the byte transport boundary. Extracting the
 common envelope instead preserves byte transparency and uses the existing
 bounded LF reader without adding a dependency.
 
-The reader charges every line ending and the blank separator to both the
-8 KiB line limit and the 32 KiB header budget. These leave room for extension
-fields while bounding repeated small headers. It trims outer whitespace,
-accepts LF and CRLF, and ignores unknown UTF-8 fields. Only the exact prefix
-`Content-Length: ` (one space) introduces a length. The last recognized
-length wins, but any malformed or excessive recognized value fails at once.
-Only ASCII digits are accepted. EOF before the separator or the end of the
-body is a stream failure. The writer emits a CRLF header, the exact body,
-then flushes. Both directions allow 64 MiB per body to accommodate large
-document and symbol messages. These limits exclude queued frames and
-underlying reader buffers. A reader must honour the standard buffered read
-contract, including retaining unconsumed bytes.
+The reader charges every line ending and the blank separator to both the 8 KiB
+line limit and the 32 KiB header budget. These leave room for extension fields
+while bounding repeated small headers. It trims outer whitespace, accepts LF
+and CRLF, and ignores unknown UTF-8 fields. Only the exact prefix
+`Content-Length:` (one space) introduces a length. The last recognized length
+wins, but any malformed or excessive recognized value fails at once. Only ASCII
+digits are accepted. EOF before the separator or the end of the body is a
+stream failure. The writer emits a CRLF header, the exact body, then flushes.
+Both directions allow 64 MiB per body to accommodate large document and symbol
+messages. These limits exclude queued frames and underlying reader buffers. A
+reader must honour the standard buffered read contract, including retaining
+unconsumed bytes.
 
 The following class diagram captures the structure of the `weaver-lsp-host`
 module, showing how capability negotiation, session state, and language server
@@ -3306,17 +3306,17 @@ published. Dispatch errors that discard the entire unpublished buffer retain
 their existing error path. This transport limit is independent of task 13.2.3,
 which owns product pagination, truncation markers, and narrowing hints.
 
-The 8 MiB ceiling allows headroom for escaping and aggregated diagnostics.
-With compact outer JSON and LF, re-encoding the stored successful stdout from
+The 8 MiB ceiling allows headroom for escaping and aggregated diagnostics. With
+compact outer JSON and LF, re-encoding the stored successful stdout from
 `graph_slice_python_property_decorator.snap` and `python_numpy_docstring.snap`
-took 4,580 and 1,357 bytes respectively. Repeating the three cards 85 times
-in the compact slice produced 169,998 bytes. An `ApplyPatchSummary` with
-10,000 writes and 10,000 deletions took 113 bytes. A semantic
-`VerificationError` with 10,000 failures at `src/lib.rs` line 42 column 13
-and message `mismatch: "expected"\n` took 980,151 bytes. These last three
-are synthetic size probes. They support an eightfold margin on the largest
-probe, without claiming a bound on total output, domain allocations, or the
-aggregate routing buffer.
+took 4,580 and 1,357 bytes respectively. Repeating the three cards 85 times in
+the compact slice produced 169,998 bytes. An `ApplyPatchSummary` with 10,000
+writes and 10,000 deletions took 113 bytes. A semantic `VerificationError` with
+10,000 failures at `src/lib.rs` line 42 column 13 and message
+`mismatch: "expected"\n` took 980,151 bytes. These last three are synthetic
+size probes. They support an eightfold margin on the largest probe, without
+claiming a bound on total output, domain allocations, or the aggregate routing
+buffer.
 
 The framing admission proof also applies to responses. Run
 `kani --harness first_terminal_wins --unwind 5 crates/weaver-daemon-types/proofs/response.rs`
