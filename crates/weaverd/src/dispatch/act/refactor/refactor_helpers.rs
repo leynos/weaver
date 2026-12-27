@@ -17,3 +17,7 @@ pub(crate) mod resolutions;
 pub(crate) mod rollback;
 #[path = "refactor_helpers/stub_runtime.rs"]
 pub(crate) mod stub_runtime;
+
+#[cfg(test)]
+#[path = "refactor_helpers/tests.rs"]
+mod tests;
