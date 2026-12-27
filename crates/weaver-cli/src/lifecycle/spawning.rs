@@ -5,7 +5,6 @@
 
 use std::{
     ffi::{OsStr, OsString},
-    path::Path,
     process::{Child, Command, Stdio},
 };
 
@@ -20,7 +19,6 @@ use super::error::LifecycleError;
 pub(super) fn spawn_daemon(
     config_arguments: &[OsString],
     binary_override: Option<&OsStr>,
-    runtime_dir: &Path,
     env: &impl Env,
 ) -> Result<Child, LifecycleError> {
     let binary = resolve_daemon_binary(binary_override, env);
@@ -35,11 +33,7 @@ pub(super) fn spawn_daemon(
     command.stdout(Stdio::inherit()).stderr(Stdio::inherit());
     command
         .spawn()
-        .map_err(|source| LifecycleError::LaunchDaemon {
-            binary,
-            source,
-            runtime_dir: runtime_dir.to_path_buf(),
-        })
+        .map_err(|source| LifecycleError::LaunchDaemon { binary, source })
 }
 
 /// Resolves the daemon binary from an override, then `WEAVERD_BIN`, then the
@@ -58,8 +52,6 @@ fn resolve_daemon_binary(binary_override: Option<&OsStr>, env: &impl Env) -> OsS
 mod tests {
     //! Unit tests for daemon spawning and binary resolution.
 
-    use std::path::PathBuf;
-
     use mockable::MockEnv;
 
     use super::*;
@@ -67,22 +59,12 @@ mod tests {
     #[test]
     fn spawn_daemon_uses_binary_override() {
         let env = MockEnv::new();
-        let result = spawn_daemon(
-            &[],
-            Some(OsStr::new("/test/custom/weaverd")),
-            Path::new("/tmp"),
-            &env,
-        );
+        let result = spawn_daemon(&[], Some(OsStr::new("/test/custom/weaverd")), &env);
         assert!(result.is_err());
         let error = result.expect_err("expected spawn failure");
         match error {
-            LifecycleError::LaunchDaemon {
-                binary,
-                runtime_dir,
-                ..
-            } => {
+            LifecycleError::LaunchDaemon { binary, .. } => {
                 assert_eq!(binary, OsString::from("/test/custom/weaverd"));
-                assert_eq!(runtime_dir, PathBuf::from("/tmp"));
             }
             other => panic!("expected LaunchDaemon, got: {other:?}"),
         }

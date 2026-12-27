@@ -121,6 +121,16 @@ fn given_lifecycle_success(world: &RefCell<TestWorld>) {
     world.borrow().lifecycle_enqueue_success();
 }
 
+#[given("the daemon binary fails to launch for the configured socket")]
+fn given_launch_failure(world: &RefCell<TestWorld>) {
+    let mut state = world.borrow_mut();
+    state.config.daemon_socket = weaver_config::SocketEndpoint::unix("/tmp/custom/daemon.sock");
+    state.lifecycle_enqueue_error(LifecycleError::LaunchDaemon {
+        binary: "/tmp/tools/custom-weaverd".into(),
+        source: std::io::ErrorKind::NotFound.into(),
+    });
+}
+
 #[given("lifecycle responses fail with socket busy")]
 fn given_lifecycle_error(world: &RefCell<TestWorld>) {
     world
@@ -366,6 +376,12 @@ fn then_capabilities(world: &RefCell<TestWorld>, fixture: String) -> Result<()> 
 
 #[scenario(path = "tests/features/weaver_cli.feature")]
 fn weaver_cli_behaviour(world: RefCell<TestWorld>) { let _ = world; }
+
+#[scenario(
+    path = "tests/features/weaver_cli.feature",
+    name = "Showing the configured runtime directory after launch failure"
+)]
+fn launch_failure_guidance(world: RefCell<TestWorld>) { let _ = world; }
 
 #[scenario(path = "tests/features/weaver_cli_output.feature")]
 fn weaver_cli_output_behaviour(world: RefCell<TestWorld>) { let _ = world; }

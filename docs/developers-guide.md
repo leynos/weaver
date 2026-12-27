@@ -3081,18 +3081,18 @@ The concrete readers have these return semantics:
   `Err(LifecycleError::ReadPid { .. })` when reading fails, and
   `Err(LifecycleError::ParsePid { .. })` when integer parsing fails.
 
-### 26.4 `runtime_dir` in lifecycle errors
+### 26.4 Runtime paths in startup guidance
 
-`LifecycleError::LaunchDaemon` and `LifecycleError::StartupFailed` both carry
-`runtime_dir: PathBuf`. `StartupFailed` also carries the endpoint-scoped
-`health_path: PathBuf` supplied by `RuntimePaths`. The CLI keeps these paths
-with the errors because startup guidance is produced after the lower-level
-lifecycle operation has already failed.
+Explicit daemon commands and automatic startup pass the resolved configuration
+to `write_startup_guidance` while the CLI still owns it. For a launch failure,
+the renderer uses `RuntimePaths::from_config_readonly` to locate the runtime
+directory without creating it. If path resolution fails, the renderer omits the
+directory hint and still explains how to check the daemon binary.
 
-For launch failures, guidance can tell the operator where to inspect runtime
-artefacts even when the daemon process never starts. For startup failures,
-guidance uses the endpoint-scoped health path and points directly at the health
-snapshot that should explain why readiness was not reached.
+Neither `LifecycleError::LaunchDaemon` nor `LifecycleError::StartupFailed`
+carries a runtime directory. The readiness monitor supplies the exact
+endpoint-scoped health path it was watching in `StartupFailed`, so the CLI can
+direct the operator to that snapshot.
 
 `startup_readiness_guidance` keeps the shared alternatives layout for
 `StartupFailed`, `StartupTimeout`, and `StartupAborted`. It is private to

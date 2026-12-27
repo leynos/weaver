@@ -4,7 +4,7 @@ use std::{io, sync::Arc};
 
 use thiserror::Error;
 
-use crate::{help::HelpConstructionError, lifecycle::LifecycleError};
+use crate::help::HelpConstructionError;
 
 /// Errors raised while parsing and executing a CLI request.
 #[derive(Debug, Error)]
@@ -106,9 +106,6 @@ pub(crate) enum AppError {
     /// Writing preflight guidance failed.
     #[error("failed to emit preflight guidance: {0}")]
     EmitGuidance(io::Error),
-    /// A daemon lifecycle command failed.
-    #[error("daemon lifecycle command failed: {0}")]
-    Lifecycle(#[from] LifecycleError),
 }
 
 /// Determines whether an error indicates the daemon is not running.

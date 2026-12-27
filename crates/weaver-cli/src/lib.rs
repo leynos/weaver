@@ -249,54 +249,42 @@ where
         let raw_args: Vec<OsString> = args.into_iter().collect();
         let split = split_config_arguments(&raw_args);
 
-        let parsed_cli = match self.parse_or_render_help(&raw_args, &split) {
-            Ok(Some(cli)) => Ok(cli),
+        let cli = match self.parse_or_render_help(&raw_args, &split) {
+            Ok(Some(cli)) => cli,
             Ok(None) => return ExitCode::SUCCESS,
-            Err(e) => return self.map_result_to_exit_code(Err(e)),
+            Err(error) => return self.map_result_to_exit_code(Err(error)),
         };
 
-        let result = parsed_cli
-            .and_then(|cli| {
-                handle_preflight(&cli, &mut *self.io.stderr, localizer)?;
-                self.loader
-                    .load(&split.config_arguments)
-                    .map(|config| (cli, config))
-            })
-            .and_then(|(cli, config)| {
-                if let Some(exit_code) = handle_capabilities_mode(&cli, &config, self.io) {
-                    return Ok(exit_code);
-                }
+        let config = match handle_preflight(&cli, &mut *self.io.stderr, localizer)
+            .and_then(|()| self.loader.load(&split.config_arguments))
+        {
+            Ok(config) => config,
+            Err(error) => return self.map_result_to_exit_code(Err(error)),
+        };
+        if let Some(exit_code) = handle_capabilities_mode(&cli, &config, self.io) {
+            return exit_code;
+        }
 
-                if let Some(CliCommand::Daemon { action }) = cli.command.as_ref() {
-                    let invocation = LifecycleInvocation {
-                        command: (*action).into(),
-                        arguments: Vec::new(),
-                    };
-                    let context = LifecycleContext {
-                        config: &config,
-                        config_arguments: &split.config_arguments,
-                        daemon_binary: self.daemon_binary,
-                    };
-                    let mut output =
-                        LifecycleOutput::new(&mut *self.io.stdout, &mut *self.io.stderr);
-                    return handler(invocation, context, &mut output).map_err(AppError::from);
-                }
-
-                let output_format = cli.output.resolve(self.io.stdout_is_terminal());
-                let invocation = CommandInvocation::try_from(cli)?;
-                let context = LifecycleContext {
-                    config: &config,
-                    config_arguments: &split.config_arguments,
-                    daemon_binary: self.daemon_binary,
-                };
-                Ok(execute_daemon_command(
-                    invocation,
-                    context,
-                    self.io,
-                    output_format,
-                ))
+        let context = LifecycleContext {
+            config: &config,
+            config_arguments: &split.config_arguments,
+            daemon_binary: self.daemon_binary,
+        };
+        if let Some(CliCommand::Daemon { action }) = cli.command.as_ref() {
+            let invocation = LifecycleInvocation {
+                command: (*action).into(),
+                arguments: Vec::new(),
+            };
+            let mut output = LifecycleOutput::new(&mut *self.io.stdout, &mut *self.io.stderr);
+            return handler(invocation, context, &mut output).unwrap_or_else(|error| {
+                actionable_guidance::write_startup_guidance(output.stderr, &error, &config).ok();
+                ExitCode::FAILURE
             });
+        }
 
+        let output_format = cli.output.resolve(self.io.stdout_is_terminal());
+        let result = CommandInvocation::try_from(cli)
+            .map(|invocation| execute_daemon_command(invocation, context, self.io, output_format));
         self.map_result_to_exit_code(result)
     }
 
@@ -308,11 +296,6 @@ where
             Err(AppError::CliUsage(ref clap_err)) if !clap_err.use_stderr() => {
                 write!(self.io.stdout, "{clap_err}").ok();
                 ExitCode::SUCCESS
-            }
-            Err(AppError::Lifecycle(ref lifecycle_err)) => {
-                actionable_guidance::write_startup_guidance(&mut *self.io.stderr, lifecycle_err)
-                    .ok();
-                ExitCode::FAILURE
             }
             Err(error) => {
                 writeln!(self.io.stderr, "{error}").ok();

@@ -111,6 +111,14 @@ Feature: Weaver CLI behaviour
     And stderr contains "already in use"
     And the CLI fails
 
+  Scenario: Showing the configured runtime directory after launch failure
+    Given the daemon binary fails to launch for the configured socket
+    When the operator runs "daemon start"
+    Then the lifecycle stub recorded start
+    And stderr contains "Inspect runtime artefacts under /tmp/custom"
+    And stderr contains "Verify custom-weaverd exists and is executable"
+    And the CLI fails
+
   Scenario: Stopping the daemon through the lifecycle helper
     Given lifecycle responses succeed
     When the operator runs "daemon stop"

@@ -5,6 +5,7 @@ use std::{ffi::OsStr, io};
 use anyhow::{Result, ensure};
 use ortho_config::NoOpLocalizer;
 use rstest::rstest;
+use weaver_config::{Config, SocketEndpoint};
 
 use crate::{
     actionable_guidance::{
@@ -65,7 +66,7 @@ fn assert_startup_guidance_template(
     expected: &StartupGuidanceExpectation,
 ) -> Result<()> {
     let mut buf = Vec::new();
-    write_startup_guidance(&mut buf, error)?;
+    write_startup_guidance(&mut buf, error, &Config::default())?;
     let output = String::from_utf8(buf)?;
     let expected_socket_hint = expected.socket_hint.map_or_else(
         || {
@@ -152,16 +153,24 @@ fn write_bare_invocation_guidance_includes_all_domains() {
         .expect("bare invocation guidance must follow the three-part template");
 }
 
-#[test]
-fn launch_daemon_guidance_uses_configured_binary_name() {
+#[rstest]
+#[case::configured("/tmp/run/daemon.sock", Some("/tmp/run"))]
+#[case::missing_parent("daemon.sock", None)]
+fn launch_daemon_guidance_uses_configured_binary_name(
+    #[case] socket: &str,
+    #[case] directory: Option<&str>,
+) {
     let error = LifecycleError::LaunchDaemon {
         binary: "/tmp/tools/custom-weaverd".into(),
         source: io::Error::new(io::ErrorKind::NotFound, "missing"),
-        runtime_dir: "/tmp/tools".into(),
+    };
+    let config = Config {
+        daemon_socket: SocketEndpoint::unix(socket),
+        ..Config::default()
     };
 
     let mut buf = Vec::new();
-    write_startup_guidance(&mut buf, &error).expect("write");
+    write_startup_guidance(&mut buf, &error, &config).expect("write");
     let output = String::from_utf8(buf).expect("utf8");
     let expected_next_command = if cfg!(unix) {
         "test -x '/tmp/tools/custom-weaverd'"
@@ -178,17 +187,16 @@ fn launch_daemon_guidance_uses_configured_binary_name() {
         expected_next_command,
     )
     .expect("launch guidance must follow the three-part template");
-    assert!(
-        output.contains("  - Inspect runtime artefacts under /tmp/tools"),
-        "runtime artefact hint not found in output:\n{output}"
-    );
+    let hint = output
+        .lines()
+        .find_map(|line| line.strip_prefix("  - Inspect runtime artefacts under "));
+    assert_eq!(hint, directory, "unexpected runtime hint in {output}");
 }
 
 #[rstest]
 #[case(
     LifecycleError::StartupFailed {
         exit_status: Some(17),
-        runtime_dir: "/tmp/test/runtime".into(),
         health_path: "/tmp/test/runtime/weaverd-custom.health".into(),
     },
     StartupGuidanceExpectation {
@@ -234,7 +242,7 @@ fn fallback_guidance_strips_existing_error_prefix() {
     let error = LifecycleError::Io(io::Error::other("error: unit-test fallback"));
 
     let mut buf = Vec::new();
-    write_startup_guidance(&mut buf, &error).expect("write");
+    write_startup_guidance(&mut buf, &error, &Config::default()).expect("write");
     let output = String::from_utf8(buf).expect("utf8");
 
     assert!(
