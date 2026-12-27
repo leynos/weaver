@@ -283,10 +283,10 @@ operations return structured errors with exit status 1.
 
 The CLI and daemon allow up to 8 MiB per response record, including JSON
 escaping and the line feed. A stream may contain many such records. An
-oversized value is never split. The daemon reports an error on stderr and
-exits the response with status 1. Narrow the query or reduce the patch size
-before retrying. An older daemon may send a larger record, in which case the
-new CLI reports a read error. Earlier complete output may already be visible.
+oversized value is never split. The daemon reports an error on stderr and exits
+the response with status 1. Narrow the query or reduce the patch size before
+retrying. An older daemon may send a larger record, in which case the new CLI
+reports a read error. Earlier complete output may already be visible.
 
 The `observe get-definition` and `observe get-card` operations are fully
 implemented. `get-definition` accepts `--uri` and `--position`, infers the
