@@ -374,8 +374,8 @@ def test_whitaker_cannot_fall_back_to_a_source_build() -> None:
     """The installer is new enough to refuse a source build, and does.
 
     `install-whitaker` always passes `--no-source-fallback`, which only exists
-    from installer 0.2.9. The caller must therefore ask for at least that
-    release. `suite-version` is refused by the action when set (a pin would
+    from installer 0.2.9. An explicit override must therefore select at least
+    that release. `suite-version` is refused by the action when set (a pin would
     force a source build), and `ci-mode` turns off the check that catches a
     missing prebuilt asset, so a caller that unsets it would let the step
     proceed without one.
@@ -384,13 +384,14 @@ def test_whitaker_cannot_fall_back_to_a_source_build() -> None:
     inputs = step.get("with", {})
     assert isinstance(inputs, dict), "install-whitaker must declare its inputs"
 
-    # An absent input takes the action's default, 0.2.11, which is new enough.
-    version = str(inputs.get("installer-version", "0.2.11"))
-    assert _version(version, _INSTALLER_VERSION) >= MINIMUM_INSTALLER, (
-        f"installer-version {version} predates --no-source-fallback "
-        f"({'.'.join(map(str, MINIMUM_INSTALLER))}), so the step could "
-        "compile the lint suite when a prebuilt asset is missing"
-    )
+    # The pinned action owns its default. Check only caller overrides.
+    if "installer-version" in inputs:
+        version = str(inputs["installer-version"])
+        assert _version(version, _INSTALLER_VERSION) >= MINIMUM_INSTALLER, (
+            f"installer-version {version} predates --no-source-fallback "
+            f"({'.'.join(map(str, MINIMUM_INSTALLER))}), so the step could "
+            "compile the lint suite when a prebuilt asset is missing"
+        )
     assert not inputs.get("suite-version"), (
         "suite-version pins the rolling lint suite, which forces a source build"
     )

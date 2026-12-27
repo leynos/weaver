@@ -15,8 +15,8 @@ jobs:
     # waited 435 s for a GitHub-hosted runner on 2026-09-16 to do 938 s of
     # work.
     #
-    # Four vCPU rather than two. This lane builds Whitaker from source with
-    # Cranelift and then runs Clippy, Mermaid validation and the coverage
+    # Four vCPU rather than two. This lane installs a digest-verified Whitaker
+    # prebuilt and runs Clippy, Mermaid validation and the coverage
     # suite, which includes two trybuild cases that spawn their own cargo
     # builds. Ubicloud's four vCPU are already 1.5 to 2 times slower than a
     # GitHub public runner's four for that kind of work (measured on
