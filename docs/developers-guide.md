@@ -604,6 +604,11 @@ compiler cache stays warm for pull requests. The paragraphs below describe the
 trybuild margin, which held on the smaller shape and holds a fortiori on the
 hosted four vCPU.
 
+What the ratchet fails depends on the baseline. With a baseline above the 85%
+floor, a pull request fails only when coverage falls below 85%, and a drop of
+more than one point warns. A baseline at or below 85% is ratcheted: coverage
+more than one point under it fails the pull request.
+
 The measuring lane was the one compile-heavy lane on the smaller shape, and
 that was a computed margin rather than an oversight. The workspace has four
 trybuild cases which spawn their own cargo builds:
