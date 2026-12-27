@@ -9,6 +9,7 @@ members = [
     "crates/weaver-graph",
     "crates/weaverd",
     "crates/weaver-lsp-host",
+    "crates/weaver-framing",
     "crates/weaver-plugin-rust-analyzer",
     "crates/weaver-plugin-rope",
     "crates/weaver-plugins",

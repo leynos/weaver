@@ -3499,11 +3499,21 @@ dependencies = [
  "weaver-cards",
  "weaver-cli",
  "weaver-config",
+ "weaver-framing",
  "weaver-graph",
  "weaver-lsp-host",
  "weaver-syntax",
  "weaver-test-macros",
  "weaverd",
+]
+
+[[package]]
+name = "weaver-framing"
+version = "0.1.0"
+dependencies = [
+ "memchr",
+ "proptest",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3539,6 +3549,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "weaver-config",
+ "weaver-framing",
  "weaver-test-macros",
 ]
 
@@ -3579,6 +3590,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "url",
+ "weaver-framing",
  "weaver-plugins",
  "weaver-test-macros",
 ]

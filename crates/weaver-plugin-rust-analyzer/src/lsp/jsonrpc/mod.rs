@@ -253,90 +253,26 @@ fn write_lsp_message(
     writer: &mut impl Write,
     content: &str,
 ) -> Result<(), RustAnalyzerAdapterError> {
-    let header = format!("Content-Length: {}\r\n\r\n", content.len());
-    writer.write_all(header.as_bytes()).map_err(|source| {
+    weaver_framing::lsp::write_frame(writer, content.as_bytes()).map_err(|source| {
         RustAnalyzerAdapterError::EngineFailed {
-            message: format!("failed to write LSP header: {source}"),
+            message: format!("failed to send LSP frame: {source}"),
         }
-    })?;
-    writer.write_all(content.as_bytes()).map_err(|source| {
-        RustAnalyzerAdapterError::EngineFailed {
-            message: format!("failed to write LSP payload: {source}"),
-        }
-    })?;
-    writer
-        .flush()
-        .map_err(|source| RustAnalyzerAdapterError::EngineFailed {
-            message: format!("failed to flush LSP payload: {source}"),
-        })
+    })
 }
 
 /// Reads one length-framed message and decodes its body as UTF-8.
 pub(super) fn read_lsp_message(
     reader: &mut impl BufRead,
 ) -> Result<String, RustAnalyzerAdapterError> {
-    let content_length = read_content_length(reader)?;
-    let mut content = vec![0_u8; content_length];
-    std::io::Read::read_exact(reader, &mut content).map_err(|source| {
-        RustAnalyzerAdapterError::EngineFailed {
-            message: format!("failed to read LSP payload: {source}"),
-        }
+    let content = weaver_framing::lsp::read_frame(reader).map_err(|error| match error {
+        weaver_framing::lsp::FrameError::Io(source) => RustAnalyzerAdapterError::EngineFailed {
+            message: format!("failed to receive LSP frame: {source}"),
+        },
+        other => RustAnalyzerAdapterError::InvalidOutput {
+            message: other.to_string(),
+        },
     })?;
-
     String::from_utf8(content).map_err(|source| RustAnalyzerAdapterError::InvalidOutput {
         message: format!("LSP payload was not valid UTF-8: {source}"),
     })
-}
-
-/// Consumes header lines up to the blank separator and returns the declared
-/// body length. Unknown headers are ignored; a missing `Content-Length` is an
-/// error.
-fn read_content_length(reader: &mut impl BufRead) -> Result<usize, RustAnalyzerAdapterError> {
-    let mut content_length: Option<usize> = None;
-
-    loop {
-        let line = read_header_line(reader)?;
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            break;
-        }
-        if let Some(length) = parse_content_length_header(trimmed)? {
-            content_length = Some(length);
-        }
-    }
-
-    content_length.ok_or_else(|| RustAnalyzerAdapterError::InvalidOutput {
-        message: String::from("LSP message missing Content-Length header"),
-    })
-}
-
-/// Reads a single header line, treating end of stream as an engine failure
-/// because the server has died mid-message.
-fn read_header_line(reader: &mut impl BufRead) -> Result<String, RustAnalyzerAdapterError> {
-    let mut line = String::new();
-    let bytes_read =
-        reader
-            .read_line(&mut line)
-            .map_err(|source| RustAnalyzerAdapterError::EngineFailed {
-                message: format!("failed reading LSP header line: {source}"),
-            })?;
-    if bytes_read == 0 {
-        return Err(RustAnalyzerAdapterError::EngineFailed {
-            message: String::from("unexpected EOF while reading LSP headers"),
-        });
-    }
-    Ok(line)
-}
-
-/// Parses a `Content-Length` header, returning [`None`] for any other header.
-fn parse_content_length_header(line: &str) -> Result<Option<usize>, RustAnalyzerAdapterError> {
-    let Some(value) = line.strip_prefix("Content-Length: ") else {
-        return Ok(None);
-    };
-    value
-        .parse()
-        .map(Some)
-        .map_err(|source| RustAnalyzerAdapterError::InvalidOutput {
-            message: format!("invalid Content-Length header '{value}': {source}"),
-        })
 }
