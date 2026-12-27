@@ -1758,9 +1758,12 @@ workspace crates:
   capture bindings (`CaptureValue`, `CapturedNode`), structured diagnostics
   (`DiagnosticReport`, `Diagnostic`, `DiagnosticCode`), and engine configuration
   (`EngineConfig`).
-- **`sempai_yaml`** — Semgrep-compatible YAML parser built on `saphyr` and
+- **`sempai_yaml`** — Semgrep-compatible YAML parser built on
   `serde-saphyr`, exposing schema-aligned rule models for legacy and v2 search
   principals plus parser-time handling for extract, join, and taint rules.
+  Sources over 4 MiB or exceeding the
+  [YAML parser work limits](sempai-query-language-design.md#yaml-parser-stack)
+  produce `E_SEMPAI_YAML_PARSE`. Limits apply to each rule file.
 - **`sempai`** — stable facade crate that re-exports all public types from
   `sempai_core` and provides the `Engine` entrypoint.
 
