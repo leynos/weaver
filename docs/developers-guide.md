@@ -213,7 +213,8 @@ trybuild build directory survives across invocations, it also needs a warm-up:
   and verifies that Cargo reuses the clean build on an unchanged check. Only
   these two cases use `BuildCache`. It holds an exclusive file lock on
   `compact-build-cache-v1/target/isolated` under Cargo's test temporary root.
-  Both cases use the same nested Cargo invocation and separate intermediates
+  The test-only `fs4` dependency locks the existing capability-opened handle
+  across platforms. Both cases use the same Cargo invocation and intermediates
   directory. The cache keeps dependencies and clears only the two generated
   files after success and on acquisition, so cancellation cannot supply stale
   outputs to the next test. A concurrent claimant fails before touching them.

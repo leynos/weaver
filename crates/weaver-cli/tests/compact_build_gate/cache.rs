@@ -49,8 +49,7 @@ impl BuildCache {
                     .truncate(false),
             )?
             .into_std();
-        lock.try_lock()
-            .context("compact build cache is already in use")?;
+        fs4::FileExt::try_lock(&lock).context("compact build cache is already in use")?;
         let cache = Self {
             target: parent.join(target),
             _lock: File::from_std(lock),
