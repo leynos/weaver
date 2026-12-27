@@ -1,0 +1,15 @@
+[package]
+name = "weaver-framing"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+memchr = "2.7"
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true
