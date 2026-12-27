@@ -52,7 +52,7 @@ struct DaemonRequest<'a> {
 /// Returns a description if the daemon cannot start, the CLI cannot run, or
 /// either side reports a harness failure.
 fn run_one(workspace: &TempDir, request: &DaemonRequest<'_>) -> Result<Transcript, String> {
-    let daemon = TestDaemon::start_in(1, Some(workspace.path()))?;
+    let daemon = TestDaemon::start_without_servers_in(1, Some(workspace.path()))?;
     let transcript = run_graph_slice(
         &daemon,
         GraphSliceRequest {

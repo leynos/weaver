@@ -76,7 +76,7 @@ impl SnapshotHarness {
         workspace: &WorkspaceUri,
         expected_requests: Option<usize>,
     ) -> Result<TestDaemon, String> {
-        TestDaemon::start_in(
+        TestDaemon::start_without_servers_in(
             expected_requests.unwrap_or(self.default_expected_requests),
             Some(workspace.temp_dir.path()),
         )
@@ -156,7 +156,7 @@ fn render_snapshot<T: serde::Serialize>(transcript: &T) -> Result<String, String
 #[case::rust_18(RUST_CASES[17])]
 #[case::rust_19(RUST_CASES[18])]
 #[case::rust_20(RUST_CASES[19])]
-fn graph_slice_semantic_snapshots_cover_python_and_rust_fixture_battery(
+fn graph_slice_degraded_semantic_snapshots(
     #[case] case: GraphSliceFixtureCase,
     snapshot_harness: SnapshotHarness,
 ) -> Result<(), String> {
@@ -183,7 +183,7 @@ fn graph_slice_semantic_snapshots_cover_python_and_rust_fixture_battery(
 #[rstest]
 #[case::rust_multi_symbol(RUST_CASES[7])]
 #[case::python_multi_symbol(PYTHON_CASES[5])]
-fn graph_slice_truncation_snapshots(
+fn graph_slice_degraded_truncation_snapshots(
     #[case] case: GraphSliceFixtureCase,
     snapshot_harness: SnapshotHarness,
 ) -> Result<(), String> {

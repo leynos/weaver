@@ -60,7 +60,7 @@ pub(crate) struct TestDaemon {
 }
 
 impl TestDaemon {
-    /// Starts the daemon rooted at `workspace_root`, binding to an ephemeral
+    /// Starts the daemon without language servers at `workspace_root`, binding to an ephemeral
     /// loopback port and awaiting `expected_requests` connections.
     ///
     /// A `None` workspace root means the process working directory, which is
@@ -74,7 +74,7 @@ impl TestDaemon {
     /// Returns a description if the CLI binary cannot be located, the loopback
     /// listener cannot be bound, the working directory (when used as the root)
     /// is unavailable, or the dispatch handler rejects the workspace root.
-    pub(crate) fn start_in(
+    pub(crate) fn start_without_servers_in(
         expected_requests: usize,
         workspace_root: Option<&Path>,
     ) -> Result<Self, String> {
@@ -87,7 +87,7 @@ impl TestDaemon {
         let address = listener
             .local_addr()
             .map_err(|error| format!("listener address: {error}"))?;
-        let backend_manager = BackendManager::new(new_backends());
+        let backend_manager = new_backend_manager()?;
         let handler = Arc::new(new_handler(&backend_manager, address, workspace_root)?);
 
         let join_handle =
@@ -136,14 +136,20 @@ impl TestDaemon {
 }
 
 /// Builds the shared fusion backend registry the test daemon serves from.
-fn new_backends() -> Arc<Mutex<FusionBackends<SemanticBackendProvider>>> {
+fn new_backend_manager() -> Result<BackendManager, String> {
     let config = Config {
         daemon_socket: SocketEndpoint::tcp("127.0.0.1", 0),
         ..Config::default()
     };
-    let provider =
-        SemanticBackendProvider::new(CapabilityMatrix::default(), DEFAULT_CACHE_CAPACITY);
-    Arc::new(Mutex::new(FusionBackends::new(config, provider)))
+    // An initialized host prevents lazy startup from registering process adapters.
+    let provider = SemanticBackendProvider::with_lsp_host_for_tests(
+        CapabilityMatrix::default(),
+        weaver_lsp_host::LspHost::new(CapabilityMatrix::default()),
+        DEFAULT_CACHE_CAPACITY,
+    )
+    .map_err(|error| format!("install empty snapshot host: {error}"))?;
+    let backends = FusionBackends::new(config, provider);
+    Ok(BackendManager::new(Arc::new(Mutex::new(backends))))
 }
 
 /// Builds the dispatch handler serving requests for `address`.
