@@ -80,7 +80,8 @@ fn build_script_refuses_invalid_metadata_without_writing_output() -> Result<()> 
     let duplicated = clean_registry.replacen(PILOT_REGISTRY, DUPLICATED_PILOT_REGISTRY, 1);
     copy.write(COMMAND_SURFACE, &duplicated)
         .context("duplicate the pilot registry in the copied workspace")?;
-    let target_dir = temp_dir.path().join("target");
+    // A misleading ancestor called "target" must not attract generated pages.
+    let target_dir = temp_dir.path().join("target/isolated");
     let refused = run_cargo_check(&copy_path, &target_dir, deadline)?;
     ensure!(
         !refused.status.success(),
@@ -110,17 +111,13 @@ fn build_script_refuses_invalid_metadata_without_writing_output() -> Result<()> 
         String::from_utf8_lossy(&accepted.stderr)
     );
     let accepted_outputs = generated_outputs(&target_dir)?;
+    let context = accepted_outputs
+        .iter()
+        .find(|path| path.file_name() == Some(OsStr::new(AGENT_CONTEXT_FILE)))
+        .with_context(|| format!("missing {AGENT_CONTEXT_FILE}: {accepted_outputs:?}"))?;
     ensure!(
-        accepted_outputs
-            .iter()
-            .any(|path| path.file_name() == Some(OsStr::new(AGENT_CONTEXT_FILE))),
-        "the clean build must write {AGENT_CONTEXT_FILE}: {accepted_outputs:?}"
-    );
-    ensure!(
-        accepted_outputs
-            .iter()
-            .any(|path| path.file_name() == Some(OsStr::new(MANUAL_PAGE_FILE))),
-        "the clean build must write {MANUAL_PAGE_FILE}: {accepted_outputs:?}"
+        accepted_outputs.contains(&context.with_file_name(MANUAL_PAGE_FILE)),
+        "the manual must share the context's Cargo output directory: {accepted_outputs:?}"
     );
     temp_dir
         .close()

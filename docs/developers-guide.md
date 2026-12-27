@@ -1386,6 +1386,12 @@ The build validates the compact context before manual generation or any output
 write, then writes `OUT_DIR/agent-context.json` and publishes the path through
 `cargo:rustc-env=WEAVER_AGENT_CONTEXT_PATH`. `weaver_build_util`'s neutral
 `write_generated_file` writer serves both the manual page and this artefact.
+The CLI and daemon build scripts write their manual pages only to their own
+Cargo `OUT_DIR`. The CLI integration test reads `weaver.1` from that directory
+at test time. Linux packaging copies the release action's staged pages from
+`dist` to `target/generated-man/<target>/release`. The macOS staging manifests
+already accept the Cargo output paths.
+
 Regeneration is deterministic. It runs as part of any Cargo build of
 `weaver-cli`; the script re-executes when `src/command_surface/mod.rs`,
 `src/command_ir/mod.rs`, or `src/compact_metadata/mod.rs` changes, because each

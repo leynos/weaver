@@ -65,15 +65,13 @@ fn an_unusable_epoch_gives_the_fallback_date_and_a_warning() {
 }
 
 #[test]
-fn a_valid_out_dir_is_returned_without_warnings() {
+fn a_target_ancestor_does_not_redirect_a_manual_page() {
+    const OUTPUT: &str = "/cache/target/isolated/intermediates/debug/build/weaver-cli-abc/out";
     let mut warnings = Vec::new();
 
-    let out_dir = out_dir_from_env(
-        &out_dir_env(|| Ok(String::from("/work/target/out"))),
-        &mut warnings,
-    );
+    let out_dir = out_dir_from_env(&out_dir_env(|| Ok(String::from(OUTPUT))), &mut warnings);
 
-    assert_eq!(out_dir, Some(Utf8PathBuf::from("/work/target/out")));
+    assert_eq!(out_dir, Some(Utf8PathBuf::from(OUTPUT)));
     assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
 }
 

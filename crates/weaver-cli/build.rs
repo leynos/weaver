@@ -1,7 +1,7 @@
 //! Build script: generate the CLI manual page for release packaging and the
 //! checked compact agent context for the build and its tests.
 //!
-//! The manual page is written to `target/generated-man/<target>/<profile>`.
+//! The manual page and compact context share the package output directory.
 //! The compact context is validated first and written privately under
 //! `OUT_DIR`; its path reaches tests through `cargo:rustc-env`, never the
 //! shipped binary.
@@ -9,7 +9,7 @@
 use camino::Utf8PathBuf;
 use clap_mangen::Man;
 use mockable::{DefaultEnv, Env};
-use weaver_build_util::{manual_date_from_env, out_dir_for_target_profile, write_generated_file};
+use weaver_build_util::{manual_date_from_env, write_generated_file};
 
 #[path = "src/cli.rs"]
 mod cli;
@@ -58,8 +58,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-env-changed=CARGO_PKG_DESCRIPTION");
     println!("cargo:rerun-if-env-changed=CARGO_PKG_AUTHORS");
     println!("cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH");
-    println!("cargo:rerun-if-env-changed=TARGET");
-    println!("cargo:rerun-if-env-changed=PROFILE");
 
     // All environment reads in this build script go through one injected
     // reader, so the workspace's ban on ambient `std::env` access applies to
@@ -111,17 +109,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     man.render(&mut buf)?;
     let page_name = format!("{binary_name}.1");
 
-    // Packagers expect man pages under target/generated-man/<target>/<profile>.
-    // Man page generation is pure file output, so it works during cross-compilation.
-    let target = env
-        .string("TARGET")
-        .unwrap_or_else(|| "unknown-target".into());
-    let profile = env
-        .string("PROFILE")
-        .unwrap_or_else(|| "unknown-profile".into());
-    let out_dir = out_dir_for_target_profile(&target, &profile, out_dir_env.as_deref());
-
-    write_generated_file(&buf, &out_dir, &page_name)?;
+    write_generated_file(&buf, build_out_dir, &page_name)?;
     let context_path = write_generated_file(&context_bytes, build_out_dir, AGENT_CONTEXT_FILE)?;
     println!("cargo:rustc-env={AGENT_CONTEXT_ENV}={context_path}");
 
