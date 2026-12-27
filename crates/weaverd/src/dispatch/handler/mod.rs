@@ -137,7 +137,7 @@ impl DispatchConnectionHandler {
             }
         };
 
-        let request = match CommandRequest::parse(&request_bytes) {
+        let request = match crate::dispatch::request::parse(&request_bytes) {
             Ok(req) => req,
             Err(error) => {
                 let event = StructuredDispatchEvent::new(
@@ -152,7 +152,7 @@ impl DispatchConnectionHandler {
             }
         };
 
-        if let Err(error) = request.validate() {
+        if let Err(error) = crate::dispatch::request::validate(&request) {
             let event = StructuredDispatchEvent::new(
                 "request_rejected",
                 &self.endpoint,

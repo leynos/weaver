@@ -5,7 +5,7 @@
 
 use std::io::{self, Read, Write};
 
-use serde::Deserialize;
+use weaver_daemon_types::{DaemonMessage, StreamTarget};
 
 use crate::{
     AppError,
@@ -43,7 +43,7 @@ where
         return Ok(());
     };
     let rendered = render_stream_payload(settings, &data);
-    forward_stream_payload(&stream, rendered.as_deref().unwrap_or(&data), io)?;
+    forward_stream_payload(stream, rendered.as_deref().unwrap_or(&data), io)?;
     Ok(())
 }
 
@@ -64,7 +64,7 @@ fn render_stream_payload(settings: OutputSettings<'_>, data: &str) -> Option<Str
 /// Returns [`AppError::ForwardResponse`] when writing to the target stream
 /// fails.
 fn forward_stream_payload<W, E, S>(
-    stream: &StreamTarget,
+    stream: StreamTarget,
     payload: &str,
     io: &mut IoStreams<'_, S, W, E>,
 ) -> Result<(), AppError>
@@ -144,7 +144,8 @@ where
             continue;
         }
         consecutive_empty_lines = 0;
-        let message: DaemonMessage = serde_json::from_str(&line).map_err(AppError::ParseMessage)?;
+        let message: DaemonMessage =
+            DaemonMessage::decode(line.as_bytes()).map_err(AppError::ParseMessage)?;
         if let DaemonMessage::Exit { status } = &message {
             exit_status = Some(*status);
         }
@@ -156,32 +157,4 @@ where
     io.stderr.flush().map_err(AppError::ForwardResponse)?;
 
     exit_status.ok_or(AppError::MissingExit)
-}
-
-/// One JSON Lines message emitted by the daemon.
-#[derive(Debug, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-enum DaemonMessage {
-    /// A chunk of output that belongs on a stream.
-    Stream {
-        /// Destination stream for `data`.
-        stream: StreamTarget,
-        /// Payload text forwarded or rendered before writing.
-        data: String,
-    },
-    /// The daemon's final exit status.
-    Exit {
-        /// Process exit status reported by the daemon.
-        status: i32,
-    },
-}
-
-/// Destination stream named by a daemon stream message.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum StreamTarget {
-    /// Standard output of the CLI process.
-    Stdout,
-    /// Standard error of the CLI process.
-    Stderr,
 }

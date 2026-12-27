@@ -76,7 +76,7 @@ fn request(uri: &str, arguments: &[&str]) -> Result<CommandRequest, String> {
     });
     let json =
         serde_json::to_vec(&payload).map_err(|error| format!("serialise request: {error}"))?;
-    CommandRequest::parse(&json).map_err(|error| format!("parse request: {error}"))
+    crate::dispatch::request::parse(&json).map_err(|error| format!("parse request: {error}"))
 }
 
 /// In-memory source text holding two top-level Rust functions.

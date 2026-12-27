@@ -19,6 +19,7 @@ use crate::{
     OutputContext,
     ResolvedOutputFormat,
     actionable_guidance,
+    command::RequestExt,
     daemon_output::{OutputSettings, read_daemon_messages},
     errors::is_daemon_not_running,
     exit_code_from_status,
@@ -215,7 +216,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{MAX_PATCH_BYTES, build_request};
-    use crate::{AppError, CommandInvocation, CommandRequest};
+    use crate::{AppError, CommandInvocation, CommandRequest, command::RequestExt};
 
     enum ExpectedPatchRequest {
         Ok,

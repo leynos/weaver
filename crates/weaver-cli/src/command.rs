@@ -6,7 +6,7 @@
 
 use std::io::Write;
 
-use serde::Serialize;
+pub(crate) use weaver_daemon_types::{CommandDescriptor, CommandRequest};
 
 use crate::{
     AppError,
@@ -100,27 +100,6 @@ fn definition_get_invocation(
     }
 }
 
-/// The JSON payload sent to the daemon for one command execution.
-#[derive(Debug, Serialize)]
-pub(crate) struct CommandRequest {
-    /// The domain and operation the daemon should execute.
-    pub(crate) command: CommandDescriptor,
-    /// Arguments forwarded verbatim to the daemon operation.
-    pub(crate) arguments: Vec<String>,
-    /// Unified diff to apply, present only for `act apply-patch` requests.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) patch: Option<String>,
-}
-
-/// The address of a daemon operation inside a capability domain.
-#[derive(Debug, Serialize)]
-pub(crate) struct CommandDescriptor {
-    /// Capability domain, such as `"observe"`.
-    pub(crate) domain: String,
-    /// Operation name within `domain`, such as `"get-definition"`.
-    pub(crate) operation: String,
-}
-
 impl From<CommandInvocation> for CommandRequest {
     fn from(invocation: CommandInvocation) -> Self {
         Self {
@@ -142,9 +121,18 @@ impl CommandInvocation {
     }
 }
 
-impl CommandRequest {
+/// CLI-only construction and transport operations on shared envelopes.
+pub(crate) trait RequestExt {
+    /// Attaches a unified diff to an invocation.
+    fn with_patch(invocation: CommandInvocation, patch: String) -> Self;
+
+    /// Writes and flushes a single request record.
+    fn write_jsonl<W: Write>(&self, writer: &mut W) -> Result<(), AppError>;
+}
+
+impl RequestExt for CommandRequest {
     /// Builds an `act apply-patch` request from `invocation` and `patch`.
-    pub(crate) fn with_patch(invocation: CommandInvocation, patch: String) -> Self {
+    fn with_patch(invocation: CommandInvocation, patch: String) -> Self {
         Self {
             patch: Some(patch),
             ..Self::from(invocation)
@@ -157,7 +145,7 @@ impl CommandRequest {
     ///
     /// Returns `AppError::SerialiseRequest` if the request cannot be encoded as
     /// JSON, and `AppError::SendRequest` if writing or flushing fails.
-    pub(crate) fn write_jsonl<W>(&self, writer: &mut W) -> Result<(), AppError>
+    fn write_jsonl<W>(&self, writer: &mut W) -> Result<(), AppError>
     where
         W: Write,
     {

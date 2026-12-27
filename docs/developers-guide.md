@@ -2958,6 +2958,24 @@ development dependency in `crates/weaver-e2e/Cargo.toml` under
 feature supplies both the signal-0 existence probe and the `SIGTERM` cleanup
 path; the dependency is scoped to Unix targets because the whole module is.
 
+## Daemon wire ownership
+
+Only `weaver-daemon-types` defines the request and response envelopes. The CLI
+converts invocations in `command` and renders decoded messages in
+`daemon_output`. The daemon validates commands in `dispatch::request` and
+frames replies in `dispatch::response`. Keep transport limits, flushing and
+application errors in these adapters. The CLI's private `RequestExt` attaches
+its construction and transport operations to the shared request.
+
+Use the envelope's `decode` method for one complete record. Its private decoder
+uses `serde_path_to_error` to locate nested argument errors without including
+rejected values. It reports at most 80 path characters and retains the JSON
+parser's location when available. Internally tagged responses can lose field
+locations during Serde buffering. Serde derives own tag selection, defaults and
+optional fields. Independent wire examples and generated tests exercise these
+trusted library operations. There is no separate tag or presence algorithm to
+check with Kani.
+
 ## 26 Dispatch lifecycle observability internals
 
 This section documents the dispatch and startup-observability helpers added for

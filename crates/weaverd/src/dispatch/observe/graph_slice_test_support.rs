@@ -62,7 +62,7 @@ pub(crate) fn make_request(arguments: &[&str]) -> Result<CommandRequest, String>
     });
     let json =
         serde_json::to_vec(&payload).map_err(|error| format!("serialise request: {error}"))?;
-    CommandRequest::parse(&json).map_err(|error| format!("request: {error}"))
+    crate::dispatch::request::parse(&json).map_err(|error| format!("request: {error}"))
 }
 
 pub(crate) fn response_payload(output: Vec<u8>) -> Result<Value, String> {

@@ -9,63 +9,11 @@ use std::io::Write;
 use serde::Serialize;
 #[cfg(test)]
 use serde::de::DeserializeOwned;
+pub use weaver_daemon_types::DaemonMessage;
 // Re-export the wire-protocol constant for internal and test use.
 pub use weaver_daemon_types::UNKNOWN_OPERATION_TYPE;
 
 use super::errors::DispatchError;
-
-/// Target stream for output messages.
-#[derive(Debug, Clone, Copy, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum StreamTarget {
-    /// Standard output stream.
-    Stdout,
-    /// Standard error stream.
-    Stderr,
-}
-
-/// Response messages sent to clients.
-///
-/// Each message is serialized as a single JSONL line. The client reads these
-/// lines until it receives an `Exit` message, which signals the end of the
-/// response stream.
-#[derive(Debug, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum DaemonMessage {
-    /// Streamed output data directed to stdout or stderr.
-    Stream {
-        /// Target stream on the client side.
-        stream: StreamTarget,
-        /// Text payload to write.
-        data: String,
-    },
-    /// Terminal message signalling completion with an exit status.
-    Exit {
-        /// Exit status code (0 for success, non-zero for failure).
-        status: i32,
-    },
-}
-
-impl DaemonMessage {
-    /// Creates a stdout stream message.
-    pub fn stdout(data: impl Into<String>) -> Self {
-        Self::Stream {
-            stream: StreamTarget::Stdout,
-            data: data.into(),
-        }
-    }
-
-    /// Creates a stderr stream message.
-    pub fn stderr(data: impl Into<String>) -> Self {
-        Self::Stream {
-            stream: StreamTarget::Stderr,
-            data: data.into(),
-        }
-    }
-
-    /// Creates an exit message with the given status code.
-    pub const fn exit(status: i32) -> Self { Self::Exit { status } }
-}
 
 /// Writer that serializes daemon messages to a stream.
 ///
@@ -310,5 +258,43 @@ mod tests {
             Some(&serde_json::json!(["get-definition", "find-references"]))
         );
         assert!(response.contains(r#""status":1"#));
+    }
+}
+
+#[cfg(test)]
+mod wire_properties {
+    //! Verify field ordering and framing independently of response deserialization.
+    use proptest::prelude::*;
+
+    use super::ResponseWriter;
+
+    proptest! {
+        #[test]
+        fn daemon_frames_match_the_legacy_contract(
+            chunks in prop::collection::vec((any::<bool>(), any::<String>()), 0..8),
+            status in any::<i32>(),
+        ) {
+            let mut bytes = Vec::new();
+            let mut writer = ResponseWriter::new(&mut bytes);
+            let mut expected = String::new();
+            for (is_error, data) in chunks {
+                let stream = if is_error {
+                    writer.write_stderr(&data)?;
+                    "stderr"
+                } else {
+                    writer.write_stdout(&data)?;
+                    "stdout"
+                };
+                let record = format!(
+                    "{{\"kind\":\"stream\",\"stream\":\"{stream}\",\"data\":{}}}\n",
+                    serde_json::to_string(&data)?
+                );
+                expected.push_str(&record);
+            }
+            writer.write_exit(status)?;
+            let exit = format!("{{\"kind\":\"exit\",\"status\":{status}}}\n");
+            expected.push_str(&exit);
+            prop_assert_eq!(bytes, expected.as_bytes());
+        }
     }
 }
