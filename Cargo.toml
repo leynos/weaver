@@ -6,6 +6,7 @@ members = [
     "crates/weaver-config",
     "crates/weaver-daemon-types",
     "crates/weaver-e2e",
+    "crates/weaver-framing",
     "crates/weaver-graph",
     "crates/weaverd",
     "crates/weaver-lsp-host",

@@ -13,6 +13,7 @@ path = "src/main.rs"
 test-support = []
 
 [dependencies]
+weaver-framing = { path = "../weaver-framing" }
 cap-std = { workspace = true }
 daemonize-me = "2.0.2"
 dirs = "7.0"

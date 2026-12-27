@@ -6,7 +6,7 @@
 use std::{
     cell::RefCell,
     ffi::OsString,
-    io::{self, Cursor},
+    io::{self, Cursor, Write},
     net::TcpListener,
     process::ExitCode,
     thread,
@@ -52,10 +52,7 @@ fn serialises_command_request_matches_golden() {
         arguments: vec![String::from("--symbol"), String::from("main")],
     };
     let request = CommandRequest::from(invocation);
-    let mut buffer: Vec<u8> = Vec::new();
-    request
-        .write_jsonl(&mut buffer)
-        .expect("serialises request");
+    let buffer = request.encode_jsonl().expect("serialises request");
     let actual = decode_utf8(buffer, "request").expect("decode request to utf8");
     let expected =
         read_fixture("request_observe_get_definition.jsonl").expect("load golden request");
@@ -82,10 +79,7 @@ fn serialises_apply_patch_request_with_patch_payload() {
         ">>>>>>> REPLACE\n",
     );
     let request = CommandRequest::with_patch(invocation, patch.to_owned());
-    let mut buffer: Vec<u8> = Vec::new();
-    request
-        .write_jsonl(&mut buffer)
-        .expect("serialises request");
+    let buffer = request.encode_jsonl().expect("serialises request");
     let actual = decode_utf8(buffer, "request").expect("decode request to utf8");
     let expected = read_fixture("request_act_apply_patch.jsonl").expect("load golden request");
     assert_eq!(actual, expected);
@@ -301,7 +295,8 @@ where
         arguments: Vec::new(),
         patch: None,
     };
-    request.write_jsonl(&mut connection)?;
+    connection.write_all(&request.encode_jsonl()?)?;
+    connection.flush()?;
 
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();

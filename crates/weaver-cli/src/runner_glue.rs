@@ -74,7 +74,11 @@ where
         Err(error) => return write_error_and_fail(&mut *io.stderr, error),
     };
 
-    if let Err(error) = request.write_jsonl(&mut connection) {
+    if let Err(error) = connection
+        .write_all(&request)
+        .and_then(|()| connection.flush())
+        .map_err(AppError::SendRequest)
+    {
         return write_error_and_fail(&mut *io.stderr, error);
     }
 
@@ -111,7 +115,7 @@ fn connect_or_start_daemon<E: Write>(
     }
 }
 
-/// Builds a [`CommandRequest`] from `invocation`.
+/// Builds a bounded JSON line from `invocation`.
 ///
 /// For `apply-patch` operations, reads patch content from `stdin` and returns
 /// [`AppError::MissingPatchInput`] if the content is empty after trimming. For
@@ -120,7 +124,7 @@ fn connect_or_start_daemon<E: Write>(
 pub(crate) fn build_request<R: Read>(
     invocation: CommandInvocation,
     stdin: &mut R,
-) -> Result<CommandRequest, AppError> {
+) -> Result<Vec<u8>, AppError> {
     if invocation.is_apply_patch() {
         let mut patch = String::new();
         stdin
@@ -136,35 +140,10 @@ pub(crate) fn build_request<R: Read>(
         if patch.trim().is_empty() {
             return Err(AppError::MissingPatchInput);
         }
-        let request = CommandRequest::with_patch(invocation, patch);
-        enforce_request_line_limit(&request)?;
-        Ok(request)
+        CommandRequest::with_patch(invocation, patch).encode_jsonl()
     } else {
-        let request = CommandRequest::from(invocation);
-        enforce_request_line_limit(&request)?;
-        Ok(request)
+        CommandRequest::from(invocation).encode_jsonl()
     }
-}
-
-/// Rejects requests whose JSON Lines encoding exceeds the transport limit.
-///
-/// # Errors
-///
-/// Returns [`AppError::SerialiseRequest`] when the request cannot be encoded,
-/// and [`AppError::RequestTooLarge`] when the encoded line, including the
-/// newline terminator, exceeds [`JSONL_REQUEST_MAX_LINE_BYTES`].
-fn enforce_request_line_limit(request: &CommandRequest) -> Result<(), AppError> {
-    let json_len = serde_json::to_vec(request)
-        .map_err(AppError::SerialiseRequest)?
-        .len();
-    let request_line_len = json_len + 1;
-    if request_line_len > JSONL_REQUEST_MAX_LINE_BYTES {
-        return Err(AppError::RequestTooLarge {
-            size: request_line_len,
-            limit: JSONL_REQUEST_MAX_LINE_BYTES,
-        });
-    }
-    Ok(())
 }
 
 /// Writes `error` to `stderr` as a human-readable line and returns
@@ -322,6 +301,7 @@ mod tests {
         b"   \n".to_vec(),
         ExpectedPatchRequest::MissingPatchInput
     )]
+    #[case::below_limit(patch_with_jsonl_len(max_patch_bytes_usize() - 1), ExpectedPatchRequest::Ok)]
     #[case::accepts_request_at_jsonl_size_limit(
         patch_with_jsonl_len(max_patch_bytes_usize()),
         ExpectedPatchRequest::Ok
@@ -338,8 +318,17 @@ mod tests {
         match expected {
             ExpectedPatchRequest::Ok => {
                 let request = result.expect("patch input should build a request");
-                assert_eq!(request.patch.as_deref(), Some(expected_patch.as_str()));
-                assert!(request_jsonl_len(&request) <= max_patch_bytes_usize());
+                let value: serde_json::Value =
+                    serde_json::from_slice(&request).expect("valid JSON");
+                assert_eq!(
+                    value.get("patch").and_then(serde_json::Value::as_str),
+                    Some(expected_patch.as_str()),
+                    "preserve patch bytes"
+                );
+                assert!(
+                    request.len() <= max_patch_bytes_usize(),
+                    "include LF in length"
+                );
             }
             ExpectedPatchRequest::MissingPatchInput => {
                 assert!(matches!(result, Err(AppError::MissingPatchInput)));
@@ -351,6 +340,24 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn escaped_patch_has_exact_wire_size(repeats in 1usize..256, pad in any::<bool>()) {
+            let prefix = if pad { "x".repeat(max_patch_bytes_usize() - 512) } else { String::new() };
+            let patch = prefix + &"\n\t\"\\\0é".repeat(repeats);
+            let expected = request_jsonl_len(&CommandRequest::with_patch(apply_patch_invocation(), patch.clone()));
+            match build_request(apply_patch_invocation(), &mut patch.as_bytes()) {
+                Ok(bytes) => {
+                    prop_assert!(expected <= max_patch_bytes_usize());
+                    prop_assert_eq!(bytes.len(), expected);
+                }
+                Err(AppError::RequestTooLarge { size, .. }) => {
+                    prop_assert!(expected > max_patch_bytes_usize());
+                    prop_assert_eq!(size, expected);
+                }
+                Err(error) => prop_assert!(false, "unexpected {error}"),
+            }
+        }
+
         #[test]
         fn patch_at_or_below_limit_returns_only_expected_outcomes(
             size in 1usize..=max_patch_bytes_usize()

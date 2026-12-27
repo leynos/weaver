@@ -254,13 +254,16 @@ fn request_too_large_serialization_maps_to_request_too_large_event() {
     );
 }
 
-#[test]
-fn read_request_line_returns_request_too_large_for_large_payload() {
-    let max_plus_one = JSONL_REQUEST_MAX_LINE_BYTES + 1;
+#[rstest]
+#[case(JSONL_REQUEST_MAX_LINE_BYTES - 1)]
+#[case(JSONL_REQUEST_MAX_LINE_BYTES)]
+#[case(JSONL_REQUEST_MAX_LINE_BYTES + 1)]
+fn read_request_line_counts_the_delimiter(#[case] size: usize) {
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind listener");
     let addr = listener.local_addr().expect("listener addr");
 
-    let payload = vec![b'a'; max_plus_one];
+    let mut payload = vec![b'a'; size - 1];
+    payload.push(b'\n');
     let sender = thread::spawn(move || {
         let mut stream = TcpStream::connect(addr).expect("connect sender");
         stream.write_all(&payload).expect("write request");
@@ -269,17 +272,16 @@ fn read_request_line_returns_request_too_large_for_large_payload() {
 
     let (stream, _) = listener.accept().expect("accept");
     let mut connection_stream = ConnectionStream::Tcp(stream);
-    let error =
-        read_request_line(&mut connection_stream).expect_err("expected request too large error");
-
-    assert!(matches!(error, DispatchError::RequestTooLarge { .. }));
-    assert_eq!(
-        match error {
-            DispatchError::RequestTooLarge { size, .. } => size,
-            _ => 0,
-        },
-        max_plus_one
-    );
-
+    let result = read_request_line(&mut connection_stream);
     sender.join().expect("join sender");
+    if size > JSONL_REQUEST_MAX_LINE_BYTES {
+        assert!(
+            matches!(result, Err(DispatchError::RequestTooLarge {size: actual, ..}) if actual == size),
+            "LF must count towards the reported size"
+        );
+    } else {
+        let line = result.expect("within ceiling").expect("received a request");
+        assert_eq!(line.len(), size, "retain all bytes");
+        assert_eq!(line.last(), Some(&b'\n'), "retain LF");
+    }
 }

@@ -9,6 +9,7 @@ name = "weaver"
 path = "src/main.rs"
 
 [dependencies]
+weaver-framing = { path = "../weaver-framing" }
 weaver-config = { path = "../weaver-config", features = ["cli"] }
 weaver-daemon-types = { path = "../weaver-daemon-types" }
 clap = { workspace = true }

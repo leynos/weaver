@@ -126,8 +126,8 @@ pub(crate) trait RequestExt {
     /// Attaches a unified diff to an invocation.
     fn with_patch(invocation: CommandInvocation, patch: String) -> Self;
 
-    /// Writes and flushes a single request record.
-    fn write_jsonl<W: Write>(&self, writer: &mut W) -> Result<(), AppError>;
+    /// Stages one complete bounded request including the LF.
+    fn encode_jsonl(&self) -> Result<Vec<u8>, AppError>;
 }
 
 impl RequestExt for CommandRequest {
@@ -139,18 +139,19 @@ impl RequestExt for CommandRequest {
         }
     }
 
-    /// Serialises the request as one JSON line and flushes the writer.
+    /// Stages the complete request before any byte can reach the connection.
     ///
     /// # Errors
     ///
-    /// Returns `AppError::SerialiseRequest` if the request cannot be encoded as
-    /// JSON, and `AppError::SendRequest` if writing or flushing fails.
-    fn write_jsonl<W>(&self, writer: &mut W) -> Result<(), AppError>
-    where
-        W: Write,
-    {
-        serde_json::to_writer(&mut *writer, self).map_err(AppError::SerialiseRequest)?;
+    /// Reports serialisation failure or the exact oversize wire length.
+    fn encode_jsonl(&self) -> Result<Vec<u8>, AppError> {
+        let limit = weaver_daemon_types::JSONL_REQUEST_MAX_LINE_BYTES;
+        let mut writer = weaver_framing::BoundedWriter::new(limit);
+        serde_json::to_writer(&mut writer, self).map_err(AppError::SerialiseRequest)?;
         writer.write_all(b"\n").map_err(AppError::SendRequest)?;
-        writer.flush().map_err(AppError::SendRequest)
+        if let Some(size) = writer.rejected_size() {
+            return Err(AppError::RequestTooLarge { size, limit });
+        }
+        Ok(writer.into_inner())
     }
 }
