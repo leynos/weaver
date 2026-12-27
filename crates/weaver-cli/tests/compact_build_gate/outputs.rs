@@ -57,3 +57,24 @@ fn collect_generated_outputs(
     }
     Ok(())
 }
+
+/// Reads the binary's freshness from Cargo's JSON message stream.
+///
+/// A fresh build-script executable alone cannot show whether Cargo ran it.
+pub(super) fn weaver_is_fresh(stdout: &[u8]) -> Result<bool> {
+    use serde_json::Value;
+
+    let messages = serde_json::Deserializer::from_slice(stdout).into_iter::<Value>();
+    for message in messages {
+        let event = message.context("decode Cargo build message")?;
+        if event.get("reason").and_then(Value::as_str) == Some("compiler-artifact")
+            && event.pointer("/target/name").and_then(Value::as_str) == Some("weaver")
+        {
+            return event
+                .get("fresh")
+                .and_then(Value::as_bool)
+                .context("missing freshness for the weaver binary");
+        }
+    }
+    anyhow::bail!("Cargo did not report the weaver binary")
+}

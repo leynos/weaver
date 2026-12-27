@@ -142,11 +142,10 @@ change.
 Only `en-US` is embedded. Prepared catalogues are not read by the build; they
 are validated by the catalogue test described in §11 once it is present.
 
-`build.rs` currently declares
-`cargo:rerun-if-changed=src/locales/en-US/messages.ftl`. The actual path is
-`locales/en-US/messages.ftl`; the stale declaration is harmless because
-`include_str!` makes Cargo track the file, but a future registry must update
-the directive rather than copy it.
+`build.rs` watches `locales/en-US/messages.ftl` relative to the CLI package
+root. Keep the directive in sync with the embedded catalogue. A missing watched
+file makes Cargo rerun the build script and regenerate the manual even when the
+catalogue has not changed.
 
 ### FTL syntax essentials
 
