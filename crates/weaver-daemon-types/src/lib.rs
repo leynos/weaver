@@ -53,3 +53,6 @@ pub struct UnknownOperationDetails {
     /// Canonical known operations for the routed domain.
     pub known_operations: Vec<String>,
 }
+
+mod records;
+pub use records::{JSONL_RESPONSE_MAX_LINE_BYTES, ResponseRecords, ResponseBuffer, read_response};

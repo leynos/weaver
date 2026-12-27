@@ -123,33 +123,28 @@ where
     W: Write,
     E: Write,
 {
-    use std::io::BufRead;
-
     let mut reader = io::BufReader::new(connection);
-    let mut line = String::new();
     let mut exit_status: Option<i32> = None;
     let mut consecutive_empty_lines = 0;
 
-    while reader
-        .read_line(&mut line)
+    while let Some(record) = weaver_daemon_types::read_response(&mut reader)
         .map_err(AppError::ReadResponse)?
-        != 0
     {
+        let line = std::str::from_utf8(&record)
+            .map_err(|error| AppError::ReadResponse(io::Error::new(io::ErrorKind::InvalidData, error)))?;
         if line.trim().is_empty() {
             consecutive_empty_lines += 1;
             if check_empty_line_limit(consecutive_empty_lines, io)? {
                 break;
             }
-            line.clear();
             continue;
         }
         consecutive_empty_lines = 0;
-        let message: DaemonMessage = serde_json::from_str(&line).map_err(AppError::ParseMessage)?;
+        let message: DaemonMessage = serde_json::from_str(line).map_err(AppError::ParseMessage)?;
         if let DaemonMessage::Exit { status } = &message {
             exit_status = Some(*status);
         }
         process_message(message, io, settings)?;
-        line.clear();
     }
 
     io.stdout.flush().map_err(AppError::ForwardResponse)?;
