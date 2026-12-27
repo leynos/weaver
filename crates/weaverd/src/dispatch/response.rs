@@ -12,6 +12,7 @@ use serde::de::DeserializeOwned;
 pub use weaver_daemon_types::DaemonMessage;
 // Re-export the wire-protocol constant for internal and test use.
 pub use weaver_daemon_types::UNKNOWN_OPERATION_TYPE;
+use weaver_daemon_types::{ResponseBuffer, ResponseRecords};
 
 use super::errors::DispatchError;
 
@@ -21,7 +22,7 @@ use super::errors::DispatchError;
 /// convenience methods for common message patterns.
 pub struct ResponseWriter<W> {
     /// Destination stream that receives the framed JSONL payloads.
-    writer: W,
+    writer: ResponseRecords<W>,
 }
 
 /// JSON payload describing an unrecognized operation to the client.
@@ -47,9 +48,22 @@ struct UnknownOperationDetails<'a> {
     known_operations: &'a [&'static str],
 }
 
+impl ResponseWriter<ResponseBuffer> {
+    /// Collect validated records for publication outside the backend lock.
+    pub(crate) const fn buffered() -> Self {
+        Self {
+            writer: ResponseRecords::buffered(),
+        }
+    }
+}
+
 impl<W: Write> ResponseWriter<W> {
     /// Creates a new response writer wrapping the given output stream.
-    pub const fn new(writer: W) -> Self { Self { writer } }
+    pub const fn new(writer: W) -> Self {
+        Self {
+            writer: ResponseRecords::new(writer),
+        }
+    }
 
     /// Writes a daemon message as a JSONL line.
     ///
@@ -57,8 +71,7 @@ impl<W: Write> ResponseWriter<W> {
     ///
     /// Returns an error if serialization or writing fails.
     pub fn write_message(&mut self, message: &DaemonMessage) -> Result<(), DispatchError> {
-        serde_json::to_writer(&mut self.writer, message)?;
-        self.writer.write_all(b"\n")?;
+        self.writer.send(message)?;
         Ok(())
     }
 
@@ -87,7 +100,6 @@ impl<W: Write> ResponseWriter<W> {
     /// Returns an error if writing or flushing fails.
     pub fn write_exit(&mut self, status: i32) -> Result<(), DispatchError> {
         self.write_message(&DaemonMessage::exit(status))?;
-        self.writer.flush()?;
         Ok(())
     }
 
@@ -96,9 +108,11 @@ impl<W: Write> ResponseWriter<W> {
     /// # Errors
     ///
     /// Returns an error if writing or flushing fails.
-    pub(crate) fn write_buffered(&mut self, response: &[u8]) -> Result<(), DispatchError> {
-        self.writer.write_all(response)?;
-        self.writer.flush()?;
+    pub(crate) fn write_buffered(
+        &mut self,
+        response: &ResponseWriter<ResponseBuffer>,
+    ) -> Result<(), DispatchError> {
+        self.writer.append(&response.writer)?;
         Ok(())
     }
 

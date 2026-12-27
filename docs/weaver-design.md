@@ -3269,3 +3269,36 @@ behaviour-driven development (BDD) scenarios defined in
 expectations for language detection, parse error formatting, and validation
 failure output. The combination of unit, behavioural, and end-to-end tests
 exercises happy and unhappy paths across all supported languages.
+
+## Response record admission
+
+The daemon types crate owns response framing for the CLI and daemon.
+`ResponseRecords` admits each serialized message, including the final LF,
+through the shared framing budget before publication. Dispatch can transfer
+only a buffer produced by that writer. The handler retains the buffer while
+routing and publishes it outside the backend lock. Cache hits return domain
+payloads through the same writer. No cache has a raw wire bypass.
+
+A rejected record ends the response with a short stderr diagnostic and exit
+status 1. Earlier complete records remain visible when the routed buffer is
+published. Dispatch errors that discard the entire unpublished buffer retain
+their existing error path. This transport limit is independent of task 13.2.3,
+which owns product pagination, truncation markers, and narrowing hints.
+
+The 8 MiB ceiling allows headroom for escaping and aggregated diagnostics.
+With compact outer JSON and LF, re-encoding the stored successful stdout from
+`graph_slice_python_property_decorator.snap` and `python_numpy_docstring.snap`
+took 4,580 and 1,357 bytes respectively. Repeating the three cards 85 times
+in the compact slice produced 169,998 bytes. An `ApplyPatchSummary` with
+10,000 writes and 10,000 deletions took 113 bytes. A semantic
+`VerificationError` with 10,000 failures at `src/lib.rs` line 42 column 13
+and message `mismatch: "expected"\n` took 980,151 bytes. These last three
+are synthetic size probes. They support an eightfold margin on the largest
+probe, without claiming a bound on total output, domain allocations, or the
+aggregate routing buffer.
+
+The framing admission proof also applies to responses. Run
+`kani --harness first_terminal_wins --unwind 5 crates/weaver-daemon-types/proofs/response.rs`
+to check four symbolic transitions of the production response decision. The
+first refusal or exit fixes the status, and later messages are ignored.
+Serialization, writes, and transport failures remain outside that proof.

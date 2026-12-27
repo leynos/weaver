@@ -175,11 +175,10 @@ impl DispatchConnectionHandler {
         request_size: usize,
         writer: &mut ResponseWriter<W>,
     ) {
-        let mut response = Vec::new();
-        let route_result = self.backends.with_backends(|backends| {
-            let mut buffered_writer = ResponseWriter::new(&mut response);
-            self.router.route(request, &mut buffered_writer, backends)
-        });
+        let mut response = ResponseWriter::buffered();
+        let route_result = self
+            .backends
+            .with_backends(|backends| self.router.route(request, &mut response, backends));
         let context = Self::request_context(request, request_size);
 
         match route_result {
@@ -214,7 +213,7 @@ impl DispatchConnectionHandler {
         &self,
         context: &RouteContext<'_>,
         writer: &mut ResponseWriter<W>,
-        response: &[u8],
+        response: &ResponseWriter<weaver_daemon_types::ResponseBuffer>,
     ) -> bool {
         if let Err(transport_error) = writer.write_buffered(response) {
             tracing::warn!(
