@@ -134,7 +134,7 @@ jobs:
       contents: read
     steps:
       - name: Publish the ratchet baseline
-        uses: leynos/shared-actions/.github/actions/publish-coverage-baseline@0eabb6bc07148981de5da395e30cd78d83f5c7c2
+        uses: leynos/shared-actions/.github/actions/publish-coverage-baseline@b442661c1f3a5a432892756409b2e2bc15737a4d
         with:
           artefact-name: coverage-baseline-handover
           # The same path the generator and the pull-request lane use: it is
