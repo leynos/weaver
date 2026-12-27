@@ -217,6 +217,10 @@ pub(crate) fn memoized_binary_path(
 ///
 /// # Errors
 /// Returns a description of why the binary could not be located or built.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "this composition boundary supplies Cargo's binary path to the injected probe"
+)]
 fn resolve_binary(binary: &WorkspaceBinary) -> Result<PathBuf, String> {
     let candidates = BinaryCandidates::from_environment(binary.name)?;
     let probe = Probe {

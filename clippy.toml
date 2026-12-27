@@ -14,6 +14,10 @@ allow-expect-in-tests = true
 # `birdcage` strips it, so its two functions carry an item-scoped `#[expect]`
 # with a reason.
 disallowed-methods = [
+    { path = "std::env::var", reason = "inject an environment reader at the process boundary" },
+    { path = "std::env::var_os", reason = "inject an environment reader at the process boundary" },
+    { path = "std::env::vars", reason = "inject an environment reader at the process boundary" },
+    { path = "std::env::vars_os", reason = "inject an environment reader at the process boundary" },
     { path = "std::env::set_var", reason = "process-wide env mutation; inject an environment or use a subprocess" },
     { path = "std::env::remove_var", reason = "process-wide env mutation; inject an environment or use a subprocess" },
     { path = "std::env::set_current_dir", reason = "process-wide working directory; pass the directory in or use Command::current_dir" },

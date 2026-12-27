@@ -110,6 +110,10 @@ fn run_in_child(name: &str) -> Result<()> {
 }
 
 /// Runs one case, in this process when it is the child.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the real child marker prevents sandbox execution in the parent harness"
+)]
 fn run_case((name, body): &Case) -> Result<()> {
     if env::var_os(CHILD_MARKER).is_none() {
         return run_in_child(name);

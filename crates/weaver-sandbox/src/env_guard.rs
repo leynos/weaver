@@ -41,6 +41,10 @@ fn set_env_var<K: AsRef<std::ffi::OsStr>, V: AsRef<std::ffi::OsStr>>(key: K, val
 }
 
 /// Removes every variable currently in the process environment.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "restoring the parent requires enumerating the keys left by birdcage"
+)]
 fn clear_environment() {
     for (key, _) in env::vars_os() {
         unset_env_var(&key);
@@ -57,6 +61,10 @@ pub struct EnvGuard {
 impl EnvGuard {
     /// Captures the current environment for later restoration.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the guard must capture the real parent environment before birdcage strips it"
+    )]
     pub fn capture() -> Self {
         Self {
             original: env::vars_os().collect(),
