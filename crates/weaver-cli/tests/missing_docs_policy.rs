@@ -9,7 +9,7 @@
 ///
 /// The list mirrors the `members` array of the workspace manifest; adding a
 /// member without extending this list leaves that member unpinned.
-const MEMBER_MANIFESTS: [(&str, &str); 19] = [
+const MEMBER_MANIFESTS: [(&str, &str); 20] = [
     (
         "weaver-build-util",
         include_str!("../../weaver-build-util/Cargo.toml"),
@@ -28,6 +28,10 @@ const MEMBER_MANIFESTS: [(&str, &str); 19] = [
         include_str!("../../weaver-daemon-types/Cargo.toml"),
     ),
     ("weaver-e2e", include_str!("../../weaver-e2e/Cargo.toml")),
+    (
+        "weaver-framing",
+        include_str!("../../weaver-framing/Cargo.toml"),
+    ),
     (
         "weaver-graph",
         include_str!("../../weaver-graph/Cargo.toml"),
