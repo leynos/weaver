@@ -1491,6 +1491,12 @@ standard I/O:
 3. Plugin stderr is captured for diagnostic logging but is not part of the
    protocol.
 
+The broker, Rope and rust-analyzer accept at most 8 MiB per request and 24 MiB
+per response, counting UTF-8 bytes after JSON escaping, including the final LF
+when present. A final unterminated record is accepted. Only the first line is
+processed. An oversized request cannot run an actuator, and an oversized
+response cannot supply a patch.
+
 File content is passed in-band as part of the request body, so sandboxed
 plugins do not need filesystem access.
 

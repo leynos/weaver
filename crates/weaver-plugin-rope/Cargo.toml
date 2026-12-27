@@ -13,6 +13,8 @@ thiserror.workspace = true
 weaver-plugins = { path = "../weaver-plugins" }
 
 [dev-dependencies]
+proptest.workspace = true
+weaver-plugin-rust-analyzer = { path = "../weaver-plugin-rust-analyzer" }
 anyhow = { workspace = true }
 mockall.workspace = true
 rstest.workspace = true
