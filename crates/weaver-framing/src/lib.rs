@@ -62,13 +62,7 @@ pub fn read_record(
             result => result?,
         };
         if chunk.is_empty() {
-            if bytes.is_empty() {
-                return Ok(None);
-            }
-            return match eof {
-                EofPolicy::AllowPartial => Ok(Some(bytes)),
-                EofPolicy::RequireLf => Err(RecordError::Unterminated),
-            };
+            break;
         }
         let newline = memchr::memchr(b'\n', chunk);
         let prefix = newline
@@ -86,6 +80,11 @@ pub fn read_record(
         if newline.is_some() {
             return Ok(Some(bytes));
         }
+    }
+    match (bytes.is_empty(), eof) {
+        (true, _) => Ok(None),
+        (false, EofPolicy::AllowPartial) => Ok(Some(bytes)),
+        (false, EofPolicy::RequireLf) => Err(RecordError::Unterminated),
     }
 }
 
