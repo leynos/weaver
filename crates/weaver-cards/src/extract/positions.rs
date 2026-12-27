@@ -23,44 +23,38 @@ pub(super) fn position_to_byte(
     line: u32,
     column: u32,
 ) -> Result<usize, CardExtractionError> {
-    if line == 0 || column == 0 {
-        return Err(CardExtractionError::PositionOutOfRange { line, column });
-    }
-
-    let Some((line_start, target_line)) = line_entry(source, line) else {
-        return Err(CardExtractionError::PositionOutOfRange { line, column });
-    };
-    let visible_line = trim_line_ending(target_line);
-    if column as usize > visible_line.chars().count().saturating_add(1) {
-        return Err(CardExtractionError::PositionOutOfRange { line, column });
-    }
-
-    let column_offset = visible_line
-        .char_indices()
-        .nth((column - 1) as usize)
-        .map_or(visible_line.len(), |(offset, _)| offset);
-    Ok(line_start.saturating_add(column_offset))
+    weaver_syntax::scalar_position_offset(source, line, column)
+        .map_err(|_| CardExtractionError::PositionOutOfRange { line, column })
 }
 
-/// Locates the one-based `target_line` in `source`, returning its starting
-/// byte offset and its slice including the trailing line terminator, if any.
-/// Returns `None` when `target_line` exceeds the number of lines present.
-fn line_entry(source: &str, target_line: u32) -> Option<(usize, &str)> {
-    let mut start = 0usize;
-    for (index, line) in source.split_inclusive('\n').enumerate() {
-        if index + 1 == target_line as usize {
-            return Some((start, line));
-        }
-        start = start.saturating_add(line.len());
-    }
-    None
-}
+#[cfg(test)]
+mod tests {
+    //! Check the card adapter's error context and insertion points.
 
-/// Strips a trailing `\r\n` or `\n` line terminator, so column counts match
-/// visible characters rather than including the terminator itself.
-fn trim_line_ending(line: &str) -> &str {
-    let without_newline = line.strip_suffix('\n').unwrap_or(line);
-    without_newline
-        .strip_suffix('\r')
-        .unwrap_or(without_newline)
+    use rstest::rstest;
+
+    use super::{CardExtractionError, position_to_byte};
+
+    #[rstest]
+    #[case("é\r\n🦀x", 2, 2, Some(8))]
+    #[case("\n", 1, 1, Some(0))]
+    #[case("a\rb\r", 1, 4, Some(3))]
+    #[case("a\r", 1, 3, None)]
+    #[case("", 1, 1, None)]
+    #[case("\n", 2, 1, None)]
+    #[case("x", 0, 1, None)]
+    #[case("x", 1, 0, None)]
+    #[case("x", u32::MAX, u32::MAX, None)]
+    fn card_position_preserves_coordinates(
+        #[case] source: &str,
+        #[case] line: u32,
+        #[case] column: u32,
+        #[case] offset: Option<usize>,
+    ) {
+        assert_eq!(
+            position_to_byte(source, line, column),
+            offset.ok_or(CardExtractionError::PositionOutOfRange { line, column }),
+            "card position {line}:{column} in {source:?}"
+        );
+    }
 }

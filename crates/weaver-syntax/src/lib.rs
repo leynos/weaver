@@ -90,6 +90,7 @@ mod parser;
 mod pattern;
 mod position;
 mod rewriter;
+mod scalar_position;
 mod syntactic_lock;
 
 pub use error::SyntaxError;
@@ -98,6 +99,7 @@ pub use matcher::{CapturedNode, CapturedNodes, CapturedValue, MatchResult, Match
 pub use parser::{ParseResult, Parser, SyntaxErrorInfo};
 pub use pattern::{MetaVarKind, MetaVariable, Pattern};
 pub use rewriter::{RewriteResult, RewriteRule, Rewriter};
+pub use scalar_position::{PositionOutOfRange, scalar_position_offset};
 pub use syntactic_lock::{OwnedFile, TreeSitterSyntacticLock, ValidationFailure};
 
 #[cfg(test)]

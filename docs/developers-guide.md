@@ -2761,8 +2761,8 @@ below.
 
 ### 24.1 `positions` (`weaverd/src/dispatch/act/refactor/positions.rs`)
 
-`crates/weaverd/src/dispatch/act/refactor/positions.rs` owns parsing and
-conversion for human source positions.
+`crates/weaverd/src/dispatch/act/refactor/positions.rs` owns parsing and error
+reporting for human source positions.
 
 `LineCol` is the validated domain type for one-indexed line and
 Unicode-character column values.
@@ -2770,17 +2770,46 @@ Unicode-character column values.
 `LINE:COL` values. Both components are one-indexed, and zero values are
 rejected before request construction continues.
 
-`line_col_to_byte_offset` has the signature
-`(content: &str, line: u32, column: u32) -> Result<usize, DispatchError>`. It
-converts a one-indexed line and Unicode character column into a UTF-8 byte
-offset. It iterates source text with `split_inclusive('\n')`, strips LF and
-CRLF endings via `trim_line_ending`, and walks `char_indices` so non-ASCII
-characters resolve to the correct byte boundary.
+The daemon passes the content, line, column and optional file path to
+`line_col_to_byte_offset`. It keeps tracing and path-aware argument errors
+local. Card extraction maps failures to
+`CardExtractionError::PositionOutOfRange`. Both adapters use
+`weaver_syntax::scalar_position_offset` for one-based human coordinates. Keep
+Tree-sitter byte columns and Language Server Protocol (LSP) UTF-16 code units
+separate.
 
-The conversion accepts the column-past-end sentinel used by editor-style
-positions. A column equal to `visible_line.chars().count() + 1` maps to
-`visible_line.len()`, which is the byte offset immediately after the visible
-line content and before any line ending.
+An empty source has no lines. Each LF terminates a line without creating a
+trailing empty line. A CR immediately before LF or at the end of the source is
+hidden. An interior CR counts as one scalar, as do tabs and combining marks.
+The column after the final scalar is an insertion point before the terminator.
+Zero or larger out-of-range coordinates fail.
+
+For example, in `"é\r\n🦀x"`, `1:2` selects byte 2 before CRLF, `2:2` selects
+byte 8 at `x`, and `2:3` selects byte 9 at the end of the source. In `"\n"`,
+only `1:1` is valid and selects byte 0.
+
+The conversion scans preceding lines and the requested scalar prefix without
+allocating an index. A release probe with overflow checks enabled compared the
+previous daemon arithmetic with the shared function. Over seven runs on a busy
+Linux host, 30 lookups at the insertion point of a 1 MiB line of four-byte
+scalars took a median of 43 ms before and 53 ms after. For 1000 lookups of
+column 2 in the last of 500 `"aé\r\n"` lines, the medians were 7.8 ms and 5.0
+ms. Variation exceeded the observed differences. Neither workload establishes a
+need for a persistent index.
+
+The [Kani harness](../proofs/positions/kani.rs) includes the production
+converter directly. It checks symbolic `u32` coordinates on a fixed source with
+an unwind bound of 6. The [Verus lemma](../proofs/positions/verus.rs) relates a
+sequence of successive byte boundaries to the sum of the preceding scalar
+widths. The correspondence assumes Rust's `char_indices` yields each scalar
+start in order and the appended string length supplies the final boundary. The
+lemma does not verify the standard library. Run these checks from the
+repository root with the respective tools and a compatible solver installed.
+
+```sh
+kani proofs/positions/kani.rs
+verus proofs/positions/verus.rs
+```
 
 ### 24.2 `metrics` (`weaverd/src/dispatch/act/refactor/metrics.rs`)
 
