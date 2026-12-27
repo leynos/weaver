@@ -1,6 +1,5 @@
 ---
-source: crates/weaver-syntax/tests/e2e.rs
-assertion_line: 325
+source: crates/weaver-syntax/tests/e2e/snapshots.rs
 expression: "format!(\"{formatted:?}\")"
 ---
 ["test.rs:1:1: syntax error"]

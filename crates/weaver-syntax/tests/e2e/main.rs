@@ -6,7 +6,6 @@
 use std::path::Path;
 
 use rstest::rstest;
-
 use weaver_syntax::{
     ParseResult,
     Parser,
@@ -24,12 +23,15 @@ use weaver_syntax::{
 /// diagnostic context at the call site.
 #[derive(Debug, thiserror::Error)]
 enum E2eError {
+    /// The parser, matcher, or rewriter rejected the fixture.
     #[error(transparent)]
     Syntax(#[from] SyntaxError),
 
+    /// A positive fixture had no matching node.
     #[error("pattern found no match in the source")]
     NoMatch,
 
+    /// A negative fixture unexpectedly passed validation.
     #[error("expected at least one validation failure")]
     NoValidationFailure,
 }
@@ -75,8 +77,15 @@ fn parse_and_compile(
 fn parse_valid_file_succeeds(#[case] language: SupportedLanguage, #[case] source: &str) {
     let result = parse_source(language, source).expect("valid source should parse");
 
-    assert!(!result.has_errors());
-    assert_eq!(result.language(), language);
+    assert!(
+        !result.has_errors(),
+        "valid {language:?} source should parse cleanly"
+    );
+    assert_eq!(
+        result.language(),
+        language,
+        "parser should retain the selected language"
+    );
 }
 
 // =============================================================================
@@ -130,14 +139,18 @@ fn pattern_finds_all_function_definitions() {
     .expect("Rust source and pattern should compile");
     let matches = pattern.find_all(&source);
 
-    assert!(!matches.is_empty(), "Should find function definitions");
+    assert_eq!(matches.len(), 3, "all three functions should match");
 }
 
 #[test]
 fn pattern_captures_metavariables_correctly() {
     with_first_rust_match("fn hello_world() {}", "fn $NAME() {}", |m| {
         let capture = m.capture("NAME").expect("should capture NAME");
-        assert_eq!(capture.text(), "hello_world");
+        assert_eq!(
+            capture.text(),
+            "hello_world",
+            "NAME should capture the function identifier"
+        );
     })
     .expect("pattern should match the source");
 }
@@ -174,8 +187,11 @@ fn rewrite_transforms_code_correctly() {
         .apply(&rule, "fn main() { let x = 42; }")
         .expect("rewrite should apply");
 
-    assert!(result.has_changes());
-    assert!(result.output().contains("const"));
+    assert!(result.has_changes(), "the let binding should be rewritten");
+    assert!(
+        result.output().contains("const"),
+        "the replacement should introduce const"
+    );
 }
 
 #[test]
@@ -185,7 +201,10 @@ fn rewrite_handles_multiple_matches() {
         .apply(&rule, "fn main() { let a = 1; let b = 2; }")
         .expect("rewrite should apply");
 
-    assert!(result.has_changes());
+    assert!(
+        result.has_changes(),
+        "both let bindings should be rewritten"
+    );
     assert_eq!(
         result.num_replacements(),
         2,
@@ -205,7 +224,7 @@ fn syntactic_lock_validates_valid_code() {
         .validate_file(Path::new("main.rs"), "fn main() { println!(\"OK\"); }")
         .expect("valid Rust should validate");
 
-    assert!(failures.is_empty());
+    assert!(failures.is_empty(), "valid Rust should pass validation");
 }
 
 #[test]
@@ -221,7 +240,10 @@ fn syntactic_lock_handles_multiple_languages() {
     let failures = lock
         .validate_files(files)
         .expect("valid sources should validate");
-    assert!(failures.is_empty());
+    assert!(
+        failures.is_empty(),
+        "all supported examples should validate"
+    );
 }
 
 // =============================================================================
@@ -235,9 +257,15 @@ fn syntactic_lock_handles_multiple_languages() {
 fn parse_invalid_file_returns_errors(#[case] language: SupportedLanguage, #[case] source: &str) {
     let result = parse_source(language, source).expect("broken source should still parse");
 
-    assert!(result.has_errors());
+    assert!(
+        result.has_errors(),
+        "invalid {language:?} source should have errors"
+    );
     let errors = result.errors();
-    assert!(!errors.is_empty());
+    assert!(
+        !errors.is_empty(),
+        "a broken parse should include diagnostics"
+    );
 }
 
 // =============================================================================
@@ -249,7 +277,7 @@ fn syntactic_lock_detects_syntax_errors() {
     let lock = TreeSitterSyntacticLock::new();
     let failure = first_validation_failure(&lock, Path::new("broken.rs"), "fn broken() {")
         .expect("broken Rust should report a validation failure");
-    assert!(failure.line >= 1);
+    assert!(failure.line >= 1, "line numbers should be one-based");
 }
 
 #[test]
@@ -259,8 +287,8 @@ fn syntactic_lock_reports_error_location() {
     let code = "fn main() {\n    let x = \n}";
     let failure = first_validation_failure(&lock, Path::new("test.rs"), code)
         .expect("incomplete Rust should report a validation failure");
-    assert!(failure.line >= 1);
-    assert!(failure.column >= 1);
+    assert!(failure.line >= 1, "line numbers should be one-based");
+    assert!(failure.column >= 1, "columns should be one-based");
 }
 
 // =============================================================================
@@ -284,9 +312,12 @@ fn syntactic_lock_skips_unknown_extensions() {
 
 #[test]
 fn language_detection_returns_none_for_unsupported() {
-    assert!(SupportedLanguage::from_extension("json").is_none());
-    assert!(SupportedLanguage::from_extension("md").is_none());
-    assert!(SupportedLanguage::from_extension("toml").is_none());
+    for extension in ["json", "md", "toml"] {
+        assert!(
+            SupportedLanguage::from_extension(extension).is_none(),
+            "{extension} should be unsupported"
+        );
+    }
 }
 
 // =============================================================================
@@ -299,20 +330,23 @@ fn rewrite_rule_rejects_undefined_metavariables() {
         Pattern::compile("fn $NAME() {}", SupportedLanguage::Rust).expect("pattern should compile");
     let result = RewriteRule::new(pattern, "fn $UNDEFINED() {}");
 
-    assert!(result.is_err());
+    assert!(
+        result.is_err(),
+        "undefined replacement variables should be rejected"
+    );
 }
 
 #[test]
 fn pattern_with_no_matches_returns_empty() {
-    let (source, pattern) = parse_and_compile(
-        SupportedLanguage::Rust,
-        "fn main() {}",
-        "struct $NAME {}",
-    )
-    .expect("Rust source and pattern should compile");
+    let (source, pattern) =
+        parse_and_compile(SupportedLanguage::Rust, "fn main() {}", "struct $NAME {}")
+            .expect("Rust source and pattern should compile");
     let matches = pattern.find_all(&source);
 
-    assert!(matches.is_empty());
+    assert!(
+        matches.is_empty(),
+        "a function should not match a struct pattern"
+    );
 }
 
 // =============================================================================
@@ -324,7 +358,7 @@ fn handles_empty_source() {
     let result = parse_source(SupportedLanguage::Rust, "").expect("empty source should parse");
 
     // Empty source should parse without errors
-    assert!(!result.has_errors());
+    assert!(!result.has_errors(), "empty input should parse cleanly");
 }
 
 #[test]
@@ -332,7 +366,7 @@ fn handles_whitespace_only_source() {
     let result =
         parse_source(SupportedLanguage::Rust, "   \n\n   ").expect("blank source should parse");
 
-    assert!(!result.has_errors());
+    assert!(!result.has_errors(), "whitespace should parse cleanly");
 }
 
 #[test]
@@ -345,8 +379,15 @@ fn rewrite_no_match_returns_unchanged() {
     let source = "fn main() {}";
     let result = rewriter.apply(&rule, source).expect("rewrite should apply");
 
-    assert!(!result.has_changes());
-    assert_eq!(result.output(), source);
+    assert!(
+        !result.has_changes(),
+        "a non-matching rewrite should report no changes"
+    );
+    assert_eq!(
+        result.output(),
+        source,
+        "a non-matching rewrite should preserve the source"
+    );
 }
 
 mod snapshots;
