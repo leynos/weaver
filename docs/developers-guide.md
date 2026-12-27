@@ -2790,18 +2790,18 @@ parse and conversion failures plus the argument-validation failures that refuse
 a request before plugin work begins: missing required flags, missing flag
 values, conflicting `--position` and `offset=` arguments, malformed or
 interleaved trailing arguments, unsupported providers, and unsupported
-refactorings. `AtomicRefactorMetrics` is the production implementation; it uses
-private, process-local `AtomicU64` counters. `NullRefactorMetrics` is the
-test-only no-op implementation, and `CountingRefactorMetrics` records
-increments so tests can assert exactly one counter moved per rejection.
+refactorings. Each handler invocation creates a `CountingRefactorMetrics`
+registry. The synchronous parsing and request-building stages share this
+instance. Concurrent requests and unit tests each own their counts.
+`NullRefactorMetrics` is the test-only no-op implementation.
 
 `parse_refactor_args` receives metrics and increments the matching counter at
 each rejection point. `prepare_plugin_request` threads the same metrics into
 rename mapping and increments the conversion-error counter when
 `line_col_to_byte_offset` fails.
 
-Crate-visible accessors expose the current process-local counts for every
-counter. Exporter integration remains pending RFC 0001 and issue `#122`.
+Each increment emits a debug event with the counter name and request-local
+count. RFC 0001 defers exporter integration.
 
 ### 24.3 `arguments` (`weaverd/src/dispatch/act/refactor/arguments/mod.rs`)
 

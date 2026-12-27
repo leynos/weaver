@@ -1,42 +1,47 @@
-//! Production-counter tests for `act refactor` argument validation.
-//!
-//! These tests drive the real `AtomicRefactorMetrics` implementation through
-//! `parse_refactor_args` and assert that each rejection moves exactly one
-//! process-local counter. They share global state, so every case runs serially.
+//! Each invalid request must increment exactly one count in its own registry.
 
 use rstest::rstest;
-use serial_test::serial;
 
 use super::{parse_refactor_args, tests::args};
-use crate::dispatch::act::refactor::{
-    conflicting_position_arguments_count,
-    malformed_trailing_arguments_count,
-    metrics::{AtomicRefactorMetrics, reset_test_counters},
-    missing_flag_value_count,
-    missing_required_flags_count,
-    position_parse_error_count,
-    unsupported_provider_count,
-    unsupported_refactoring_count,
-};
+use crate::dispatch::act::refactor::metrics::CountingRefactorMetrics;
 
-/// A public counter accessor.
-type CounterReader = fn() -> u64;
+/// Reads one counter in the current request.
+type CounterReader = fn(&CountingRefactorMetrics) -> u64;
 
-/// Every production counter and the public accessor that reads it.
-const PRODUCTION_COUNTERS: [(&str, CounterReader); 7] = [
-    ("missing_required_flags", missing_required_flags_count),
-    ("missing_flag_value", missing_flag_value_count),
-    ("position_parse_error", position_parse_error_count),
+/// The production registry must classify each rejection unambiguously.
+const PRODUCTION_COUNTERS: [(&str, CounterReader); 8] = [
+    (
+        "position_conversion_error",
+        CountingRefactorMetrics::position_conversion_errors,
+    ),
+    (
+        "missing_required_flags",
+        CountingRefactorMetrics::missing_required_flags,
+    ),
+    (
+        "missing_flag_value",
+        CountingRefactorMetrics::missing_flag_values,
+    ),
+    (
+        "position_parse_error",
+        CountingRefactorMetrics::position_parse_errors,
+    ),
     (
         "conflicting_position_arguments",
-        conflicting_position_arguments_count,
+        CountingRefactorMetrics::conflicting_position_arguments,
     ),
     (
         "malformed_trailing_arguments",
-        malformed_trailing_arguments_count,
+        CountingRefactorMetrics::malformed_trailing_arguments,
     ),
-    ("unsupported_provider", unsupported_provider_count),
-    ("unsupported_refactoring", unsupported_refactoring_count),
+    (
+        "unsupported_provider",
+        CountingRefactorMetrics::unsupported_providers,
+    ),
+    (
+        "unsupported_refactoring",
+        CountingRefactorMetrics::unsupported_refactorings,
+    ),
 ];
 
 #[rstest]
@@ -101,20 +106,15 @@ const PRODUCTION_COUNTERS: [(&str, CounterReader); 7] = [
     ]),
     "unsupported_refactoring"
 )]
-// FIXME(`#148`): `#[serial]` required until global AtomicU64 metrics statics are
-// replaced with an encapsulated metrics actor or registry.
-#[serial]
 fn production_counters_increment_for_invalid_input(
     #[case] arguments: Vec<String>,
     #[case] expected_name: &str,
 ) {
-    reset_test_counters();
-    let metrics = AtomicRefactorMetrics;
+    let metrics = CountingRefactorMetrics::default();
     let _error = parse_refactor_args(&arguments, &metrics).expect_err("parse should fail");
 
     for (name, read) in PRODUCTION_COUNTERS {
         let expected = u64::from(name == expected_name);
-        assert_eq!(read(), expected, "{name} count");
+        assert_eq!(read(&metrics), expected, "{name} count");
     }
-    reset_test_counters();
 }
