@@ -8,6 +8,7 @@ publish = false
 test-support = []
 
 [dependencies]
+weaver-framing = { path = "../../../issue-535-bounded-record-reader/crates/weaver-framing" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror.workspace = true
@@ -17,6 +18,7 @@ weaver-sandbox = { path = "../weaver-sandbox" }
 [dev-dependencies]
 anyhow = { workspace = true }
 mockall.workspace = true
+proptest.workspace = true
 rstest.workspace = true
 rstest-bdd.workspace = true
 rstest-bdd-macros.workspace = true

@@ -2345,6 +2345,17 @@ test support unless a second CLI BDD module needs this exact contract.
 
 ## 22 Test infrastructure for rename-symbol coverage
 
+The plugin process adapter owns the sandbox child from launch until reap.
+Only `SandboxExecutor` starts this lifecycle. The private child-control seam
+allows real pipe fixtures without spawning Birdcage from a threaded test.
+Each worker owns one blocking pipe and reports once. The owner waits for all
+three successes before polling exit and stops at the first observed failure
+or deadline. Cancellation relies on the OS terminating the sandbox and closing
+all peer descriptors. Birdcage exposes no independently cancellable pipe.
+A failed kill with a surviving child or inherited open descriptors can delay
+the scoped joins. Cleanup diagnostics never replace a primary pipe error.
+Keep the JSONL decoder in the protocol module and stderr preview policy here.
+
 ### 22.1 `test-support` feature (`weaver-plugins`)
 
 The `weaver-plugins` crate exposes shared contract fixtures behind the
