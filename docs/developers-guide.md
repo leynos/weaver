@@ -153,8 +153,8 @@ Some tests start a child `cargo` or `rustc` of their own: the `weaver-docs-gate`
 `compile_time` binaries (`weaver-config`, `weaver-docs-gate`, `weaver-plugins`
 and `weaverd`, each with its own warm-up script) build fixtures; and
 `crates/weaver-cli/tests/compact_build_gate/main.rs` copies the workspace under
-`target/tmp` and runs `cargo check --locked --offline -p weaver-cli` in a fresh
-isolated `CARGO_TARGET_DIR`. Run beside each other they contend for Cargo's
+`target/tmp` and runs `cargo check --locked --offline -p weaver-cli` in a
+dedicated `CARGO_TARGET_DIR`. Run beside each other they contend for Cargo's
 package-cache and build-directory locks, and a cold build then looks like a
 hang. `.config/nextest.toml` therefore puts those binaries in the
 `nested-cargo-builds` test group, which runs one test at a time, and gives them
@@ -206,11 +206,17 @@ trybuild build directory survives across invocations, it also needs a warm-up:
   where it cannot follow an intersection. The script pays for the nested or
   trybuild build once, before any selected test starts, so the timed body finds
   it built.
-- `compact_build_gate` is the exception: every execution creates and removes
-  its own fresh isolated target, so a warm-up execution cannot prepare the
-  timed run's target and would only repeat the cold build. It therefore has no
-  setup script; its 1,800-second override allowance bounds its cold build
-  directly.
+- For `compact_build_gate`, setup runs only the ignored
+  `warm_compact_dependencies` case. It duplicates the pilot in a disposable
+  source copy and checks that validation fails before either output is written.
+  The timed test repeats that check in a new copy, exercises the skill refusals
+  and verifies that Cargo reuses the clean build on an unchanged check. Only
+  these two cases use `BuildCache`. It holds an exclusive file lock on
+  `compact-build-cache-v1/target/isolated` under Cargo's test temporary root.
+  Both cases use the same nested Cargo invocation and separate intermediates
+  directory. The cache keeps dependencies and clears only the two generated
+  files after success and on acquisition, so cancellation cannot supply stale
+  outputs to the next test. A concurrent claimant fails before touching them.
 
 Each warm-up script has its own allowance of 300 seconds per period and
 terminates after three periods. A test in a warm-up that fails makes its script

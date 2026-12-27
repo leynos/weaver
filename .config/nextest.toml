@@ -32,7 +32,7 @@ global-timeout = "35m"
 [test-groups.nested-cargo-builds]
 # These tests start a child `cargo` or `rustc` of their own: the trybuild
 # suites, a downstream-crate build, the manifest renderer example, and the
-# fresh-target build-script gate. Each pays for Cargo's package-cache and
+# isolated build-script gate. Each pays for Cargo's package-cache and
 # build-directory locks and for compiler work inside its own allowance, so run
 # beside each other they block on the same locks and a cold build looks like a
 # hang. One at a time, each is bounded by its own work.
@@ -55,7 +55,7 @@ slow-timeout = { period = "120s", terminate-after = 5 }
 
 [[profile.default.overrides]]
 # `compact_build_gate` copies the workspace and runs nested Cargo checks in
-# a fresh isolated target every time. It measured 93.5 s on CI with a warm
+# an isolated target with prewarmed dependencies. It measured 93.5 s on CI with a warm
 # compiler cache and 1,408 s locally under shared admission contention, so it
 # gets fifteen 120-second periods (1,800 s) rather than the group's 600 s. The
 # test bounds all nested checks and setup with a 29-minute deadline,
@@ -64,10 +64,11 @@ filter = 'binary(=compact_build_gate)'
 test-group = "nested-cargo-builds"
 slow-timeout = { period = "120s", terminate-after = 15 }
 
-# `compact_build_gate` intentionally has no setup script: it creates and
-# removes a fresh isolated target on every run, so a warm-up execution cannot
-# prepare the timed run's target and would only repeat the cold build. Its
-# override allowance above bounds that build directly.
+# The compact setup runs the duplicated-pilot refusal in a disposable
+# source copy. Only its locked dependency cache survives into the timed case.
+[scripts.setup.warm-compact-build]
+command = ["cargo", "test", "--frozen", "--all-features", "-p", "weaver-cli", "--test", "compact_build_gate", "--", "--ignored", "--exact", "warm_compact_dependencies"]
+slow-timeout = { period = "300s", terminate-after = 3 }
 
 # Every test binary selected below compiles something in a nested cargo or
 # trybuild build inside its own timed body. If nothing has filled those build
@@ -152,3 +153,7 @@ setup = "warm-cli-docs-policy"
 [[profile.default.scripts]]
 filter = 'binary_id(=weaverd::compile_time)'
 setup = "warm-weaverd-compile"
+
+[[profile.default.scripts]]
+filter = 'binary_id(=weaver-cli::compact_build_gate)'
+setup = "warm-compact-build"
