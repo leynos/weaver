@@ -178,3 +178,18 @@ fn ensure_server_error(world: &RefCell<TestWorld>, operation: HostOperation) -> 
     );
     Ok(())
 }
+
+#[then("rust initialised exactly once")]
+fn then_initialised_once(world: &RefCell<TestWorld>) -> Result<()> {
+    let borrow = world.borrow();
+    let calls = borrow.calls(Language::Rust).context("missing Rust calls")?;
+    ensure!(
+        calls
+            .iter()
+            .filter(|&&kind| kind == CallKind::Initialise)
+            .count()
+            == 1,
+        "expected one Rust initialisation, got {calls:?}"
+    );
+    Ok(())
+}

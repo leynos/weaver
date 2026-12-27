@@ -16,9 +16,12 @@ Feature: LSP host core routing
     When rust opens a document
     And rust changes a document
     And rust closes a document
+    And rust handles a definition request
     Then rust recorded a did open call
     And rust recorded a did change call
     And rust recorded a did close call
+    And rust recorded a definition call
+    And rust initialised exactly once
 
   Scenario: Deny override blocks unsupported capability
     Given a python server missing references

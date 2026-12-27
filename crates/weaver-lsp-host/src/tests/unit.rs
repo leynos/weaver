@@ -311,7 +311,7 @@ fn calls_initialise_before_document_sync() -> Result<(), String> {
 }
 
 /// Builds a host with `server` registered as the Rust language server.
-fn host_with_rust_server(
+pub(super) fn host_with_rust_server(
     server: impl LanguageServer + 'static,
 ) -> Result<crate::LspHost, LspHostError> {
     let mut host = crate::LspHost::new(CapabilityMatrix::default());
@@ -321,7 +321,9 @@ fn host_with_rust_server(
 
 /// Reads the language and operation out of a host server error, if that is
 /// what the outcome holds.
-fn server_error_context<T>(outcome: &Result<T, LspHostError>) -> Option<(Language, HostOperation)> {
+pub(super) fn server_error_context<T>(
+    outcome: &Result<T, LspHostError>,
+) -> Option<(Language, HostOperation)> {
     match outcome {
         Err(LspHostError::Server {
             language,
