@@ -18,14 +18,12 @@ use std::{
     time::{Duration, Instant},
 };
 
+use weaver_framing::lsp::{self, FrameError};
+
 use super::{
     clock::{Clock, Deadline, SystemClock},
     error::TransportError,
 };
-
-mod framing;
-
-use framing::{read_content_length, write_framed};
 
 /// How long to wait for a language server to answer before giving up on it.
 ///
@@ -98,7 +96,7 @@ impl StdioTransport {
     ///
     /// Returns `TransportError::Io` if writing to the process fails.
     pub fn send(&mut self, message: &[u8]) -> Result<(), TransportError> {
-        write_framed(&mut self.writer, message)
+        lsp::write_frame(&mut self.writer, message).map_err(TransportError::Io)
     }
 
     /// Receives the next LSP-framed message, waiting until `deadline` at most.
@@ -136,17 +134,18 @@ fn forward_frames<R: BufRead>(mut reader: R, sender: &Sender<Result<Vec<u8>, Tra
 
 /// Reads one complete LSP frame (headers, then exactly `Content-Length` bytes).
 fn read_frame<R: BufRead>(reader: &mut R) -> Result<Vec<u8>, TransportError> {
-    let content_length = read_content_length(reader)?;
-    let mut content = vec![0u8; content_length];
-    reader.read_exact(&mut content)?;
-    Ok(content)
+    lsp::read_frame(reader).map_err(|error| match error {
+        FrameError::Io(source) => TransportError::Io(source),
+        FrameError::MissingLength => TransportError::MissingContentLength,
+        FrameError::InvalidHeader => TransportError::InvalidHeader,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     //! Unit tests for LSP transport layer and message framing.
 
-    use std::io::{Cursor, Read};
+    use std::io::Cursor;
 
     use rstest::rstest;
 
@@ -174,17 +173,24 @@ mod tests {
         }
 
         fn send(&mut self, message: &[u8]) -> Result<(), TransportError> {
-            write_framed(&mut self.write_buffer, message)
+            lsp::write_frame(&mut self.write_buffer, message).map_err(TransportError::Io)
         }
 
         fn receive(&mut self) -> Result<Vec<u8>, TransportError> {
-            let content_length = read_content_length(&mut self.read_buffer)?;
-            let mut content = vec![0u8; content_length];
-            self.read_buffer.read_exact(&mut content)?;
-            Ok(content)
+            read_frame(&mut self.read_buffer)
         }
 
         fn written_bytes(&self) -> &[u8] { &self.write_buffer }
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn host_preserves_raw_bytes(payload in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..256)) {
+            let mut transport = MockTransport::new();
+            transport.send(&payload)?;
+            let mut input = transport.written_bytes();
+            proptest::prop_assert_eq!(read_frame(&mut input)?, payload);
+        }
     }
 
     #[rstest]

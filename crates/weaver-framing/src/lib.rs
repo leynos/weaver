@@ -31,6 +31,7 @@ pub enum RecordError {
 }
 
 mod admission;
+pub mod lsp;
 pub use admission::admitted_size;
 
 /// Reads through the first LF, counting and retaining its byte. Clean EOF is
