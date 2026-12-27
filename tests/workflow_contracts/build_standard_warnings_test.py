@@ -11,6 +11,7 @@ Run via ``make test-workflow-contracts``.
 from __future__ import annotations
 
 import re
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -62,6 +63,11 @@ def test_rustdoc_and_clippy_deny_warnings_by_default() -> None:
     lines = _cargo_lines("lint")
     docs = [line for line in lines if " doc " in line]
     clippy = [line for line in lines if " clippy " in line]
+    for line in docs + clippy:
+        cargo_args = shlex.split(line.partition(" -- ")[0])
+        assert {"--workspace", "--all-features"}.issubset(cargo_args), line
+        if line in clippy:
+            assert "--all-targets" in cargo_args, line
     assert docs, "`make lint` runs no cargo doc"
     assert all(re.search(r'RUSTDOCFLAGS="[^"]*-D warnings', line) for line in docs), (
         docs

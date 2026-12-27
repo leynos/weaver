@@ -254,6 +254,12 @@ that drops the opt-in to keep a local table falls outside the policy entirely.
 
 ### 4.1 Effective level of each table entry
 
+Run `make lint` for the complete gate. Its Rust stages are also available as
+`make lint-rustdoc`, `make lint-clippy`, and `make lint-whitaker`. All three
+check the workspace with all features enabled. Clippy and Whitaker include all
+targets. The workspace declares Kani’s proof configuration explicitly so that
+`unexpected_cfgs` catches misspellings under `-D warnings`.
+
 Cargo passes table entries to the compiler as command-line flags, so a `deny`
 in the table behaves exactly like `-D <lint>` and a later `-D warnings` cannot
 relax it. Two entries deserve a note because their enforcement is easy to

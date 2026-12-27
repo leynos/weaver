@@ -8,9 +8,14 @@ experimental = ["macro_aware_cognitive_complexity"]
 [macro_aware_cognitive_complexity]
 max_complexity = 9
 
-# Crates excluded from the no_std_fs_operations lint because they legitimately
-# require std::fs access:
-# - weaver_sandbox: provides filesystem isolation and sandboxing capabilities
-# - weaver_config: performs configuration file I/O operations
+# Runtime directory creation and socket ownership checks precede capability
+# acquisition. The sandbox resolves policy paths and reads Linux process
+# status before confinement. Its fixtures create the paths under test.
 [no_std_fs_operations]
-excluded_crates = ["weaver_sandbox", "weaver_config"]
+excluded_paths = [
+    "weaver_config::runtime",
+    "weaver_config::socket::preparation",
+    "weaver_sandbox::runtime",
+    "weaver_sandbox::sandbox",
+    "weaver_sandbox::unit_tests",
+]

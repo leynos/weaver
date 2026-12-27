@@ -101,9 +101,17 @@ test-workflow-contracts: ## Validate workflow caller and runner-placement contra
 target/%/$(TARGET): ## Build binary in debug or release mode
 	$(if $(filter release,$*),$(RELEASE_RUSTFLAGS),$(DEBUG_RUSTFLAGS)) $(CARGO) build $(BUILD_JOBS) $(if $(filter release,$*),--release) --bin $(TARGET)
 
-lint: ## Run Clippy with warnings denied
-	RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(RUST_FLAGS) $(STANDARD_RUSTFLAGS)" RUSTDOCFLAGS="$(RUSTDOC_FLAGS)" $(CARGO) doc --no-deps --workspace
+.PHONY: lint-rustdoc lint-clippy lint-whitaker
+.NOTPARALLEL: lint
+lint: lint-rustdoc lint-clippy lint-whitaker ## Check documentation and code across the workspace
+
+lint-rustdoc: ## Check all feature-gated documentation
+	RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(RUST_FLAGS) $(STANDARD_RUSTFLAGS)" RUSTDOCFLAGS="$(RUSTDOC_FLAGS)" $(CARGO) doc --no-deps --workspace --all-features
+
+lint-clippy: ## Check all workspace targets and features
 	RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(RUST_FLAGS) $(STANDARD_RUSTFLAGS)" $(CARGO) clippy $(CLIPPY_FLAGS)
+
+lint-whitaker: ## Run the Whitaker suite across all workspace targets and features
 	PATH="$(USER_BIN_PATH):$(PATH)" RUSTFLAGS="-D warnings" $(WHITAKER) --all -- $(CARGO_FLAGS)
 
 typecheck: ## Type-check without building
