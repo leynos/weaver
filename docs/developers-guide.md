@@ -2347,23 +2347,23 @@ test support unless a second CLI BDD module needs this exact contract.
 
 The broker and both rename plugins share `weaver_plugins::protocol::codec`.
 Only this module frames plugin JSONL, using `weaver-framing` for admission
-before appending or publishing a record. The 8 MiB request budget allows
-a 1 MiB source even with six-byte JSON control escapes plus metadata. A
-search/replace patch carries both old and new content, so the 24 MiB
-response budget allows two request-sized sections plus another for growth
-and markers. Larger expansions can still fail. These limits apply to encoded
-records, independently of stderr retention and language server framing.
+before appending or publishing a record. The 8 MiB request budget allows a 1
+MiB source even with six-byte JSON control escapes plus metadata. A
+search/replace patch carries both old and new content, so the 24 MiB response
+budget allows two request-sized sections plus another for growth and markers.
+Larger expansions can still fail. These limits apply to encoded records,
+independently of stderr retention and language server framing.
 
-The plugin process adapter owns the sandbox child from launch until reap.
-Only `SandboxExecutor` starts this lifecycle. The private child-control seam
-allows real pipe fixtures without spawning Birdcage from a threaded test.
-Each worker owns one blocking pipe and reports once. The owner waits for all
-three successes before polling exit and stops at the first observed failure
-or deadline. Cancellation relies on the OS terminating the sandbox and closing
-all peer descriptors. Birdcage exposes no independently cancellable pipe.
-A failed kill with a surviving child or inherited open descriptors can delay
-the scoped joins. Cleanup diagnostics never replace a primary pipe error.
-Keep the JSONL decoder in the protocol module and stderr preview policy here.
+The plugin process adapter owns the sandbox child from launch until reap. Only
+`SandboxExecutor` starts this lifecycle. The private child-control seam allows
+real pipe fixtures without spawning Birdcage from a threaded test. Each worker
+owns one blocking pipe and reports once. The owner waits for all three
+successes before polling exit and stops at the first observed failure or
+deadline. Cancellation relies on the OS terminating the sandbox and closing all
+peer descriptors. Birdcage exposes no independently cancellable pipe. A failed
+kill with a surviving child or inherited open descriptors can delay the scoped
+joins. Cleanup diagnostics never replace a primary pipe error. Keep the JSONL
+decoder in the protocol module and stderr preview policy here.
 
 ### 22.1 `test-support` feature (`weaver-plugins`)
 

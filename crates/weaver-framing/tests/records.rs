@@ -45,8 +45,11 @@ proptest! {
         for expected in data.split_inclusive(|byte| *byte == b'\n') {
             let actual = read_record(&mut reader, limit, policy);
             if expected.len() > limit {
-                prop_assert!(matches!(actual, Err(RecordError::TooLarge {size, limit: ceiling})
-                    if size > limit && size <= expected.len() && ceiling == limit), "wrong refusal");
+                let Err(RecordError::TooLarge { size, limit: ceiling }) = actual else {
+                    return Err(TestCaseError::fail("expected an oversized record refusal"));
+                };
+                prop_assert_eq!(ceiling, limit);
+                prop_assert!(size > limit && size <= expected.len());
                 return Ok(());
             }
             if strict && !expected.ends_with(b"\n") {
