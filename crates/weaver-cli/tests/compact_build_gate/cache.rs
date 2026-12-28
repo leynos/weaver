@@ -104,4 +104,59 @@ mod tests {
         ensure!(dir.read("dependency")? == b"warm", "a dependency was lost");
         Ok(())
     }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::test_runner::Config::with_cases(24))]
+        #[test]
+        fn cache_transitions_preserve_dependencies_and_clear_outputs(
+            operations in proptest::collection::vec((0_u8..5, proptest::num::u8::ANY), 1..40),
+        ) {
+            let parent = isolated_temp_dir().map_err(|error| proptest::test_runner::TestCaseError::fail(error.to_string()))?;
+            let mut owner = Some(BuildCache::acquire(parent.path()).map_err(|error| proptest::test_runner::TestCaseError::fail(error.to_string()))?);
+            let target = owner.as_ref().expect("initial owner").target.clone();
+            let directory = Dir::open_ambient_dir(&target, ambient_authority())?;
+            let mut dependency = None;
+            let mut outputs = [false; 2];
+            for (operation, value) in operations {
+                match operation {
+                    0 => {
+                        if owner.is_some() {
+                            proptest::prop_assert!(BuildCache::acquire(parent.path()).is_err());
+                        } else {
+                            owner = Some(BuildCache::acquire(parent.path()).map_err(|error| proptest::test_runner::TestCaseError::fail(error.to_string()))?);
+                            outputs = [false; 2];
+                        }
+                    }
+                    1 => { owner = None; }
+                    2 => {
+                        directory.write("dependency", [value])?;
+                        dependency = Some(value);
+                    }
+                    3 => {
+                        directory.write(AGENT_CONTEXT_FILE, b"stale")?;
+                        outputs[0] = true;
+                    }
+                    _ => {
+                        directory.write(MANUAL_PAGE_FILE, b"stale")?;
+                        outputs[1] = true;
+                    }
+                }
+                if owner.is_some() {
+                    proptest::prop_assert!(BuildCache::acquire(parent.path()).is_err());
+                }
+                for (name, present) in [AGENT_CONTEXT_FILE, MANUAL_PAGE_FILE].into_iter().zip(outputs) {
+                    proptest::prop_assert_eq!(directory.exists(name), present);
+                }
+                if let Some(expected_byte) = dependency {
+                    proptest::prop_assert_eq!(directory.read("dependency")?, vec![expected_byte]);
+                }
+            }
+            drop(owner);
+            let next = BuildCache::acquire(parent.path()).map_err(|error| proptest::test_runner::TestCaseError::fail(error.to_string()))?;
+            proptest::prop_assert!(generated_outputs(&next.target).map_err(|error| proptest::test_runner::TestCaseError::fail(error.to_string()))?.is_empty());
+            if let Some(expected_byte) = dependency {
+                proptest::prop_assert_eq!(directory.read("dependency")?, vec![expected_byte]);
+            }
+        }
+    }
 }

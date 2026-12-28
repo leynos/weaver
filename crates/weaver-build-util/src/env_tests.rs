@@ -65,7 +65,7 @@ fn an_unusable_epoch_gives_the_fallback_date_and_a_warning() {
 }
 
 #[test]
-fn a_target_ancestor_does_not_redirect_a_manual_page() {
+fn out_dir_is_preserved_with_a_target_ancestor() {
     const OUTPUT: &str = "/cache/target/isolated/intermediates/debug/build/weaver-cli-abc/out";
     let mut warnings = Vec::new();
 
