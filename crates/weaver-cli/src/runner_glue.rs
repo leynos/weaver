@@ -341,10 +341,15 @@ mod tests {
 
     proptest! {
         #[test]
-        fn escaped_patch_has_exact_wire_size(repeats in 1usize..256, pad in any::<bool>()) {
+        fn escaped_patch_reports_the_first_exceeded_limit(repeats in 1usize..256, pad in any::<bool>()) {
             let prefix = if pad { "x".repeat(max_patch_bytes_usize() - 512) } else { String::new() };
             let patch = prefix + &"\n\t\"\\\0é".repeat(repeats);
-            let expected = request_jsonl_len(&CommandRequest::with_patch(apply_patch_invocation(), patch.clone()));
+            // The input guard reads one excess byte and never invokes the encoder.
+            let expected = if patch.len() > max_patch_bytes_usize() {
+                max_patch_bytes_usize() + 1
+            } else {
+                request_jsonl_len(&CommandRequest::with_patch(apply_patch_invocation(), patch.clone()))
+            };
             match build_request(apply_patch_invocation(), &mut patch.as_bytes()) {
                 Ok(bytes) => {
                     prop_assert!(expected <= max_patch_bytes_usize());
