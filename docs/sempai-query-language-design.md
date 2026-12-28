@@ -79,7 +79,7 @@ Table 1 describes the proposed crates.
 | ------------------------ | ----------------- | ------------------------------------------------------------------ | ---------- |
 | `crates/sempai`          | `sempai`          | Facade crate, stable API                                           | Yes        |
 | `crates/sempai-core`     | `sempai_core`     | Data model, diagnostics, planning intermediate representation (IR) | Yes        |
-| `crates/sempai-yaml`     | `sempai_yaml`     | YAML rule parsing via saphyr                                       | Yes        |
+| `crates/sempai-yaml`     | `sempai_yaml`     | YAML rule parsing via serde-saphyr                                 | Yes        |
 | `crates/sempai-dsl`      | `sempai_dsl`      | One-liner domain-specific language (DSL) parsing via Chumsky       | Yes        |
 | `crates/sempai-ts`       | `sempai_ts`       | Tree-sitter backend + matcher                                      | Yes        |
 | `crates/sempai-fixtures` | `sempai_fixtures` | Test corpora + helper macros                                       | No         |
@@ -98,7 +98,7 @@ execution against a Tree-sitter parse tree, producing matches and captures.
 
 ```mermaid
 flowchart LR
-  A[Rule file YAML\nSemgrep legacy or v2] --> B[sempai_yaml\nsaphyr + serde-saphyr]
+  A[Rule file YAML\nSemgrep legacy or v2] --> B[sempai_yaml\nserde-saphyr]
   A2[One-liner DSL] --> B2[sempai_dsl\nlogos + chumsky]
   B --> C[sempai_core\nNormalise to Formula]
   B2 --> C
@@ -386,8 +386,22 @@ The one-liner Pratt binding powers must follow the provided table.[^3]
 
 ### YAML parser stack
 
-- `saphyr` parses YAML into a value model with location info.
-- `serde-saphyr` deserializes to Rust structs.
+- `parse_rule_file` owns admission for direct callers and
+  `Engine::compile_yaml`. It rejects sources over 4 MiB before a single
+  `serde-saphyr` deserialization. The parser limits nesting to 64 levels, work
+  to 500,000 events and 250,000 nodes, and scalar text to 4 MiB. Up to 1,024
+  anchors and 4,096 aliases may reference at most 50,000 recorded anchor events
+  and 4 MiB of recorded data.
+- The parser's private `SourceMap` validates byte ranges from that same parse.
+  Each rule carries its own location through deserialization, so a missing
+  location cannot shift subsequent rules. An unavailable range falls back to
+  the sequence and then the document.
+- In `serde-saphyr` 2.2.0, `deserialize_yaml_spanned` takes the opening event
+  location before consuming a mapping. It never observes the closing mark.
+  After successful decoding only, a private `granit-parser` cursor supplies
+  closing marks in ordinal order, with the same event and depth limits. It
+  retains no tree, expands no aliases, and stops on scanner disagreement. Both
+  traversals use the same scanner and native UTF-8 byte offsets.
 - A custom deserialization layer handles:
 
   - Union shapes (string vs object).
@@ -399,6 +413,21 @@ boundary. Search-mode legacy principals and v2 `match` principals are decoded
 into typed Rust enums, while extract, join, and taint mode-specific bodies are
 preserved for later semantic handling without forcing execution semantics into
 the parser stage.
+
+The command `kani verification/yaml_bounds.rs` exercises the production
+decisions for admission, range construction, and ordinal advancement. The
+loop-free harnesses cover all machine-sized lengths and 32-bit offsets and each
+structural step at depths zero through 64. They trust the scanner to classify
+events and provide positions. Generated Unicode and CRLF inputs check the
+resulting ranges against offsets captured while writing the input.
+
+A single unoptimized Linux run of `parse_rule_file` on unanchored flow mappings
+with no URI took 806 µs for one rule (85 bytes) and 198 ms for 1,000 rules
+(79,897 bytes). Each input used one semantic decode and one location cursor.
+The retained inline rule spans occupied 32 and 32,000 bytes respectively,
+measured with `size_of_val`. This excludes temporary scanner storage and the
+rest of the rule model. These observations establish a baseline for comparison,
+without promising an elapsed time.
 
 ### Rule model
 

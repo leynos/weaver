@@ -15,9 +15,8 @@ use serde_saphyr::Spanned;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RawRuleFile {
-    /// Rules in document order; the index is used to report a rule's position
-    /// when no span is available.
-    pub(crate) rules: Vec<RawRule>,
+    /// Preserve sequence and rule locations alongside their decoded values.
+    pub(crate) rules: Spanned<Vec<Spanned<RawRule>>>,
 }
 /// A single entry of `rules`, captured before semantic validation. Every field
 /// is optional so omissions surface as span-carrying diagnostics rather than

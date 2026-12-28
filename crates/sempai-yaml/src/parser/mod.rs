@@ -1,7 +1,10 @@
 //! Parser entrypoints and rule construction logic.
 
+pub(crate) mod bounds;
 mod builders;
+mod locations;
 
+use bounds::{DEPTH_LIMIT, SOURCE_LIMIT, admitted_size};
 use sempai_core::{DiagnosticCode, DiagnosticReport, SourceSpan};
 
 use self::builders::{build_extract_rule, build_join_rule, build_search_rule, build_taint_rule};
@@ -11,6 +14,30 @@ use crate::{
     source_map::SourceMap,
 };
 
+/// Both the semantic parser and the location cursor stop at this event count.
+pub(super) const EVENT_LIMIT: usize = 500_000;
+
+#[cfg(test)]
+mod budget_tests;
+
+/// The semantic decoder and its tests share the same explicit native limits.
+fn parser_options() -> serde_saphyr::Options {
+    serde_saphyr::options! {
+        budget: serde_saphyr::budget! {
+            max_depth: DEPTH_LIMIT,
+            flow_nesting_limit: DEPTH_LIMIT,
+            max_documents: 1,
+            max_events: EVENT_LIMIT,
+            max_nodes: 250_000,
+            max_total_scalar_bytes: SOURCE_LIMIT,
+            max_anchors: 1024,
+            max_aliases: 4096,
+            max_recorded_anchor_events: 50_000,
+            max_recorded_anchor_bytes: SOURCE_LIMIT,
+        },
+    }
+}
+
 /// Parses a Semgrep-compatible YAML rule file.
 ///
 /// # Errors
@@ -18,14 +45,30 @@ use crate::{
 /// Returns a structured [`DiagnosticReport`] when the YAML text is malformed
 /// or the deserialized shape does not match the supported rule schema.
 pub fn parse_rule_file(yaml: &str, source_uri: Option<&str>) -> Result<RuleFile, DiagnosticReport> {
-    let source_map = SourceMap::parse(yaml, source_uri.map(ToOwned::to_owned));
-    let raw: RawRuleFile =
-        serde_saphyr::from_str(yaml).map_err(|error| diagnostic_from_serde(&error, &source_map))?;
+    let size = admitted_size(yaml.len()).ok_or_else(|| {
+        DiagnosticReport::parser_error(
+            DiagnosticCode::ESempaiYamlParse,
+            format!("YAML source exceeds {SOURCE_LIMIT} bytes"),
+            Some(SourceSpan::new(0, 0, source_uri.map(ToOwned::to_owned))),
+            vec![],
+        )
+    })?;
+    let source_map = SourceMap::new(size, source_uri);
+    let raw: RawRuleFile = serde_saphyr::from_str_with_options(yaml, parser_options())
+        .map_err(|error| diagnostic_from_serde(&error, &source_map))?;
+    let sequence_span = source_map.span_from_location(Some(raw.rules.referenced));
+    let mut ends = locations::mapping_ends(yaml);
     let rules = raw
         .rules
+        .value
         .into_iter()
-        .enumerate()
-        .map(|(index, raw_rule)| build_rule(raw_rule, index, &source_map))
+        .map(|rule| {
+            let span = source_map
+                .rule_location(rule.referenced, ends.next())
+                .or_else(|| sequence_span.clone())
+                .unwrap_or_else(|| source_map.root_span());
+            build_rule(rule.value, span, &source_map)
+        })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(RuleFile::new(rules))
 }
@@ -159,20 +202,12 @@ fn require<T: Clone>(
 }
 
 /// Converts one deserialized rule into its validated form.
-///
-/// `index` selects this rule's span from `source_map`, falling back to the
-/// `rules` sequence and then the document root so a diagnostic always has some
-/// location to blame.
 fn build_rule(
     raw: RawRule,
-    index: usize,
+    span: SourceSpan,
     source_map: &SourceMap,
 ) -> Result<Rule, DiagnosticReport> {
-    let rule_span = source_map
-        .rule_span(index)
-        .cloned()
-        .or_else(|| source_map.rules_span().cloned())
-        .or_else(|| source_map.root_span().cloned());
+    let rule_span = Some(span);
     let id = require(
         raw.id.clone(),
         "id",
@@ -230,8 +265,7 @@ fn build_rule(
 fn diagnostic_from_serde(error: &serde_saphyr::Error, source_map: &SourceMap) -> DiagnosticReport {
     let span = source_map
         .span_from_location(error.location())
-        .or_else(|| source_map.rules_span().cloned())
-        .or_else(|| source_map.root_span().cloned());
+        .or_else(|| Some(source_map.root_span()));
     let code = if is_schema_error(error) {
         DiagnosticCode::ESempaiSchemaInvalid
     } else {
