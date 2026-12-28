@@ -147,69 +147,6 @@ fn push_source_date_warning(warnings: &mut Vec<String>, error: &SourceDateError)
     }
 }
 
-/// Derive the workspace target directory from `OUT_DIR`.
-///
-/// `OUT_DIR` structure varies based on build type:
-/// - Native:      `{workspace}/target/{profile}/build/{crate}-{hash}/out`
-/// - Cross-build: `{workspace}/target/{target}/{profile}/build/{crate}-{hash}/out`
-///
-/// We find the `target` directory by searching up the path for a component named "target".
-///
-/// # Examples
-/// ```
-/// use weaver_build_util::workspace_target_dir;
-///
-/// let out_dir =
-///     camino::Utf8Path::new("/tmp/workspace/target/release/build/weaver-cli-abc123/out");
-///
-/// let target_dir = workspace_target_dir(out_dir).expect("target directory not found");
-///
-/// assert!(target_dir.as_path().ends_with("target"));
-/// ```
-#[must_use]
-pub fn workspace_target_dir(out_dir: &Utf8Path) -> Option<Utf8PathBuf> {
-    // Walk up the path until we find a directory named "target".
-    let mut current = out_dir;
-    while let Some(parent) = current.parent() {
-        if current.file_name() == Some("target") {
-            return Some(current.to_path_buf());
-        }
-        current = parent;
-    }
-    None
-}
-
-/// Compute the target directory for generated man pages based on TARGET and PROFILE.
-///
-/// # Examples
-/// ```
-/// use weaver_build_util::out_dir_for_target_profile;
-///
-/// let out_dir = camino::Utf8Path::new(
-///     "/tmp/workspace/target/aarch64-unknown-linux-gnu/release/build/weaver-cli-abc123/out",
-/// );
-///
-/// let generated =
-///     out_dir_for_target_profile("aarch64-unknown-linux-gnu", "release", Some(out_dir));
-///
-/// assert!(
-///     generated
-///         .as_path()
-///         .ends_with("generated-man/aarch64-unknown-linux-gnu/release")
-/// );
-/// ```
-pub fn out_dir_for_target_profile(
-    target: &str,
-    profile: &str,
-    out_dir: Option<&Utf8Path>,
-) -> Utf8PathBuf {
-    // Use workspace target directory if available, otherwise fall back to relative path.
-    let base = out_dir
-        .and_then(workspace_target_dir)
-        .unwrap_or_else(|| Utf8PathBuf::from("target"));
-    base.join(format!("generated-man/{target}/{profile}"))
-}
-
 /// Creates a directory and all its parents using capability-based filesystem operations.
 fn create_dir_all_cap(base: &Dir, path: &Utf8Path) -> io::Result<()> {
     let mut current_path = Utf8PathBuf::new();
@@ -359,7 +296,8 @@ mod tests {
         let temp_dir = tempfile::tempdir().expect("tempdir");
         let temp_path =
             Utf8PathBuf::from_path_buf(temp_dir.path().to_path_buf()).expect("utf-8 tempdir");
-        let nested_dir = temp_path.join("target/generated-man/test-target/debug");
+        let nested_dir =
+            temp_path.join("target/isolated/intermediates/debug/build/weaver-cli-abc/out");
         let temp_dir_handle =
             Dir::open_ambient_dir(&temp_path, cap_std::ambient_authority()).expect("open tempdir");
         let existing_output_path = nested_dir.join("weaver.1");

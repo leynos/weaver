@@ -61,8 +61,11 @@ pub(super) fn run_cargo_check(
     let mut command = nested_command(env!("CARGO"));
     command
         .args(["check", "--locked", "--offline", "-p", "weaver-cli"])
+        .arg("--message-format=json-render-diagnostics")
         .current_dir(workspace)
-        .env("CARGO_TARGET_DIR", target_dir);
+        .env("CARGO_TARGET_DIR", target_dir)
+        // Keep the copied workspace independent of outer build overrides.
+        .env("CARGO_BUILD_BUILD_DIR", target_dir.join("intermediates"));
     run_before_deadline(&mut command, deadline, CommandLabel::CargoCheck)
 }
 

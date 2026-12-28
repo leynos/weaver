@@ -290,27 +290,11 @@ fn assert_token_sequence<const N: usize>(text: &str, expected: [&str; N]) {
 fn generated_man_page_contains_all_shared_config_flags() {
     use cap_std::{ambient_authority, fs::Dir};
 
-    let workspace_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("crates parent")
-        .parent()
-        .expect("workspace root")
-        .to_path_buf();
-    let workspace =
-        Dir::open_ambient_dir(&workspace_root, ambient_authority()).expect("open workspace root");
-    let target = format!("{}-unknown-linux-gnu", std::env::consts::ARCH);
-    let man_pages = ["debug", "release"]
-        .map(|profile| format!("target/generated-man/{target}/{profile}/weaver.1"));
-
-    let man_page = man_pages.iter().find_map(|path| {
-        workspace
-            .read_to_string(path)
-            .ok()
-            .map(|contents| (path, contents))
-    });
-    let Some((man_page_path, content)) = man_page else {
-        panic!("generated man page weaver.1 not found for target {target}");
-    };
+    let output = env!("OUT_DIR");
+    let man_page_path = concat!(env!("OUT_DIR"), "/weaver.1");
+    let content = Dir::open_ambient_dir(output, ambient_authority())
+        .and_then(|dir| dir.read_to_string("weaver.1"))
+        .unwrap_or_else(|error| panic!("cannot read {man_page_path}: {error}"));
 
     for flag in EXPECTED_SHARED_CONFIG_HELP_FLAGS {
         let flag_name = flag.split_whitespace().next().expect("flag has name");

@@ -40,6 +40,7 @@ weaver-build-util = { path = "../weaver-build-util" }
 weaver-config = { path = "../weaver-config", features = ["cli"] }
 
 [dev-dependencies]
+fs4 = "1.1.1"
 mockable = { workspace = true, features = ["mock"] }
 anyhow = { workspace = true }
 camino = { workspace = true }

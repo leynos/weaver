@@ -3390,6 +3390,7 @@ dependencies = [
  "clap",
  "clap_mangen",
  "fluent-syntax",
+ "fs4",
  "googletest",
  "insta",
  "libc",

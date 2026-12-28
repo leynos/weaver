@@ -88,6 +88,21 @@ jobs:
           bin-name: weaverd
           manifest-path: crates/weaverd/Cargo.toml
 
+      # rust-build-release discovers the unique Cargo page and stages it
+      # under dist, but this pin does not export a composite man-path output.
+      - name: Publish stable manual paths for Linux packaging
+        if: inputs.platform == 'linux'
+        shell: bash
+        env:
+          RUST_TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          destination="target/generated-man/$RUST_TARGET/release"
+          mkdir -p "$destination"
+          for binary in weaver weaverd; do
+            cp "dist/${binary}_linux_"*/"$binary.1" "$destination/$binary.1"
+          done
+
       # Linux packaging
       - name: Package weaver-cli for Linux
         if: inputs.platform == 'linux'

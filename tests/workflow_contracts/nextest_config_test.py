@@ -57,3 +57,20 @@ def test_slow_and_global_timeouts_are_set() -> None:
         o for o in profile.get("overrides", []) if o.get("test-group") == GROUP
     ]
     assert all(o.get("slow-timeout", {}).get("terminate-after") for o in grouped)
+
+
+def test_compact_gate_warms_only_the_refusal_before_the_timed_case() -> None:
+    """Select the isolated pilot refusal without running the whole suite."""
+    config = _config()
+    rules = config["profile"]["default"]["scripts"]
+    rule = next(
+        item for item in rules
+        if item["filter"] == "binary_id(=weaver-cli::compact_build_gate)"
+    )
+    command = config["scripts"]["setup"][rule["setup"]]["command"]
+    cargo = command[:command.index("--")]
+    assert cargo[:2] == ["cargo", "test"]
+    assert {"--frozen", "--all-features"}.issubset(cargo)
+    assert cargo[cargo.index("-p") + 1] == "weaver-cli"
+    assert cargo[cargo.index("--test") + 1] == "compact_build_gate"
+    assert command[len(cargo) + 1:] == ["--ignored", "--exact", "warm_compact_dependencies"]

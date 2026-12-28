@@ -1,22 +1,14 @@
 //! Build script: generate a minimal weaverd man page for packaging.
 
-use camino::Utf8PathBuf;
 use mockable::{DefaultEnv, Env};
-use weaver_build_util::{
-    manual_date_from_env,
-    out_dir_for_target_profile,
-    out_dir_from_env,
-    write_generated_file,
-};
+use weaver_build_util::{manual_date_from_env, out_dir_from_env, write_generated_file};
 
 /// Environment variables whose change must re-run this script.
-const RERUN_VARIABLES: [&str; 6] = [
+const RERUN_VARIABLES: [&str; 4] = [
     "CARGO_PKG_VERSION",
     "CARGO_PKG_NAME",
     "CARGO_BIN_NAME",
     "SOURCE_DATE_EPOCH",
-    "TARGET",
-    "PROFILE",
 ];
 
 /// Values substituted into the man page template.
@@ -56,11 +48,6 @@ fn package_version(env: &impl Env) -> Result<String, &'static str> {
         .ok_or("CARGO_PKG_VERSION must be set by Cargo; cannot render manual page without it.")
 }
 
-/// Reads `name` from the environment, using `fallback` when it is unset.
-fn string_or(env: &impl Env, name: &str, fallback: &str) -> String {
-    env.string(name).unwrap_or_else(|| fallback.into())
-}
-
 /// Renders the man page text for `fields`.
 fn render_man_page(fields: &ManPageFields<'_>) -> String {
     let ManPageFields {
@@ -87,15 +74,6 @@ fn render_man_page(fields: &ManPageFields<'_>) -> String {
     )
 }
 
-/// Also stages the page in `OUT_DIR` for build script consumers, warning on failure.
-fn stage_in_out_dir(man_page: &str, out_dir: Option<&Utf8PathBuf>, page_name: &str) {
-    if let Some(extra_dir_path) = out_dir
-        && let Err(err) = write_generated_file(man_page.as_bytes(), extra_dir_path, page_name)
-    {
-        println!("cargo:warning=Failed to stage manual page in OUT_DIR ({extra_dir_path}): {err}");
-    }
-}
-
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     emit_rerun_directives();
 
@@ -115,16 +93,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     let page_name = format!("{binary_name}.1");
 
-    // Packagers expect man pages under target/generated-man/<target>/<profile>.
-    // Man page generation is pure file output, so it works during cross-compilation.
-    let target = string_or(&env, "TARGET", "unknown-target");
-    let profile = string_or(&env, "PROFILE", "unknown-profile");
-    let out_dir_env = out_dir_from_env(&env, &mut warnings);
+    let supplied_dir = out_dir_from_env(&env, &mut warnings);
     emit_warnings(warnings);
-    let out_dir = out_dir_for_target_profile(&target, &profile, out_dir_env.as_deref());
+    let out_dir =
+        supplied_dir.ok_or("Cargo must provide a UTF-8 OUT_DIR for the daemon manual page.")?;
     write_generated_file(man_page.as_bytes(), &out_dir, &page_name)?;
-
-    stage_in_out_dir(&man_page, out_dir_env.as_ref(), &page_name);
 
     Ok(())
 }

@@ -64,7 +64,6 @@ weaver-docs-gate = { path = "../weaver-docs-gate" }
 weaver-test-macros = { path = "../weaver-test-macros" }
 
 [build-dependencies]
-camino = { workspace = true }
 mockable = { workspace = true }
 weaver-build-util = { path = "../weaver-build-util" }
 
