@@ -662,17 +662,18 @@ environment, then configuration file, then the default of decorated output; a
 supplied `--plain=false` overrides a file or environment that enabled plain
 output.
 
-Decorated output is width-aware. When standard output is a terminal with a
-known width, the summary is a headed table (`No.`, `File`, `Line`, `Column`)
-and each definition is followed by a decorated context block with box-drawing
-glyphs. On a narrow terminal, or one that cannot render Unicode, the table
-falls back to labelled blocks and ASCII glyphs. Every line fits the resolved
-width: long paths and source lines wrap under a two-cell continuation indent,
-and an over-long source line is windowed with `<` and `>` clip markers around
-the caret. Fix the width explicitly with `--width <COLUMNS>` after the
-operation, or with `width = N` in `weaver.toml` or `WEAVER_WIDTH=N` in the
-environment; accepted values are 20 to 65,535 columns. Redirection and plain
-output are unbounded unless a width is supplied explicitly.
+Decorated output is width-aware. When the summary fits the resolved width, it
+is a headed table (`No.`, `File`, `Line`, `Column`); when it does not fit,
+labelled blocks replace the table. Each definition is followed by a decorated
+context block. The table rule and context-block glyphs use box-drawing
+characters on a terminal with a UTF-8 locale and a usable `TERM`, and ASCII
+characters otherwise. Every line fits the resolved width: long paths and source
+lines wrap under a two-cell continuation indent, and an over-long source line
+is windowed with `<` and `>` clip markers around the caret. Fix the width
+explicitly with `--width <COLUMNS>` after the operation, or with `width = N` in
+`weaver.toml` or `WEAVER_WIDTH=N` in the environment; accepted values are 20 to
+65,535 columns. Redirection and plain output are unbounded unless a width is
+supplied explicitly.
 
 Decorated output uses colour only when standard output is a terminal, `TERM` is
 usable, and `NO_COLOR` is unset or empty. The colour choices are `auto`,
