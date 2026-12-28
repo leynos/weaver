@@ -112,7 +112,22 @@ def test_sandbox_jobs_share_the_verified_runner_and_cache_store(
 ) -> None:
     """Keep both sandbox runs and the two cache publishers on the same pool."""
     jobs = typ.cast("dict", workflows[workflow]["jobs"])
-    assert jobs[job]["runs-on"] == "ubuntu-22.04"
+    assert jobs[job]["runs-on"] == "ubuntu-22.04", (
+        f"{workflow}/{job} must run on ubuntu-22.04"
+    )
+
+
+def test_warmup_seeds_the_pull_request_compiler_cache(
+    workflows: dict[str, dict[str, object]],
+) -> None:
+    """Compare the effective setup-rust keys, including the job ID default."""
+    keys = []
+    for coordinate in (("ci.yml", "build-test"), ("coverage-main.yml", "coverage-warmup")):
+        steps = _steps(workflows, coordinate)
+        (index,) = _indices(steps, "leynos/shared-actions/.github/actions/setup-rust")
+        inputs = typ.cast("dict", steps[index].get("with", {}))
+        keys.append(inputs.get("sccache-cache-discriminator") or coordinate[1])
+    assert keys[0] == keys[1], "coverage-warmup must seed the build-test cache"
 
 
 def _steps(

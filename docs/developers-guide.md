@@ -587,8 +587,10 @@ and it moves when somebody re-enables the leg and can watch it run.
 The measuring job disables compiler caching. It hands its coverage artefact to
 `coverage-baseline`, which publishes the ratchet baseline on a push to main
 after successful measurement and upload. The independent `coverage-warmup` job
-compiles instrumented tests without running them. Both publishers use GitHub's
-cache store so the pull-request job can read the entries from main.
+compiles instrumented tests without running them. Its
+`sccache-cache-discriminator` matches the default job ID of the pull-request
+consumer, `build-test`. Both publishers use GitHub's cache store so the
+pull-request job can read the entries from main.
 
 What the ratchet fails depends on the baseline. With a baseline above the 85%
 floor, a pull request fails only when coverage falls below 85%, and a drop of

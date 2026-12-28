@@ -58,9 +58,9 @@ route release builds or unrelated jobs.
 
 ## Evidence
 
-- PR #297, run
-  [52317954181](https://github.com/leynos/weaver/actions/runs/52317954181), on
-  Ubicloud: the direct sandbox witness failed with `EPERM`.
+- PR #297 on Ubicloud failed the direct sandbox witness with `EPERM`.[^run]
 - PR #301: the unchanged direct Birdcage test and namespace mapping diagnostic
   passed on `ubuntu-22.04`.
 - PR #302: the full pinned coverage diagnostic passed on `ubuntu-22.04`.
+
+[^run]: [PR #297 run 52317954181](https://github.com/leynos/weaver/actions/runs/52317954181)

@@ -148,6 +148,7 @@ jobs:
         uses: leynos/shared-actions/.github/actions/setup-rust@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:
           install-mold: 'true'
+          sccache-cache-discriminator: 'build-test'
       - name: Compile the instrumented tests
         uses: leynos/shared-actions/.github/actions/generate-coverage@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:
