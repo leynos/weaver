@@ -66,7 +66,7 @@ pub(crate) fn read_artefact() -> Result<AgentContext> {
 }
 
 /// Returns the requiredness of each long flag a command declares.
-pub(crate) fn required_flags(command: &AgentCommand) -> BTreeMap<&str, bool> {
+pub(crate) fn declared_flags(command: &AgentCommand) -> BTreeMap<&str, bool> {
     command
         .inputs
         .iter()
@@ -124,9 +124,18 @@ fn the_build_uses_the_upstream_envelope_and_three_segment_pilot() -> Result<()> 
     let pilot = pilot_command(&context)?;
 
     ensure!(
-        required_flags(pilot) == BTreeMap::from([("position", true), ("uri", true)]),
-        "the pilot must require exactly uri and position; got {:?}",
-        required_flags(pilot)
+        declared_flags(pilot)
+            == BTreeMap::from([
+                ("color", false),
+                ("no-pager", false),
+                ("plain", false),
+                ("position", true),
+                ("uri", true),
+                ("width", false),
+            ]),
+        "the pilot must declare uri and position as required and the presentation flags as \
+         optional; got {:?}",
+        declared_flags(pilot)
     );
     Ok(())
 }

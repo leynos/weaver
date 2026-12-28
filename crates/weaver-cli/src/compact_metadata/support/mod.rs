@@ -11,7 +11,7 @@ use super::{CompactContextError, PILOT_SKILL_ID, WeaverCommandExtension};
 use crate::command_surface::PILOT_COMMAND;
 
 /// The pilot's declared long flags, in documentation order.
-pub(super) const PILOT_FLAGS: &[&str] = &["uri", "position"];
+pub(super) const PILOT_FLAGS: &[&str] = &["uri", "position", "plain", "no-pager", "width", "color"];
 
 /// Independent enumeration of the projection's invocation paths.
 ///
