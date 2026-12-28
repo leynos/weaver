@@ -325,13 +325,15 @@ External tools launched by the daemon now run inside the `weaver-sandbox`
 wrapper around `birdcage` 0.8.1. Linux namespaces and `seccomp-bpf` filters are
 applied automatically; networking is disabled by default; and only a small set
 of standard runtime directories are mounted read-only with executable mappings
-so dynamically linked programs can start. These platform defaults do not
-authorize a command: its absolute path must still be added to the sandbox's
-executable allowlist. On macOS, no runtime directories are added by default.
-Requests made from multithreaded contexts return a `MultiThreaded` error rather
-than panicking the process. The sandbox strips the environment unless specific
-variables are explicitly whitelisted, so callers should pass configuration via
-the broker rather than relying on inherited host state.
+so dynamically linked programs can start. The initial command must appear on
+the executable allowlist by absolute path. Once started, the program and its
+descendants can also run executable files in the mounted runtime directories.
+Only use this profile where those directories are trusted. On macOS, no runtime
+directories are added by default. Requests made from multithreaded contexts
+return a `MultiThreaded` error rather than panicking the process. The sandbox
+strips the environment unless specific variables are explicitly whitelisted, so
+callers should pass configuration via the broker rather than relying on
+inherited host state.
 
 ### Lifecycle commands
 

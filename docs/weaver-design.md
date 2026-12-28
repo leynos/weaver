@@ -2733,8 +2733,10 @@ kept as a separate, private default. They are mounted with Birdcage's
 `ExecuteAndRead` permission so dynamic loaders can map executable pages. The
 roots retain their original path spellings: Birdcage canonicalizes the bind
 sources while recreating aliases such as `/lib64` inside the sandbox. These
-mounts do not add paths to the caller's exact executable allowlist. On macOS,
-the runtime-root defaults remain empty. See
+mounts leave the initial command allowlist unchanged. Subsequent execution
+inside the sandbox can use any executable file in these trusted runtime
+directories. Weaver does not mediate descendant launches. On macOS, the
+runtime-root defaults remain empty. See
 [ADR 0016](adrs/adr-0016-linux-runtime-library-mounts.md) for the security
 boundary and rationale.
 

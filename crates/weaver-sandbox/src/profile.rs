@@ -42,7 +42,7 @@ pub struct SandboxProfile {
     read_only_paths: Vec<PathBuf>,
     /// Paths readable and writable inside the sandbox.
     read_write_paths: Vec<PathBuf>,
-    /// Executables the sandboxed process may run.
+    /// Initial commands the caller authorizes for sandbox launch.
     executable_paths: Vec<PathBuf>,
     /// Memoised canonical form of [`Self::read_only_paths`].
     read_only_paths_canon: OnceCell<Vec<PathBuf>>,

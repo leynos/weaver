@@ -9,9 +9,10 @@
 //! The sandbox is intentionally restrictive:
 //! - Networking is disabled unless explicitly enabled.
 //! - Environment variables are stripped unless whitelisted.
-//! - Executables must be whitelisted and provided as absolute paths.
+//! - Initial commands must be whitelisted and provided as absolute paths.
 //! - Standard library locations on Linux are whitelisted by default to keep dynamically linked
-//!   binaries functional without exposing the wider filesystem.
+//!   binaries functional. Programs and their descendants can execute other files in these trusted
+//!   directories without another initial-command check.
 //!
 //! ```rust,no_run
 //! use weaver_sandbox::{Sandbox, SandboxCommand, SandboxProfile, process::Stdio};
