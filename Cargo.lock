@@ -2727,6 +2727,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "terminal_size"
+version = "0.4.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "230a1b821ccbd75b185820a1f1ff7b14d21da1e442e22c0863ea5f08771a8874"
+dependencies = [
+ "rustix 1.1.6",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "termtree"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3407,6 +3417,7 @@ dependencies = [
  "signal-hook",
  "socket2",
  "tempfile",
+ "terminal_size",
  "thiserror 2.0.21",
  "toml 1.2.3+spec-1.1.0",
  "tracing",
@@ -3489,6 +3500,7 @@ dependencies = [
  "nix 0.31.3",
  "proptest",
  "rstest",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "tempfile",
