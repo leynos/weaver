@@ -53,6 +53,9 @@ pub(crate) struct CollectedDocument {
     pub(crate) may_page: bool,
     /// Terminal rows reported by standard output, when known.
     pub(crate) rows: Option<u16>,
+    /// A localized notice to write to standard error before delivery, when the
+    /// definitions payload was malformed.
+    pub(crate) payload_notice: Option<Message>,
 }
 
 /// Delivers one collected document to a pager or standard output.
@@ -85,9 +88,11 @@ impl<'a, W: Write, E: Write> Deliverer<'a, W, E> {
 
     /// Delivers `document` and flushes the streams.
     ///
-    /// Standard output is flushed before the pager starts. The pager is called
-    /// only when the response completed with status zero, `may_page` holds, and
-    /// the document has more lines than the terminal rows.
+    /// A deferred payload notice is written to standard error before the
+    /// document is delivered. Standard output is flushed before the pager
+    /// starts. The pager is called only when the response completed with status
+    /// zero, `may_page` holds, and the document has more lines than the
+    /// terminal rows.
     ///
     /// # Errors
     ///
@@ -98,6 +103,9 @@ impl<'a, W: Write, E: Write> Deliverer<'a, W, E> {
         document: &CollectedDocument,
         status_is_zero: bool,
     ) -> Result<(), AppError> {
+        if let Some(notice) = document.payload_notice {
+            write_payload_notice(&mut *self.stderr, self.localizer, notice)?;
+        }
         self.stdout.flush().map_err(AppError::ForwardResponse)?;
         if should_page(document, status_is_zero) {
             self.deliver_paged(document)?;
@@ -144,14 +152,40 @@ impl<'a, W: Write, E: Write> Deliverer<'a, W, E> {
 
     /// Writes one neutralized, localized notice line to standard error.
     fn write_notice(&mut self, message: Message) -> Result<(), AppError> {
-        let notice = messages::render(self.localizer, message);
-        self.stderr
-            .write_all(notice.as_str().as_bytes())
-            .map_err(AppError::ForwardResponse)?;
-        self.stderr
-            .write_all(b"\n")
-            .map_err(AppError::ForwardResponse)
+        write_notice_line(&mut *self.stderr, self.localizer, message)
     }
+}
+
+/// Writes one neutralized, localized notice line to `stderr`.
+fn write_notice_line<E: Write>(
+    stderr: &mut E,
+    localizer: &dyn Localizer,
+    message: Message,
+) -> Result<(), AppError> {
+    let notice = messages::render(localizer, message);
+    stderr
+        .write_all(notice.as_str().as_bytes())
+        .map_err(AppError::ForwardResponse)?;
+    stderr.write_all(b"\n").map_err(AppError::ForwardResponse)
+}
+
+/// Writes a deferred payload notice to standard error before delivery.
+///
+/// The malformed-payload condition is carried as a value from reading and
+/// rendering; writing it here keeps the reader and renderer free of stream
+/// side effects while the notice still precedes the delivered document.
+pub(crate) fn write_payload_notice<E: Write>(
+    stderr: &mut E,
+    localizer: &dyn Localizer,
+    notice: Message,
+) -> Result<(), AppError> {
+    if notice == Message::PayloadMalformed {
+        tracing::warn!(
+            fallback = "malformed_definitions_payload",
+            "definitions payload could not be parsed; writing neutralized text"
+        );
+    }
+    write_notice_line(stderr, localizer, notice)
 }
 
 /// Decides whether `document` should be handed to the pager.

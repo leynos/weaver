@@ -13,13 +13,20 @@ use std::{
 
 use ortho_config::Localizer;
 
-use super::{DefinitionsRenderer, OutputMode, OutputSettings, ResponseRead, read_daemon_messages};
+use super::{
+    DefinitionsRenderer,
+    MAX_RESPONSE_LINE_BYTES,
+    OutputMode,
+    OutputSettings,
+    collected_document,
+    read_daemon_messages,
+};
 use crate::{
     AppError,
     HostFacts,
     IoStreams,
     OutputContext,
-    output::definitions::source::FileSourceProvider,
+    output::{definitions::source::FileSourceProvider, delivery::CollectedDocument},
     presentation::{Policy, ProgressMode, Width},
 };
 
@@ -146,28 +153,49 @@ fn renderer(localizer: &dyn Localizer, progress: ProgressMode) -> DefinitionsRen
     }
 }
 
+/// Returns the response-line bound for `mode` in these tests.
+pub(super) const fn line_limit(mode: OutputMode<'_>) -> usize {
+    match mode {
+        OutputMode::Definitions(_) => MAX_RESPONSE_LINE_BYTES,
+        OutputMode::Json | OutputMode::Human => usize::MAX,
+    }
+}
+
+/// A read response with its rendered document, if any.
+pub(super) struct TestResponse {
+    /// The daemon's exit status, or the error that ended the stream.
+    pub(super) status: Result<i32, AppError>,
+    /// The rendered definitions document awaiting delivery.
+    pub(super) document: Option<CollectedDocument>,
+}
+
 /// Runs `read_daemon_messages` over `reader` and returns its response and text.
 fn run<R: Read>(
     mut reader: R,
     mode: OutputMode<'_>,
     facts: HostFacts,
-) -> (ResponseRead, String, String) {
+) -> (TestResponse, String, String) {
     let mut stdin = io::empty();
     let mut stdout: Vec<u8> = Vec::new();
     let mut stderr: Vec<u8> = Vec::new();
     let mut streams = IoStreams::new(&mut stdin, &mut stdout, &mut stderr, facts);
     let context = OutputContext::new("observe", "definitions-get", Vec::new());
-    let response = read_daemon_messages(
-        &mut reader,
-        &mut streams,
-        OutputSettings {
-            mode,
-            context: &context,
-        },
-    );
+    let settings = OutputSettings {
+        mode,
+        context: &context,
+    };
+    let response = read_daemon_messages(&mut reader, &mut streams, settings, line_limit(mode));
+    let document = collected_document(settings, response.payload, response.rows);
     let stdout_text = String::from_utf8(stdout).expect("stdout is UTF-8");
     let stderr_text = String::from_utf8(stderr).expect("stderr is UTF-8");
-    (response, stdout_text, stderr_text)
+    (
+        TestResponse {
+            status: response.status,
+            document,
+        },
+        stdout_text,
+        stderr_text,
+    )
 }
 
 /// Returns the value of a successful result, panicking on failure.

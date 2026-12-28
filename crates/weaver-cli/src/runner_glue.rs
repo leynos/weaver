@@ -23,9 +23,11 @@ use crate::{
     actionable_guidance,
     daemon_output::{
         DefinitionsRenderer,
+        MAX_RESPONSE_LINE_BYTES,
         OutputMode,
         OutputSettings,
         ResponseRead,
+        collected_document,
         read_daemon_messages,
     },
     errors::is_daemon_not_running,
@@ -126,15 +128,19 @@ where
         (ResolvedOutputFormat::Human, Some(renderer)) => OutputMode::Definitions(renderer),
         _ => output_mode(output_format),
     };
-    let response = read_daemon_messages(
-        &mut connection,
-        io,
-        OutputSettings {
-            mode,
-            context: &output_context,
-        },
-    );
-    outcome_from_response(response)
+    // The single response-line bound is a transport policy chosen by the caller
+    // rather than inside the reader: human definitions output may collect a
+    // large payload, while machine and other human modes stay unbounded (C1).
+    let daemon_line_limit = match mode {
+        OutputMode::Definitions(_) => MAX_RESPONSE_LINE_BYTES,
+        OutputMode::Json | OutputMode::Human => usize::MAX,
+    };
+    let settings = OutputSettings {
+        mode,
+        context: &output_context,
+    };
+    let response = read_daemon_messages(&mut connection, io, settings, daemon_line_limit);
+    outcome_from_response(response, settings)
 }
 
 /// Loads the presentation settings for human definitions output.
@@ -214,24 +220,25 @@ fn send_request<R: Read, E: Write>(
 }
 
 /// Converts a read response into the outcome delivered to the caller.
-fn outcome_from_response(response: ResponseRead) -> DaemonOutcome {
+fn outcome_from_response(response: ResponseRead, settings: OutputSettings<'_>) -> DaemonOutcome {
+    let document = collected_document(settings, response.payload, response.rows);
     match response.status {
         Ok(0) => DaemonOutcome {
             exit: ExitCode::SUCCESS,
             status_is_zero: true,
-            document: response.document,
+            document,
             error: None,
         },
         Ok(status) => DaemonOutcome {
             exit: exit_code_from_status(status),
             status_is_zero: false,
-            document: response.document,
+            document,
             error: None,
         },
         Err(error) => DaemonOutcome {
             exit: ExitCode::FAILURE,
             status_is_zero: false,
-            document: response.document,
+            document,
             error: Some(error),
         },
     }

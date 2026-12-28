@@ -10,8 +10,18 @@ use crate::{
     IoStreams,
     OutputContext,
     ResolvedOutputFormat,
-    daemon_output::{DefinitionsRenderer, OutputMode, OutputSettings, ResponseRead},
-    output::definitions::source::FileSourceProvider,
+    daemon_output::{
+        DefinitionsRenderer,
+        MAX_RESPONSE_LINE_BYTES,
+        OutputMode,
+        OutputSettings,
+        collected_document,
+    },
+    output::{
+        definitions::source::FileSourceProvider,
+        delivery::{CollectedDocument, Deliverer, MockPager},
+        messages::{self, Message},
+    },
     presentation::{RenderSettings, resolve},
     read_daemon_messages,
     terminal::{StandardStream, StreamProbe},
@@ -161,7 +171,7 @@ fn renderer(localizer: &dyn Localizer) -> DefinitionsRenderer<'_> {
 }
 
 /// Reads a response for `ending` and returns the response and both streams.
-fn read_ending(ending: Ending, localizer: &dyn Localizer) -> (ResponseRead, String, String) {
+fn read_ending(ending: Ending, localizer: &dyn Localizer) -> ReadEnding {
     let renderer = renderer(localizer);
     let mut reader = EndingReader::new(ending);
     let mut stdin = io::empty();
@@ -170,23 +180,34 @@ fn read_ending(ending: Ending, localizer: &dyn Localizer) -> (ResponseRead, Stri
     let facts = paging_facts();
     let mut io = IoStreams::new(&mut stdin, &mut stdout, &mut stderr, facts);
     let context = OutputContext::new("observe", "get-definition", Vec::new());
-    let response = read_daemon_messages(
-        &mut reader,
-        &mut io,
-        OutputSettings {
-            mode: OutputMode::Definitions(&renderer),
-            context: &context,
-        },
-    );
-    (
-        response,
-        String::from_utf8_lossy(&stdout).into_owned(),
-        String::from_utf8_lossy(&stderr).into_owned(),
-    )
+    let settings = OutputSettings {
+        mode: OutputMode::Definitions(&renderer),
+        context: &context,
+    };
+    let response = read_daemon_messages(&mut reader, &mut io, settings, MAX_RESPONSE_LINE_BYTES);
+    let document = collected_document(settings, response.payload, response.rows);
+    ReadEnding {
+        status: response.status,
+        document,
+        stdout: String::from_utf8_lossy(&stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&stderr).into_owned(),
+    }
 }
 
 /// Returns whether `ending` reports a successful daemon status.
 const fn is_success(ending: Ending) -> bool { matches!(ending, Ending::Success) }
+
+/// The response and streams read from an `EndingReader`.
+struct ReadEnding {
+    /// The daemon's exit status, or the error that ended the stream.
+    status: Result<i32, crate::AppError>,
+    /// The rendered definitions document awaiting delivery.
+    document: Option<CollectedDocument>,
+    /// Bytes written to standard output during reading.
+    stdout: String,
+    /// Bytes written to standard error during reading.
+    stderr: String,
+}
 
 /// Returns whether `ending` produced an error status.
 const fn is_error(ending: Ending) -> bool {
@@ -209,8 +230,11 @@ fn every_ending_collects_text_and_forwards_its_status(
     ending: Ending,
 ) {
     let localizer = NoOpLocalizer;
-    let (response, stdout, _stderr) = read_ending(ending, &localizer);
-    assert_eq!(stdout, "", "definitions output is delivered by the caller");
+    let response = read_ending(ending, &localizer);
+    assert_eq!(
+        response.stdout, "",
+        "definitions output is delivered by the caller"
+    );
     let document = response
         .document
         .expect("collected text must survive every ending");
@@ -228,6 +252,43 @@ fn every_ending_collects_text_and_forwards_its_status(
     } else {
         assert_eq!(response.status.ok(), Some(0));
     }
+    if ending != Ending::EmptyLineLimit {
+        assert_eq!(
+            response.stderr, "",
+            "reading and rendering write no stderr for a structured payload"
+        );
+    }
+}
+
+#[test]
+fn deliverer_writes_deferred_payload_notice_before_stdout() {
+    let localizer = NoOpLocalizer;
+    let document = CollectedDocument {
+        text: String::from("delivered line\n"),
+        may_page: false,
+        rows: None,
+        payload_notice: Some(Message::PayloadMalformed),
+    };
+    let mut pager = MockPager::new();
+    let mut stdout: Vec<u8> = Vec::new();
+    let mut stderr: Vec<u8> = Vec::new();
+    let mut deliverer = Deliverer::new(&mut pager, &mut stdout, &mut stderr, &localizer);
+    deliverer
+        .deliver(&document, true)
+        .expect("delivery succeeds");
+    assert_eq!(
+        String::from_utf8(stderr).expect("stderr is UTF-8"),
+        format!(
+            "{}\n",
+            messages::render(&localizer, Message::PayloadMalformed).as_str()
+        ),
+        "the deferred notice is written once to standard error"
+    );
+    assert_eq!(
+        String::from_utf8(stdout).expect("stdout is UTF-8"),
+        "delivered line\n",
+        "the document text is written to standard output"
+    );
 }
 
 mod delivery_invariants;

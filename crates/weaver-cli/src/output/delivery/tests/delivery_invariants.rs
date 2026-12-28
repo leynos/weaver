@@ -25,7 +25,8 @@ fn delivery_obeys_inv_deliver_for_every_ending_and_pager_outcome(
     pager_outcome: PagerOutcome,
 ) {
     let localizer = NoOpLocalizer;
-    let (response, _stdout, read_stderr) = read_ending(ending, &localizer);
+    let response = read_ending(ending, &localizer);
+    let read_stderr = response.stderr;
     let document = response.document.expect("every ending collects a document");
     let expected = document.text.clone();
     let mut pager = MockPager::new();
@@ -126,6 +127,7 @@ fn silent_not_started_fallback_writes_text_without_a_notice() {
         text: String::from("line one\nline two\n"),
         may_page: true,
         rows: Some(1),
+        payload_notice: None,
     };
     let mut pager = MockPager::new();
     pager
@@ -168,6 +170,7 @@ fn ineligible_documents_never_call_the_pager() {
             text: String::from(text),
             may_page,
             rows,
+            payload_notice: None,
         };
         let mut deliverer = Deliverer::new(&mut pager, &mut stdout, &mut stderr, &localizer);
         deliverer

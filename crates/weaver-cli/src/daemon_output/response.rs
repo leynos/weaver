@@ -5,34 +5,33 @@
 //! byte a localized progress line follows the resolved policy (D7); afterwards
 //! timeout ticks are retried silently until the exit message arrives.
 //!
+//! The reader collects definitions standard output and returns it with the
+//! exit status; the response-line bound is passed in by the caller, and
+//! rendering and notice reporting happen outside this module.
+//!
 //! ```text
-//! let response = read_daemon_messages(&mut connection, &mut io, settings);
+//! let response = read_daemon_messages(&mut connection, &mut io, settings, line_limit);
 //! let status = response.status;
 //! ```
 
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead};
 
 use serde::Deserialize;
 
 use super::{
-    DefinitionsRenderer,
-    HeldOutput,
     OutputMode,
     OutputSettings,
-    RenderedDefinitions,
     ResponseState,
     StreamChunk,
     StreamTarget,
     check_empty_line_limit,
     finish_streams,
     process_stream,
-    render_definitions,
 };
 use crate::{
     AppError,
     IoStreams,
     output::{
-        delivery::CollectedDocument,
         messages::{self, Message},
         text::StreamNeutralizer,
     },
@@ -47,7 +46,7 @@ use crate::{
 ///
 /// Machine and other human modes keep the previous unbounded line reader so
 /// machine output remains byte-for-byte compatible (C1).
-pub(super) const MAX_RESPONSE_LINE_BYTES: usize = 64 * 1024 * 1024;
+pub(crate) const MAX_RESPONSE_LINE_BYTES: usize = 64 * 1024 * 1024;
 
 /// Builds the error for a response line over the 64 MiB bound.
 fn line_too_long() -> io::Error {
@@ -122,15 +121,6 @@ fn read_bounded_line<R: BufRead>(
     Ok(read)
 }
 
-/// Returns the response-line bound for `mode`; other modes remain unbounded
-/// for byte-for-byte compatibility (C1).
-const fn response_line_limit(mode: OutputMode<'_>) -> usize {
-    match mode {
-        OutputMode::Definitions(_) => MAX_RESPONSE_LINE_BYTES,
-        OutputMode::Json | OutputMode::Human => usize::MAX,
-    }
-}
-
 /// Waits until the buffered reader holds at least one byte or reaches end of
 /// stream, calling `on_tick` for each retryable read error (D19).
 fn wait_for_first_byte<R: io::Read>(
@@ -201,11 +191,20 @@ where
     }
 }
 
+/// The per-stream limits and presentation settings the read loop uses.
+#[derive(Clone, Copy)]
+struct ReadPolicy<'a> {
+    /// Presentation settings for forwarding and rendering streamed chunks.
+    settings: OutputSettings<'a>,
+    /// Maximum bytes accepted on one response line (`usize::MAX` for none).
+    line_limit: usize,
+}
+
 /// Reads messages until the exit message or end of stream.
 fn read_messages<R, W, E, S>(
     reader: &mut io::BufReader<R>,
     io: &mut IoStreams<'_, S, W, E>,
-    settings: OutputSettings<'_>,
+    policy: ReadPolicy<'_>,
     state: &mut ResponseState,
 ) -> Result<Option<i32>, AppError>
 where
@@ -214,10 +213,13 @@ where
     W: io::Write,
     E: io::Write,
 {
-    let line_limit = response_line_limit(settings.mode);
     loop {
-        let NextMessage::Message(message) =
-            next_message(reader, io, line_limit, &mut state.neutralizers.stderr)?
+        let NextMessage::Message(message) = next_message(
+            reader,
+            io,
+            policy.line_limit,
+            &mut state.neutralizers.stderr,
+        )?
         else {
             return Ok(None);
         };
@@ -230,7 +232,7 @@ where
                         data: &data,
                     },
                     io,
-                    settings,
+                    policy.settings,
                     state,
                 )?;
             }
@@ -242,50 +244,10 @@ where
 pub(crate) struct ResponseRead {
     /// The daemon's exit status, or the error that ended the stream.
     pub(crate) status: Result<i32, AppError>,
-    /// Rendered definitions text awaiting delivery, if any.
-    pub(crate) document: Option<CollectedDocument>,
-}
-
-/// Writes the localized notice for a malformed definitions payload.
-fn write_malformed_notice<E: Write>(
-    renderer: &DefinitionsRenderer<'_>,
-    stderr: &mut E,
-) -> Result<(), AppError> {
-    tracing::warn!(
-        fallback = "malformed_definitions_payload",
-        "definitions payload could not be parsed; writing neutralized text"
-    );
-    let notice = messages::render(renderer.localizer, Message::PayloadMalformed);
-    stderr
-        .write_all(notice.as_str().as_bytes())
-        .map_err(AppError::ForwardResponse)?;
-    stderr.write_all(b"\n").map_err(AppError::ForwardResponse)
-}
-
-/// Renders collected definitions text into a deliverable document.
-fn collected_document<S: io::Read, W: io::Write, E: io::Write>(
-    io: &mut IoStreams<'_, S, W, E>,
-    settings: OutputSettings<'_>,
-    held: &mut HeldOutput,
-) -> Result<Option<CollectedDocument>, AppError> {
-    let OutputMode::Definitions(renderer) = settings.mode else {
-        return Ok(None);
-    };
-    let Some(data) = held.take() else {
-        return Ok(None);
-    };
-    let text = match render_definitions(settings.context, renderer, &data) {
-        RenderedDefinitions::Structured(text) => text,
-        RenderedDefinitions::Fallback(text) => {
-            write_malformed_notice(renderer, &mut *io.stderr)?;
-            text
-        }
-    };
-    Ok(Some(CollectedDocument {
-        text,
-        may_page: renderer.policy.may_page,
-        rows: io.host_facts().stdout_rows(),
-    }))
+    /// Collected definitions payload awaiting rendering, if any.
+    pub(crate) payload: Option<String>,
+    /// Terminal rows reported by standard output, when known.
+    pub(crate) rows: Option<u16>,
 }
 
 /// Flushes standard output and then standard error.
@@ -324,15 +286,17 @@ where
 
 /// Reads JSON Lines daemon messages until the exit message arrives.
 ///
-/// Payloads are rendered or forwarded as they arrive; definitions output is
-/// collected and rendered into [`ResponseRead::document`] once the exit message
-/// is read, so the caller can deliver it through one sink. The daemon's exit
-/// status is returned once the stream ends. Collected text is returned even
-/// when the stream ends in failure, so nothing is dropped.
+/// Payloads are forwarded as they arrive; definitions output is collected and
+/// returned in [`ResponseRead::payload`] once the stream ends, so the caller
+/// can render and deliver it through one sink. The daemon's exit status is
+/// returned once the stream ends. Collected text is returned even when the
+/// stream ends in failure, so nothing is dropped. `line_limit` is the caller's
+/// transport bound for a single response line; pass `usize::MAX` for none.
 pub(crate) fn read_daemon_messages<R, W, E, S>(
     connection: &mut R,
     io: &mut IoStreams<'_, S, W, E>,
     settings: OutputSettings<'_>,
+    line_limit: usize,
 ) -> ResponseRead
 where
     R: io::Read,
@@ -342,19 +306,29 @@ where
 {
     let mut reader = io::BufReader::new(connection);
     let mut state = ResponseState::default();
-    let outcome = prepare_response(&mut reader, io, settings)
-        .and_then(|()| read_messages(&mut reader, io, settings, &mut state));
-    let finish = finish_streams(&mut state.neutralizers, io);
-
-    let (document, flush) = match collected_document(io, settings, &mut state.held) {
-        Ok(document) => (document, finish.and_then(|()| flush_streams(io))),
-        Err(error) => (None, Err(error)),
-    };
+    let outcome = prepare_response(&mut reader, io, settings).and_then(|()| {
+        read_messages(
+            &mut reader,
+            io,
+            ReadPolicy {
+                settings,
+                line_limit,
+            },
+            &mut state,
+        )
+    });
+    let payload = state.held.take();
+    let rows = io.host_facts().stdout_rows();
+    let flush = finish_streams(&mut state.neutralizers, io).and_then(|()| flush_streams(io));
     let status = match (outcome, flush) {
         (Ok(exit_status), Ok(())) => exit_status.ok_or(AppError::MissingExit),
         (Err(error), _) | (Ok(_), Err(error)) => Err(error),
     };
-    ResponseRead { status, document }
+    ResponseRead {
+        status,
+        payload,
+        rows,
+    }
 }
 
 /// One JSON Lines message emitted by the daemon.

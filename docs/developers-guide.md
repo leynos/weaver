@@ -3451,11 +3451,17 @@ contributor must keep when extending it.
   erased painting. `output/definitions/` builds the summary table, narrow
   labelled blocks, source context, and plain spoken lines. `output/render/`
   remains the shared location renderer for other human commands.
-- `weaver-cli/src/output/delivery/` owns the single-sink rule and pager
-  outcome handling; `output/messages/` owns the renderer message vocabulary.
+- `weaver-cli/src/output/delivery/` owns the single-sink rule, pager outcome
+  handling, and the deferred payload notice written before delivery;
+  `output/messages/` owns the renderer message vocabulary.
+- `weaver-cli/src/daemon_output/` owns daemon response handling: `response`
+  reads JSON Lines messages and carries the caller-supplied response-line bound,
+  `definitions` renders collected definitions payloads without stream I/O and
+  attaches a malformed-payload notice to the document, and `mod.rs` forwards or
+  renders streamed payloads.
 - `weaver-cli/src/runner.rs` orchestrates parsing, preflight, configuration,
   daemon execution, and delivery; `runner_glue.rs` owns request building and
-  the daemon transport.
+  the daemon transport, selecting the response-line bound for the response mode.
 
 `presentation` and `output` are pure and import no adapter. Pager, source, and
 configuration access enter through the `Pager`, `SourceProvider`, and

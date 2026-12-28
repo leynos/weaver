@@ -6,8 +6,11 @@
 //! delivered, because a layout that wraps and fits needs the whole answer
 //! (D17); other human operations and diagnostics stream as they arrive.
 //!
-//! The reading half lives in [`response`], which owns the buffered reader and
-//! timeout-driven progress; this module owns the output modes and rendering.
+//! The reading half lives in `response`, which owns the buffered reader and
+//! timeout-driven progress; the definitions rendering half lives in
+//! `definitions`, which turns a collected payload into a deliverable document
+//! without stream I/O. This module owns the output modes and streamed payload
+//! forwarding.
 
 use std::io::{Read, Write};
 
@@ -20,9 +23,15 @@ use crate::{
     render_human_output,
 };
 
+mod definitions;
 mod response;
 
-pub(crate) use self::response::{ResponseRead, read_daemon_messages};
+#[cfg(test)]
+pub(crate) use self::definitions::{RenderedDefinitions, render_definitions};
+pub(crate) use self::{
+    definitions::collected_document,
+    response::{MAX_RESPONSE_LINE_BYTES, ResponseRead, read_daemon_messages},
+};
 
 #[cfg(test)]
 mod tests;
@@ -270,42 +279,6 @@ where
         }
     }
 }
-
-/// The result of rendering a collected definitions payload.
-enum RenderedDefinitions {
-    /// The payload parsed and rendered through the definitions renderer.
-    Structured(String),
-    /// The payload did not parse; callers report the notice and use this text.
-    Fallback(String),
-}
-
-/// Renders a collected definitions payload without performing any side effects.
-///
-/// An unrecognized payload falls through to the shared human renderer, then to
-/// neutralized text. The caller decides how to report the fallback; this
-/// function only computes the document text.
-fn render_definitions(
-    context: &OutputContext,
-    renderer: &DefinitionsRenderer<'_>,
-    data: &str,
-) -> RenderedDefinitions {
-    if let Some(definitions) = crate::output::models::parse_definitions(data) {
-        let request = crate::output::definitions::RenderRequest {
-            policy: renderer.policy,
-            localizer: renderer.localizer,
-            sources: renderer.sources,
-        };
-        return RenderedDefinitions::Structured(crate::output::definitions::render(
-            &definitions,
-            &request,
-        ));
-    }
-    let fallback = render_human_output(context, data).unwrap_or_else(|| neutralize_payload(data));
-    RenderedDefinitions::Fallback(fallback)
-}
-
-/// Neutralizes a forwarded payload as a complete stream.
-fn neutralize_payload(data: &str) -> String { StreamNeutralizer::neutralize(data) }
 
 /// Writes `payload` to one output stream.
 fn write_stream<W: Write>(stream: &mut W, payload: &str) -> Result<(), AppError> {

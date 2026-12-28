@@ -1,11 +1,13 @@
 //! Edge-case tests for collection caps, notices, and the response-line bound.
 
 use super::{
-    super::response::MAX_RESPONSE_LINE_BYTES,
+    MAX_RESPONSE_LINE_BYTES,
     Script,
     ScriptedReader,
+    TestResponse,
     assert_ok,
     exit_line,
+    line_limit,
     renderer,
     run,
     stream_line,
@@ -21,9 +23,9 @@ use crate::{
         OutputMode,
         Pushed,
         RenderedDefinitions,
-        ResponseRead,
         render_definitions,
     },
+    output::messages::Message,
     presentation::ProgressMode,
 };
 
@@ -133,7 +135,7 @@ fn chunks_after_overflow_stream_unchanged_and_are_not_held() {
 }
 
 #[test]
-fn malformed_definitions_payload_writes_notice_and_neutralized_text() {
+fn malformed_definitions_payload_defers_notice_and_returns_neutralized_text() {
     let localizer = crate::localizer::try_build_localizer().expect("embedded catalogue parses");
     let renderer = renderer(&localizer, ProgressMode::None);
     let mut payload = stream_line("not json \u{1b}[2J");
@@ -148,11 +150,59 @@ fn malformed_definitions_payload_writes_notice_and_neutralized_text() {
     assert_eq!(assert_ok(response.status), 0);
     assert_eq!(stdout, "", "definitions text is returned in the document");
     assert_eq!(
-        stderr,
-        "Could not parse the definitions payload; showing its neutralized text.\n"
+        stderr, "",
+        "reading defers the notice to the delivery boundary"
     );
     let document = response.document.expect("fallback document");
     assert_eq!(document.text, "not json <U+001B>[2J");
+    assert_eq!(document.payload_notice, Some(Message::PayloadMalformed));
+}
+
+/// A standard-error writer that fails the test on any write attempt.
+struct FailOnWrite;
+
+impl std::io::Write for FailOnWrite {
+    fn write(&mut self, _buffer: &[u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::other(
+            "collected_document must not write to standard error",
+        ))
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+}
+
+#[test]
+fn reading_and_rendering_a_malformed_payload_writes_nothing_to_stderr() {
+    let localizer = crate::localizer::try_build_localizer().expect("embedded catalogue parses");
+    let renderer = renderer(&localizer, ProgressMode::None);
+    let mut payload = stream_line("not json \u{1b}[2J");
+    payload.extend_from_slice(&exit_line(0));
+    let mut reader = ScriptedReader::new([Script::Bytes(payload)]);
+    let mut stdin = std::io::empty();
+    let mut stdout = Vec::new();
+    let mut stderr = FailOnWrite;
+    let mut streams = crate::IoStreams::new(
+        &mut stdin,
+        &mut stdout,
+        &mut stderr,
+        HostFacts::non_interactive(),
+    );
+    let context = OutputContext::new("observe", "definitions-get", Vec::new());
+    let settings = crate::daemon_output::OutputSettings {
+        mode: OutputMode::Definitions(&renderer),
+        context: &context,
+    };
+    let response = crate::daemon_output::read_daemon_messages(
+        &mut reader,
+        &mut streams,
+        settings,
+        line_limit(OutputMode::Definitions(&renderer)),
+    );
+    assert_eq!(assert_ok(response.status), 0);
+    let document =
+        crate::daemon_output::collected_document(settings, response.payload, response.rows)
+            .expect("fallback document");
+    assert_eq!(document.payload_notice, Some(Message::PayloadMalformed));
 }
 
 /// Builds a successful response whose stdout line exceeds the 64 MiB cap.
@@ -174,7 +224,7 @@ fn oversized_stdout_response() -> Vec<u8> {
 }
 
 /// Runs the oversized response in `mode` and returns its streams.
-fn run_oversized(mode: OutputMode<'_>) -> (ResponseRead, String, String) {
+fn run_oversized(mode: OutputMode<'_>) -> (TestResponse, String, String) {
     let payload = oversized_stdout_response();
     run(
         ScriptedReader::new([Script::Bytes(payload)]),

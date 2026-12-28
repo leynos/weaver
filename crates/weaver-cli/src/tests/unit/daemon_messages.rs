@@ -36,6 +36,7 @@ fn test_read_daemon_messages(input: Vec<u8>) -> (Result<i32, AppError>, Vec<u8>,
             mode: OutputMode::Json,
             context: &context,
         },
+        usize::MAX,
     );
     (response.status, stdout, stderr)
 }

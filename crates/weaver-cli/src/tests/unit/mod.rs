@@ -281,6 +281,7 @@ where
             mode: OutputMode::Json,
             context: &context,
         },
+        usize::MAX,
     )
     .status?;
     ensure!(status == 17, "daemon exit status was {status}, expected 17");
