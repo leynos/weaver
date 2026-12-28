@@ -190,7 +190,7 @@ fn start_and_retry_daemon<E: Write>(
     stderr: &mut E,
 ) -> Result<Connection, ExitCode> {
     if let Err(error) = try_auto_start_daemon(context, stderr) {
-        actionable_guidance::write_startup_guidance(stderr, &error).ok();
+        actionable_guidance::write_startup_guidance(stderr, &error, context.config).ok();
         return Err(ExitCode::FAILURE);
     }
 

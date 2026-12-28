@@ -116,6 +116,15 @@ fn auto_start_missing_binary_shows_actionable_guidance() {
     assert_eq!(exit, ExitCode::FAILURE);
     let stderr_text = decode_utf8(stderr, "stderr").expect("stderr utf8");
 
+    let paths = RuntimePaths::from_config_readonly(&config).expect("derive runtime paths");
+    assert!(
+        stderr_text.contains(&format!(
+            "Inspect runtime artefacts under {}",
+            paths.runtime_dir().display()
+        )),
+        "auto-start should show the configured runtime directory: {stderr_text}"
+    );
+
     // Three-part template per roadmap 2.3.3
     // Part 1: error line
     assert!(

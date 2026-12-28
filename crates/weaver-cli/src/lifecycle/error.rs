@@ -46,38 +46,19 @@ pub enum LifecycleError {
         source: io::Error,
     },
     /// Spawning the daemon process failed.
-    #[error(
-        "{}",
-        format_args!(
-            concat!(
-                "failed to spawn weaverd binary '{binary:?}': {source}; runtime_dir: {runtime_dir:?}"
-            ),
-            binary = binary,
-            source = source,
-            runtime_dir = runtime_dir
-        )
-    )]
+    #[error("failed to spawn weaverd binary '{binary:?}': {source}")]
     LaunchDaemon {
         /// The daemon binary that was invoked.
         binary: OsString,
         /// The underlying spawn failure.
         #[source]
         source: io::Error,
-        /// The runtime directory the daemon was given.
-        runtime_dir: PathBuf,
     },
     /// The daemon exited before it reported readiness.
-    #[error(
-        "{}",
-        format_args!(
-            "daemon exited before reporting ready (status: {exit_status:?}); runtime_dir: {runtime_dir:?}"
-        )
-    )]
+    #[error("daemon exited before reporting ready (status: {exit_status:?})")]
     StartupFailed {
         /// The exit status reported by the daemon, when one was observed.
         exit_status: Option<i32>,
-        /// The runtime directory the daemon was given.
-        runtime_dir: PathBuf,
         /// Endpoint-scoped health snapshot the daemon should have written.
         health_path: PathBuf,
     },

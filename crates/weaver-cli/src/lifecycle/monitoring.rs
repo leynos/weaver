@@ -5,6 +5,7 @@
 //! and PID files written into the runtime directory.
 
 use std::{
+    path::Path,
     process::Child,
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -126,7 +127,7 @@ pub(super) fn wait_for_ready(
     // PID check and rely solely on the timestamp to identify fresh snapshots.
     let mut daemonized = false;
     while deadline.is_none_or(|d| Instant::now() < d) {
-        poll_spawned_child(child, paths, &mut daemonized)?;
+        poll_spawned_child(child, paths.health_path(), &mut daemonized)?;
         let monitor = ProcessMonitorContext {
             started_at,
             expected_pid,
@@ -156,7 +157,7 @@ pub(super) fn wait_for_ready(
 /// daemon exits unsuccessfully.
 fn poll_spawned_child(
     child: &mut Child,
-    paths: &RuntimePaths,
+    health_path: &Path,
     daemonized: &mut bool,
 ) -> Result<(), LifecycleError> {
     if *daemonized {
@@ -173,8 +174,7 @@ fn poll_spawned_child(
     if !status.success() {
         return Err(LifecycleError::StartupFailed {
             exit_status: status.code(),
-            runtime_dir: paths.runtime_dir().to_path_buf(),
-            health_path: paths.health_path().to_path_buf(),
+            health_path: health_path.to_path_buf(),
         });
     }
     *daemonized = true;

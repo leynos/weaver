@@ -14,6 +14,8 @@ use std::{
     path::Path,
 };
 
+use weaver_config::{Config, RuntimePaths};
+
 use crate::lifecycle::LifecycleError;
 
 /// Guidance structure for the unified three-part error template.
@@ -188,14 +190,17 @@ fn startup_socket_hint(path: Option<&Path>) -> String {
 }
 
 /// Builds guidance for a daemon binary that could not be spawned.
-fn launch_daemon_guidance(binary: &OsStr, runtime_dir: &Path) -> ActionableGuidance {
+fn launch_daemon_guidance(binary: &OsStr, config: &Config) -> ActionableGuidance {
     let binary_str = binary.to_string_lossy();
     let problem = format!("failed to spawn daemon binary '{binary_str}'");
     let mut alternatives = launch_binary_alternatives(binary);
-    alternatives.push(format!(
-        "  - Inspect runtime artefacts under {}",
-        runtime_dir.display()
-    ));
+    // A secondary path-resolution failure must not hide the launch failure.
+    if let Ok(paths) = RuntimePaths::from_config_readonly(config) {
+        alternatives.push(format!(
+            "  - Inspect runtime artefacts under {}",
+            paths.runtime_dir().display()
+        ));
+    }
     let next_command = launch_binary_check_command(binary);
     ActionableGuidance::new(problem, alternatives, next_command)
 }
@@ -315,17 +320,13 @@ pub(crate) fn write_bare_invocation_guidance<W: Write>(
 pub(crate) fn write_startup_guidance<W: Write>(
     writer: &mut W,
     error: &LifecycleError,
+    config: &Config,
 ) -> io::Result<()> {
     let guidance = match error {
-        LifecycleError::LaunchDaemon {
-            binary,
-            runtime_dir,
-            ..
-        } => launch_daemon_guidance(binary, runtime_dir),
+        LifecycleError::LaunchDaemon { binary, .. } => launch_daemon_guidance(binary, config),
         LifecycleError::StartupFailed {
             exit_status,
             health_path,
-            ..
         } => startup_failed_guidance(*exit_status, health_path),
         LifecycleError::StartupTimeout { health_path, .. } => startup_timeout_guidance(health_path),
         LifecycleError::StartupAborted { path } => startup_aborted_guidance(path),
