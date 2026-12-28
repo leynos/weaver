@@ -1413,14 +1413,15 @@ The production check runs the upstream validator with `PolicyMode::Off` and an
 empty root-global surface. The pilot flags (`uri`, `position`, `plain`,
 `no-pager`, `width`, `color`) are not yet in the upstream canonical vocabulary
 that policy advice enforces, and that work belongs to roadmap 12.1.4, so `Deny`
-would fail on policy advice rather than on a broken claim. The CLI also resolves its configuration flags (`config-path`,
-`daemon-socket`, `log-filter`, `log-format`, `capability-overrides`, `locale`)
-only ahead of the command tokens, so none is declared as a global option and a
-claim naming one on the pilot is reported as an unknown flag rather than
-validated. `ROOT_ONLY_CONFIG_FLAGS` records that restriction and the
-`debug_assert!` in `run_validation` keeps the surface honest. `Deny` is
-exercised only by tests, proving the mode is honoured without making the
-shipped build depend on vocabulary it does not yet declare.
+would fail on policy advice rather than on a broken claim. The CLI also
+resolves its configuration flags (`config-path`, `daemon-socket`, `log-filter`,
+`log-format`, `capability-overrides`, `locale`) only ahead of the command
+tokens, so none is declared as a global option and a claim naming one on the
+pilot is reported as an unknown flag rather than validated.
+`ROOT_ONLY_CONFIG_FLAGS` records that restriction and the `debug_assert!` in
+`run_validation` keeps the surface honest. `Deny` is exercised only by tests,
+proving the mode is honoured without making the shipped build depend on
+vocabulary it does not yet declare.
 
 Ownership and re-use are deliberately narrow. The module has no callers outside
 the build script and its tests, exports nothing from the runtime library, and
