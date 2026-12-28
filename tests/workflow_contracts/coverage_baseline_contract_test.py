@@ -7,11 +7,11 @@ baseline on pull requests and ``coverage-main.yml`` writes it on main, so a
 rename in one file alone would leave a pull request comparing against a
 figure that main never wrote, and nothing would fail.
 
-Four things are asserted. The selector must find exactly one ratchet step in
+The selector must find exactly one ratchet step in
 each workflow, because an empty selection would let the path checks pass
 without examining anything. Both workflows must name the committed path. The
 committed file must hold one percentage. And no step may name the retired
-default path.
+default path. The publisher must be able to read the committed fallback.
 
 Run via ``make test-workflow-contracts``.
 """
@@ -169,4 +169,23 @@ def test_no_step_names_the_retired_baseline_path(name: str) -> None:
     ]
     assert not retired, (
         f"{name} passes the retired {RETIRED_BASELINE_FILE!r} in step(s) {retired}"
+    )
+
+
+def test_publisher_can_read_the_committed_fallback() -> None:
+    """A cache miss requires access to the baseline at the workflow commit."""
+    workflow = WORKFLOW_DIR / "coverage-main.yml"
+    jobs = load_workflow(workflow.read_text(encoding="utf-8"))["jobs"]
+    assert isinstance(jobs, dict), "expected a mapping of coverage jobs"
+    publishers = [
+        (job, step)
+        for job in jobs.values()
+        for step in job["steps"]
+        if "/publish-coverage-baseline@" in step.get("uses", "")
+    ]
+    assert len(publishers) == 1, "expected one baseline publisher"
+    job, step = publishers[0]
+    assert job["permissions"]["contents"] == "read", "publisher needs contents: read"
+    assert _with(step).get("baseline-rust-file") == BASELINE_FILE, (
+        "publisher must read the same committed baseline as the ratchet"
     )

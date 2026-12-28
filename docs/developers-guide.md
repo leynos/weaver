@@ -609,6 +609,12 @@ floor, a pull request fails only when coverage falls below 85%, and a drop of
 more than one point warns. A baseline at or below 85% is ratcheted: coverage
 more than one point under it fails the pull request.
 
+On a cache miss, the publisher reads the committed baseline at the workflow
+commit through the GitHub API using `contents: read`. It needs no checkout. A
+failed CodeScene upload still blocks publication. The shared
+[CV-005 wiring decision](https://github.com/leynos/shared-actions/issues/681)
+requires the upload to consume the report in the job that generated it.
+
 The measuring lane was the one compile-heavy lane on the smaller shape, and
 that was a computed margin rather than an oversight. The workspace has four
 trybuild cases which spawn their own cargo builds:
