@@ -1,7 +1,7 @@
 //! Process-level behaviour of the sandbox: spawn preflight errors (relative,
 //! missing, unlisted and multi-threaded) and the parent environment's
-//! restoration. No case verifies that a program runs successfully inside the
-//! sandbox, so file access and environment inheritance are not covered here.
+//! restoration, plus direct execution of a dynamically linked command with
+//! full environment inheritance. File access is outside this target.
 //!
 //! `Sandbox::spawn` refuses a process with more than one thread, and
 //! `birdcage` rewrites the environment of the process that activates it, so
@@ -19,6 +19,9 @@ mod cases;
 #[cfg(target_os = "linux")]
 #[path = "sandbox_process/runner.rs"]
 mod runner;
+#[cfg(target_os = "linux")]
+#[path = "sandbox_process/runtime.rs"]
+mod runtime;
 
 /// Runs the cases on Linux, the only platform `birdcage` supports.
 #[cfg(target_os = "linux")]

@@ -32,10 +32,12 @@ pub enum NetworkPolicy {
 ///
 /// The profile defaults to a restrictive configuration: networking and the
 /// environment are disabled, and only standard Linux runtime library roots are
-/// whitelisted for read access. Callers must explicitly list the executables
+/// mounted read-only with executable mappings. Callers must list the initial commands
 /// and data paths a sandboxed process requires.
 #[derive(Debug, Clone)]
 pub struct SandboxProfile {
+    /// Loader and library mount points in their original spelling.
+    runtime_paths: Vec<PathBuf>,
     /// Paths readable but not writable inside the sandbox.
     read_only_paths: Vec<PathBuf>,
     /// Paths readable and writable inside the sandbox.
@@ -55,8 +57,7 @@ pub struct SandboxProfile {
 }
 
 impl SandboxProfile {
-    /// Creates a profile with Linux runtime library paths whitelisted for
-    /// read-only access.
+    /// Creates a profile with read-only, executable Linux runtime mounts.
     ///
     /// ```
     /// use weaver_sandbox::SandboxProfile;
@@ -69,7 +70,8 @@ impl SandboxProfile {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            read_only_paths: linux_runtime_roots(),
+            runtime_paths: linux_runtime_roots(),
+            read_only_paths: Vec::new(),
             read_write_paths: Vec::new(),
             executable_paths: Vec::new(),
             read_only_paths_canon: OnceCell::new(),
@@ -126,6 +128,9 @@ impl SandboxProfile {
         self.network = NetworkPolicy::Allow;
         self
     }
+
+    /// Preserves aliases such as `/lib64` for Birdcage to recreate.
+    pub(crate) fn runtime_paths(&self) -> &[PathBuf] { &self.runtime_paths }
 
     /// Returns the canonical read-only paths, computing them on first use.
     pub(crate) fn read_only_paths_canonicalised(
