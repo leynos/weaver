@@ -720,8 +720,35 @@ are escaped in the serialized form). The CLI only sets this field for
 `act apply-patch`, preserving backward compatibility for other commands.
 
 The daemon enforces a 1 MiB limit per JSONL request line to keep memory usage
-bounded. Large patch streams must be split across multiple `act apply-patch`
-invocations.
+bounded. The limit includes the line feed (LF). Large patch streams must be
+split across multiple `act apply-patch` invocations.
+
+`weaver-framing` owns byte admission for synchronous record adapters. It has no
+schema, socket or process policy. The daemon accepts a non-empty final record
+at end of file and reads one request per connection. Adapters reading several
+records must retain their buffered reader between calls because it can hold the
+start of the next record. A refusal ends that stream.
+
+The CLI keeps the raw patch limit separate. It serializes once into
+`BoundedWriter`, including JSON escapes and LF, then checks `rejected_size`
+before writing to the socket. After refusal the writer discards the prefix and
+counts further bytes to report the complete size. No separate budget object is
+needed for this single monotonic length.
+
+The reader uses `memchr` 2.8.0 for LF. A local release build compared `memchr`
+with `iter().position()` in 1024-byte chunks ending at the final LF. Across
+five runs the median scan cost for 48 bytes was 7 ns with `memchr` and 19 ns
+with the iterator (five million repetitions). For 1 MiB it was 16,651 ns and
+315,385 ns respectively (500 repetitions). These measurements exclude transport
+and serialization.
+
+The Kani harness in `crates/weaver-framing/proofs/admission.rs` checks the
+production length decision over all three machine-word inputs. The Verus model
+in `crates/weaver-framing/proofs/prefix.rs` proves that one step preserves the
+concatenation of the accepted prefix and the unread remainder. The model trusts
+the scanner to locate the first LF and the buffered reader to expose and
+consume the specified bytes. Neither proof covers allocation, JSON
+serialization or operating system behaviour.
 
 The CLI uses `clap`'s trailing argument capture to ensure any flag-like values
 (`--uri`, `--range`, and similar) are forwarded without interpretation. Daemon

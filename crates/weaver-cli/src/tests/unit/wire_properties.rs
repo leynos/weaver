@@ -28,8 +28,7 @@ proptest! {
             Some(data) => CommandRequest::with_patch(invocation, data),
             None => CommandRequest::from(invocation),
         };
-        let mut bytes = Vec::new();
-        request.write_jsonl(&mut bytes)?;
+        let bytes = request.encode_jsonl()?;
         prop_assert_eq!(&bytes, expected.as_bytes());
         let decoded = CommandRequest::decode(&bytes)?;
         prop_assert_eq!(decoded.command.domain, request.command.domain);

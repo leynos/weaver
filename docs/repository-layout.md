@@ -43,6 +43,7 @@ In this document, Language Server Protocol (LSP) and Continuous Integration
 │   ├── weaver-config/
 │   ├── weaver-daemon-types/
 │   ├── weaver-e2e/
+│   ├── weaver-framing/
 │   ├── weaver-graph/
 │   ├── weaver-lsp-host/
 │   ├── weaver-plugin-rope/
@@ -80,6 +81,7 @@ In this document, Language Server Protocol (LSP) and Continuous Integration
 | `weaverd`                     | Daemon orchestration, command dispatch, and write-operation safety harness                           | Implemented |
 | `weaver-config`               | Shared configuration schema and loading for client and daemon                                        | Implemented |
 | `weaver-daemon-types`         | Shared daemon request, response, and protocol data types                                             | Implemented |
+| `weaver-framing`              | Bounded line feed record reading and byte admission for synchronous streams                          | Implemented |
 | `weaver-lsp-host`             | Language server lifecycle, capability detection, and semantic operations                             | Implemented |
 | `weaver-syntax`               | Tree-sitter parsing and structural search or rewrite functionality                                   | Implemented |
 | `weaver-graph`                | Relational graph layer with LSP-backed call hierarchy provider                                       | Implemented |

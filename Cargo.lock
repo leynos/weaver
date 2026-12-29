@@ -3426,6 +3426,7 @@ dependencies = [
  "weaver-build-util",
  "weaver-config",
  "weaver-daemon-types",
+ "weaver-framing",
  "weaver-test-macros",
 ]
 
@@ -3513,6 +3514,15 @@ dependencies = [
  "weaver-syntax",
  "weaver-test-macros",
  "weaverd",
+]
+
+[[package]]
+name = "weaver-framing"
+version = "0.1.0"
+dependencies = [
+ "memchr",
+ "proptest",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3689,6 +3699,7 @@ dependencies = [
  "weaver-config",
  "weaver-daemon-types",
  "weaver-docs-gate",
+ "weaver-framing",
  "weaver-lsp-host",
  "weaver-plugins",
  "weaver-syntax",
