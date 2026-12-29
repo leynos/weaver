@@ -64,6 +64,10 @@ readers can find the source of truth without scanning the whole tree.
   graph-slice](adrs/adr-0015-handler-local-adapter-ports-for-graph-slice.md)
   - Accepted decision for isolating graph-slice infrastructure behind
     handler-private source and backend ports.
+- [Architectural decision record (ADR) 0016: Linux runtime library
+  mounts](adrs/adr-0016-linux-runtime-library-mounts.md)
+  - Accepted decision for executable, read-only runtime mappings that preserve
+    Linux loader aliases without broadening the initial-command allowlist.
 - [Architectural decision record (ADR) 0017: Sandbox-compatible Linux
   runners](adrs/adr-0017-sandbox-compatible-linux-runners.md)
   - Accepted decision to run the sandbox-bearing CI and coverage jobs on the

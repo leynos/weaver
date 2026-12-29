@@ -95,10 +95,17 @@ fn run_in_child(name: &str) -> Result<()> {
     // only holds the whitelisted paths, so the child must start at `/`.
     command
         .args(["--exact", name, "--nocapture"])
-        .env(CHILD_MARKER, "1")
         .current_dir("/");
-    command.envs(SCENARIO_ENV);
-    let output = command.output().context("spawn the child")?;
+    if name == crate::runtime::NAME {
+        crate::runtime::check_parent("before child")?;
+        command.env_clear().envs(crate::runtime::MARKERS);
+    } else {
+        command.envs(SCENARIO_ENV);
+    }
+    let output = command
+        .env(CHILD_MARKER, "1")
+        .output()
+        .context("spawn the child")?;
     ensure!(
         output.status.success(),
         "{name} failed ({}): {}{}",
@@ -106,6 +113,17 @@ fn run_in_child(name: &str) -> Result<()> {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
+    if name == crate::runtime::NAME {
+        crate::runtime::check_parent("after child")?;
+        let stdout = std::str::from_utf8(&output.stdout).context("decode worker evidence")?;
+        ensure!(
+            stdout
+                .lines()
+                .any(|line| line.split_whitespace().eq(["Threads:", "1"])),
+            "missing single-thread evidence: {stdout}"
+        );
+        say(format_args!("Threads: 1"));
+    }
     Ok(())
 }
 

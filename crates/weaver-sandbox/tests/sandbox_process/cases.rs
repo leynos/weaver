@@ -11,7 +11,7 @@ use anyhow::{Context as _, Result, bail, ensure};
 use cap_std::{ambient_authority, fs::Dir};
 use weaver_sandbox::{Sandbox, SandboxCommand, SandboxError, SandboxProfile};
 
-/// Scenario variables the parent hands to every child.
+/// Scenario variables for the original process cases.
 pub const SCENARIO_ENV: [(&str, &str); 2] = [("KEEP_ME", "present"), ("DROP_ME", "remove-me")];
 
 /// One named case of the target.
@@ -19,6 +19,7 @@ pub type Case = (&'static str, fn() -> Result<()>);
 
 /// Every case, in listing order.
 pub const CASES: &[Case] = &[
+    (crate::runtime::NAME, crate::runtime::run),
     (
         "parent_environment_is_restored_after_spawn",
         parent_environment_is_restored_after_spawn,

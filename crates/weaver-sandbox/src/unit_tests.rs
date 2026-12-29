@@ -15,17 +15,16 @@ use crate::{
 };
 
 #[test]
-fn profile_whitelists_linux_runtime_roots() {
+fn runtime_mounts_are_separate_from_caller_grants() {
     let profile = SandboxProfile::new();
-    let canonical = profile.read_only_paths_canonicalised();
-    let Ok(roots) = canonical else {
-        panic!("the default roots should canonicalise: {canonical:?}");
-    };
     assert_eq!(
-        !roots.is_empty(),
-        cfg!(target_os = "linux"),
-        "only linux whitelists runtime roots by default"
+        !profile.runtime_paths().is_empty(),
+        cfg!(target_os = "linux")
     );
+    let read = profile.read_only_paths_canonicalised().expect("read paths");
+    let commands = profile.executable_paths_canonicalised().expect("commands");
+    assert_eq!(read.as_slice(), &[] as &[std::path::PathBuf]);
+    assert_eq!(commands.as_slice(), &[] as &[std::path::PathBuf]);
 }
 
 #[test]

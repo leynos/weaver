@@ -332,12 +332,15 @@ process's environment, so the target has its own `main` (`harness = false`) and
 runs each case in a child copy of the binary, started at `/` with
 `Command::env` and `Command::current_dir`.
 
-The target holds no case that runs a dynamically linked program (`cat` or
-`env`) inside the sandbox, because no host available to the project can run
-one: on a merged-`/usr` host the new root lacks the `/lib64` interpreter
-symlink, so `execve` fails with ENOENT, and on a host that forbids unprivileged
-user namespaces (hosted Ubuntu images) every sandboxed start fails with EPERM.
-Real exec coverage belongs with the runtime-mapping and runner-routing work.
+On Linux, `sandbox::full_environment_in_single_thread_child` runs
+`/usr/bin/env` directly. It requires a single worker thread, successful command
+exit, both Unicode markers in the sandbox and restored worker, and neither
+marker in the parent. Run it on a host that supports Birdcage activation. A
+namespace denial prevents verification and fails the test. After activation,
+missing loader aliases and non-executable runtime mounts can independently
+prevent command startup. See
+[ADR 0016](adrs/adr-0016-linux-runtime-library-mounts.md).
+
 The environment restoration case spawns `/bin/true` but does not check whether
 it executes successfully: it passes only when the spawn call succeeded and the
 environment came back unchanged, and it fails with "restoration was not
