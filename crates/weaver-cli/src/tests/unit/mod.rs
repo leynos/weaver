@@ -389,5 +389,6 @@ mod command_surface;
 mod discoverability;
 mod help_output;
 mod missing_operation_guidance;
+mod response_records;
 mod version_output;
 mod wire_properties;
