@@ -3611,6 +3611,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "mockall 0.15.0",
+ "proptest",
  "rstest",
  "rstest-bdd",
  "rstest-bdd-macros",

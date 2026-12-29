@@ -1497,6 +1497,13 @@ when present. A final unterminated record is accepted. Only the first line is
 processed. An oversized request cannot run an actuator, and an oversized
 response cannot supply a patch.
 
+The timeout covers request delivery, concurrent response and diagnostic reads,
+and exit under one clock starting before sandbox launch. Launch itself cannot
+be interrupted. Termination, reaping and joining pipe workers can extend the
+return time. Debug logging retains the first 4096 stderr bytes, replaces
+invalid UTF-8, and emits up to 1024 UTF-8 bytes of whole escaped characters.
+Later bytes are drained and discarded.
+
 File content is passed in-band as part of the request body, so sandboxed
 plugins do not need filesystem access.
 

@@ -6,7 +6,8 @@
 //! module is the primary integration point with the `weaver-sandbox` crate.
 
 use std::{
-    io::{BufReader, Read, Write},
+    io::{self, Read, Write},
+    process::ExitStatus,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -17,13 +18,17 @@ use weaver_sandbox::{SandboxProfile, process::Stdio};
 use crate::{
     error::PluginError,
     manifest::PluginManifest,
-    protocol::{
-        PluginRequest,
-        PluginResponse,
-        codec::{encode_request, read_response},
-    },
+    protocol::{PluginRequest, PluginResponse},
     runner::PluginExecutor,
 };
+
+mod diagnostics;
+mod pipes;
+mod progress;
+
+use pipes::Pipes;
+
+use crate::protocol::codec::encode_request;
 
 /// Tracing target for plugin process operations.
 const PLUGIN_TARGET: &str = "weaver_plugins::process";
@@ -81,7 +86,6 @@ fn execute_in_sandbox(
     request: &PluginRequest,
 ) -> Result<PluginResponse, PluginError> {
     let name = manifest.name();
-    let payload = encode_request(name, request)?;
     let profile = build_profile(manifest);
     let sandbox = weaver_sandbox::Sandbox::new(profile);
 
@@ -98,88 +102,119 @@ fn execute_in_sandbox(
         "spawning plugin process"
     );
 
+    let bytes = encode_request(name, request)?;
+    let owner = Invocation {
+        name,
+        start: Instant::now(),
+        timeout: Duration::from_secs(manifest.timeout_secs()),
+    };
     let mut child = sandbox.spawn(command).map_err(|err| PluginError::Sandbox {
         name: name.to_owned(),
         message: err.to_string(),
     })?;
 
-    let stdin = child.stdin.take().ok_or_else(|| PluginError::SpawnFailed {
-        name: name.to_owned(),
-        message: String::from("failed to capture stdin"),
-        source: None,
-    })?;
-
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| PluginError::SpawnFailed {
-            name: name.to_owned(),
-            message: String::from("failed to capture stdout"),
-            source: None,
-        })?;
-
-    let stderr = child.stderr.take();
-
-    write_request(name, stdin, &payload)?;
-    let response = read_response(name, &mut BufReader::new(stdout));
-    drain_stderr(name, stderr);
-    wait_for_exit(name, &mut child, manifest.timeout_secs())?;
-    response
-}
-
-/// Writes the serialized request to the plugin's stdin and closes it.
-fn write_request(name: &str, mut stdin: impl Write, payload: &[u8]) -> Result<(), PluginError> {
-    stdin.write_all(payload).map_err(|err| PluginError::Io {
-        name: name.to_owned(),
-        source: Arc::new(err),
-    })?;
-
-    stdin.flush().map_err(|err| PluginError::Io {
-        name: name.to_owned(),
-        source: Arc::new(err),
-    })?;
-
-    // Stdin is dropped here, closing the pipe to signal no more input.
-    Ok(())
-}
-
-/// Drains stderr to avoid blocking the child on a full pipe buffer.
-fn drain_stderr<R: Read>(name: &str, stderr_handle: Option<R>) {
-    let Some(reader) = stderr_handle else {
-        return;
+    let pipes = Pipes {
+        stdin: child.stdin.take(),
+        stdout: child.stdout.take(),
+        stderr: child.stderr.take(),
     };
-    let mut buffer = String::new();
-    if BufReader::new(reader).read_to_string(&mut buffer).is_ok() && !buffer.is_empty() {
-        debug!(
-            target: PLUGIN_TARGET,
-            plugin = name,
-            stderr = %buffer.trim(),
-            "plugin stderr output"
-        );
+    owner.run(&mut child, pipes, &bytes)
+}
+
+/// Clock shared by the child owner and scoped workers.
+struct Invocation<'a> {
+    /// Plugin identifier for failures.
+    name: &'a str,
+    /// Monotonic origin avoids overflowing Instant for very large timeouts.
+    start: Instant,
+    /// Total budget, never restarted at a pipe boundary.
+    timeout: Duration,
+}
+
+impl Invocation<'_> {
+    /// Report a failure without moving a pipe handle into the diagnostic.
+    fn io(&self, source: io::Error) -> PluginError {
+        PluginError::Io {
+            name: self.name.to_owned(),
+            source: Arc::new(source),
+        }
+    }
+
+    /// Keep termination details separate until cleanup completes.
+    fn timeout(&self) -> PluginError {
+        PluginError::Timeout {
+            name: self.name.to_owned(),
+            timeout_secs: self.timeout.as_secs(),
+            message: String::new(),
+        }
+    }
+
+    /// Every blocking receive and sleep uses the same absolute budget.
+    fn remaining(&self) -> Result<Duration, PluginError> {
+        let left = self.timeout.saturating_sub(self.start.elapsed());
+        if left.is_zero() {
+            Err(self.timeout())
+        } else {
+            Ok(left)
+        }
+    }
+
+    /// Cancellation must precede the scope's implicit joins to release blocked pipes.
+    fn run(
+        &self,
+        child: &mut impl ChildControl,
+        pipes: Pipes<impl Write + Send, impl Read + Send, impl Read + Send>,
+        request: &[u8],
+    ) -> Result<PluginResponse, PluginError> {
+        std::thread::scope(|scope| {
+            let result = self
+                .remaining()
+                .and_then(|_| self.exchange(scope, pipes, request))
+                .and_then(|response| self.wait(child).map(|status| (response, status)));
+            let (response, status) = result.map_err(|mut error| {
+                self.record_cleanup(&mut error, terminate(child));
+                error
+            })?;
+            handle_exited(self.name, status)?;
+            Ok(response)
+        })
+    }
+
+    /// Annotate timeouts and keep other errors intact.
+    fn record_cleanup(&self, error: &mut PluginError, outcome: String) {
+        if let PluginError::Timeout { message, .. } = error {
+            *message = outcome;
+        } else {
+            warn!(target: PLUGIN_TARGET, plugin = self.name, %outcome, "plugin cleanup");
+        }
+    }
+
+    /// Poll only after pipe completion so a reaped PID is never killed on a pipe error.
+    fn wait(&self, child: &mut impl ChildControl) -> Result<ExitStatus, PluginError> {
+        loop {
+            let left = self.remaining()?;
+            if let Some(status) = child.poll().map_err(|e| self.io(e))? {
+                return Ok(status);
+            }
+            std::thread::sleep(left.min(Duration::from_millis(10)));
+        }
     }
 }
 
-/// Result of a single `try_wait()` poll on the child process.
-enum ChildPollResult {
-    /// The child exited with the given status.
-    Exited(std::process::ExitStatus),
-    /// The child is still running.
-    StillRunning,
+/// Keep Birdcage ownership in production while exercising real child pipes in tests.
+trait ChildControl {
+    /// Request termination.
+    fn stop(&mut self) -> io::Result<()>;
+    /// Collect a terminated child.
+    fn reap(&mut self) -> io::Result<ExitStatus>;
+    /// Collect an already exited child without blocking.
+    fn poll(&mut self) -> io::Result<Option<ExitStatus>>;
 }
 
-/// Polls the child process once and classifies the outcome.
-fn poll_child(
-    name: &str,
-    child: &mut weaver_sandbox::SandboxChild,
-) -> Result<ChildPollResult, PluginError> {
-    match child.try_wait() {
-        Ok(Some(status)) => Ok(ChildPollResult::Exited(status)),
-        Ok(None) => Ok(ChildPollResult::StillRunning),
-        Err(err) => Err(PluginError::Io {
-            name: name.to_owned(),
-            source: Arc::new(err),
-        }),
-    }
+impl ChildControl for weaver_sandbox::SandboxChild {
+    fn stop(&mut self) -> io::Result<()> { self.kill() }
+    fn reap(&mut self) -> io::Result<ExitStatus> { self.wait() }
+    fn poll(&mut self) -> io::Result<Option<ExitStatus>> { self.try_wait() }
 }
 
 /// Handles a child process that has exited.
@@ -199,31 +234,11 @@ fn handle_exited(name: &str, status: std::process::ExitStatus) -> Result<(), Plu
     })
 }
 
-/// Handles timeout for a still-running child process.
-fn handle_timeout(
-    name: &str,
-    child: &mut weaver_sandbox::SandboxChild,
-    timeout_secs: u64,
-) -> Result<(), PluginError> {
-    warn!(
-        target: PLUGIN_TARGET,
-        plugin = name,
-        timeout_secs,
-        "plugin timed out, killing process"
-    );
-    let message = kill_timed_out_child(child);
-    Err(PluginError::Timeout {
-        name: name.to_owned(),
-        timeout_secs,
-        message,
-    })
-}
-
-/// Kills a timed-out child process and describes the state it was left in.
-fn kill_timed_out_child(child: &mut weaver_sandbox::SandboxChild) -> String {
-    match child.kill() {
-        Ok(()) => describe_wait(child.wait()),
-        Err(error) => describe_failed_kill(&error, child.try_wait()),
+/// Record cleanup separately so a second failure cannot mask the primary error.
+fn terminate(child: &mut impl ChildControl) -> String {
+    match child.stop() {
+        Ok(()) => describe_wait(child.reap()),
+        Err(error) => describe_failed_kill(&error, child.poll()),
     }
 }
 
@@ -253,31 +268,5 @@ fn describe_failed_kill(
     }
 }
 
-/// Waits for the child process to exit, enforcing the timeout.
-fn wait_for_exit(
-    name: &str,
-    child: &mut weaver_sandbox::SandboxChild,
-    timeout_secs: u64,
-) -> Result<(), PluginError> {
-    let start = Instant::now();
-    let timeout = Duration::from_secs(timeout_secs);
-    let poll_interval = Duration::from_millis(50);
-
-    loop {
-        match poll_child(name, child)? {
-            ChildPollResult::Exited(status) => {
-                return handle_exited(name, status);
-            }
-            ChildPollResult::StillRunning => {
-                if start.elapsed() > timeout {
-                    return handle_timeout(name, child, timeout_secs);
-                }
-                std::thread::sleep(poll_interval);
-            }
-        }
-    }
-}
-
 #[cfg(test)]
-#[path = "process_tests.rs"]
-mod process_tests;
+mod tests;
