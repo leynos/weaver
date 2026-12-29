@@ -1631,6 +1631,11 @@ structured error is returned to the caller.
 
 ## Language server capability detection
 
+Language server messages may carry up to 64 MiB of payload in either direction.
+Incoming headers may occupy 32 KiB in total, with an 8 KiB maximum per line,
+including line endings and the blank separator. Weaver rejects larger frames
+and requires unsigned decimal lengths without a sign.
+
 The `weaver-lsp-host` crate initializes the LSP servers for Rust, Python, and
 TypeScript and records which core requests each server advertises:
 `textDocument/definition`, `textDocument/references`, diagnostics, and call

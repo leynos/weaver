@@ -19,3 +19,25 @@ fn incomplete_message_times_out() {
         Err(RustAnalyzerAdapterError::ResponseTimeout { .. })
     ));
 }
+
+proptest::proptest! {
+    #[test]
+    fn plugin_round_trips_utf8(payload in proptest::prelude::any::<String>(), capacity in 1usize..48) {
+        let mut wire = Vec::new();
+        super::write_lsp_message(&mut wire, &payload)?;
+        let mut reader = std::io::BufReader::with_capacity(capacity, wire.as_slice());
+        proptest::prop_assert_eq!(super::read_lsp_message(&mut reader)?, payload);
+    }
+}
+
+#[test]
+fn invalid_utf8_is_plugin_output_failure() {
+    let mut wire = &b"Content-Length: 1\r\n\r\n\xff"[..];
+    assert!(
+        matches!(
+            super::read_lsp_message(&mut wire),
+            Err(RustAnalyzerAdapterError::InvalidOutput { .. })
+        ),
+        "plugin expects UTF-8"
+    );
+}

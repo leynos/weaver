@@ -3510,6 +3510,7 @@ dependencies = [
  "weaver-cards",
  "weaver-cli",
  "weaver-config",
+ "weaver-framing",
  "weaver-graph",
  "weaver-lsp-host",
  "weaver-syntax",
@@ -3559,6 +3560,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "weaver-config",
+ "weaver-framing",
  "weaver-test-macros",
 ]
 
@@ -3601,6 +3603,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "url",
+ "weaver-framing",
  "weaver-plugins",
  "weaver-test-macros",
 ]

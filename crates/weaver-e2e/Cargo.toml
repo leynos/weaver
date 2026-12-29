@@ -5,6 +5,7 @@ version.workspace = true
 publish = false
 
 [dependencies]
+weaver-framing = { path = "../weaver-framing" }
 weaver-lsp-host = { path = "../weaver-lsp-host" }
 weaver-syntax = { path = "../weaver-syntax" }
 lsp-types = { workspace = true }

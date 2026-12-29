@@ -180,6 +180,27 @@ comprehensive model of the codebase.
 
 ### LSP host structure
 
+The host, rust-analyzer plugin, and end-to-end (E2E) client share the
+synchronous `weaver_framing::lsp` codec. Each adapter owns its child, clocks,
+response attempts, and error mapping. The host retains bytes. The plugin and
+E2E client decode UTF-8 after framing. The typed `lsp-server::Message` API
+would require JSON decoding at the byte transport boundary. Extracting the
+common envelope instead preserves byte transparency and uses the existing
+bounded LF reader without adding a dependency.
+
+The reader charges every line ending and the blank separator to both the 8 KiB
+line limit and the 32 KiB header budget. These leave room for extension fields
+while bounding repeated small headers. It trims outer whitespace, accepts LF
+and CRLF, and ignores unknown UTF-8 fields. Only the exact prefix
+`Content-Length:` (one space) introduces a length. The last recognized length
+wins, but any malformed or excessive recognized value fails at once. Only ASCII
+digits are accepted. EOF before the separator or the end of the body is a
+stream failure. The writer emits a CRLF header, the exact body, then flushes.
+Both directions allow 64 MiB per body to accommodate large document and symbol
+messages. These limits exclude queued frames and underlying reader buffers. A
+reader must honour the standard buffered read contract, including retaining
+unconsumed bytes.
+
 The following class diagram captures the structure of the `weaver-lsp-host`
 module, showing how capability negotiation, session state, and language server
 adaptors fit together:

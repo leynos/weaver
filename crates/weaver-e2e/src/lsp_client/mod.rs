@@ -9,7 +9,7 @@ mod response;
 mod tests;
 
 use std::{
-    io::{BufReader, BufWriter, Write},
+    io::{BufReader, BufWriter},
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
     sync::atomic::{AtomicI64, Ordering},
 };
@@ -346,15 +346,8 @@ impl LspClient {
 
     /// Writes `content` with the LSP `Content-Length` framing header.
     fn send_message(&mut self, content: &str) -> Result<(), LspClientError> {
-        let header = format!("Content-Length: {}\r\n\r\n", content.len());
-        self.writer
-            .write_all(header.as_bytes())
-            .map_err(LspClientError::Io)?;
-        self.writer
-            .write_all(content.as_bytes())
-            .map_err(LspClientError::Io)?;
-        self.writer.flush().map_err(LspClientError::Io)?;
-        Ok(())
+        weaver_framing::lsp::write_frame(&mut self.writer, content.as_bytes())
+            .map_err(LspClientError::Io)
     }
 
     /// Reads one framed LSP message per the `Content-Length` header.
