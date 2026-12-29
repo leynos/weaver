@@ -20,8 +20,8 @@ it for that server's life. Publishing afterwards changes nothing.
 
 The step must carry a guard, because the action fails closed on a
 GitHub-hosted runner rather than exporting that runner's endpoint under
-Ubicloud's name. Lanes here can land on either: ``build-test`` has a fork
-fallback, and ``build-and-package.yml`` takes its runner from the caller.
+Ubicloud's name. The guard stays on the hosted jobs so a change of runner
+remains safe, and ``build-and-package.yml`` takes its runner from the caller.
 
 ``runner.environment`` is the guard rather than a reading of the label. It is
 the runtime fact, it resolves to ``self-hosted`` on Ubicloud, and it keeps
@@ -63,7 +63,7 @@ SCCACHE_CONSUMERS: typ.Final = (
 #: fact rather than a reading of ``runs-on``.
 EXPECTED_GUARD: typ.Final = "runner.environment == 'self-hosted'"
 
-#: Jobs that compile on a runner which can be Ubicloud, by ``(workflow, job)``.
+#: Jobs carrying the guarded cache step, by ``(workflow, job)``.
 #: ``build-and-package.yml``'s job is here although its ``runs-on`` is an
 #: input: the release workflow passes it an Ubicloud label for the two Linux
 #: legs, so the lane reaches Ubicloud even though this file cannot see that.
@@ -96,6 +96,38 @@ def workflows() -> dict[str, dict[str, object]]:
     documents = read_workflows(WORKFLOW_DIR)
     assert documents, "the repository should define at least one workflow"
     return documents
+
+
+@pytest.mark.parametrize(
+    ("workflow", "job"),
+    [
+        ("ci.yml", "build-test"),
+        ("coverage-main.yml", "coverage-upload"),
+        ("coverage-main.yml", "coverage-baseline"),
+        ("coverage-main.yml", "coverage-warmup"),
+    ],
+)
+def test_sandbox_jobs_share_the_verified_runner_and_cache_store(
+    workflows: dict[str, dict[str, object]], workflow: str, job: str
+) -> None:
+    """Keep both sandbox runs and the two cache publishers on the same pool."""
+    jobs = typ.cast("dict", workflows[workflow]["jobs"])
+    assert jobs[job]["runs-on"] == "ubuntu-22.04", (
+        f"{workflow}/{job} must run on ubuntu-22.04"
+    )
+
+
+def test_warmup_seeds_the_pull_request_compiler_cache(
+    workflows: dict[str, dict[str, object]],
+) -> None:
+    """Compare the effective setup-rust keys, including the job ID default."""
+    keys = []
+    for coordinate in (("ci.yml", "build-test"), ("coverage-main.yml", "coverage-warmup")):
+        steps = _steps(workflows, coordinate)
+        (index,) = _indices(steps, "leynos/shared-actions/.github/actions/setup-rust")
+        inputs = typ.cast("dict", steps[index].get("with", {}))
+        keys.append(inputs.get("sccache-cache-discriminator") or coordinate[1])
+    assert keys[0] == keys[1], "coverage-warmup must seed the build-test cache"
 
 
 def _steps(

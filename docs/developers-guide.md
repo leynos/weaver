@@ -519,27 +519,25 @@ than letting the breakage surface only in a scheduled run. Run it locally with
 
 ## 7 GitHub Actions runner placement
 
-Each lane sits where the kind of work decides. Every Linux lane runs on
-Ubicloud, at a size its own workload decides, with three exceptions:
-`coverage-main.yml`'s `coverage-upload` and `mutation-testing.yml`'s
-`report-failure`, which are GitHub-hosted, and the release dry run, which runs
-the `metadata` job and both Linux legs on `ubuntu-latest` for every trigger
-except a tag push. What else stays GitHub-hosted is the macOS build, which
-needs hardware Ubicloud do not offer, and the FreeBSD leg, which is switched
-off and so has nothing to measure; there, public-repository minutes are free.
+CI runs the sandbox suite on `ubuntu-22.04`. The main coverage workflow uses
+the same image for measurement, baseline publication and compiler warmup.
+`mutation-testing.yml`'s `report-failure` also runs GitHub-hosted. The release
+dry run uses `ubuntu-latest` for its metadata job and Linux legs on non-tag
+triggers. The macOS build also stays GitHub-hosted because Ubicloud does not
+offer that hardware. The FreeBSD leg remains disabled.
 
 The dry run moved to hosted runners because this repository is public, so
 hosted minutes are free, and the queue tail risk is accepted. A tag push keeps
 `ubicloud-standard-2`, and both Linux legs keep the cross build, so the dry run
-still rehearses the tag build. The measurements in 7.1 are the basis for the
-earlier placement of those lanes on Ubicloud.
+still rehearses the tag build. The measurements in 7.1 record the earlier
+placement of those lanes on Ubicloud.
 
 | Workflow                | Job                 | Trigger                | Runner                                                    | Ceiling  |
 | ----------------------- | ------------------- | ---------------------- | --------------------------------------------------------- | -------- |
-| `ci.yml`                | `build-test`        | pull request, dispatch | `ubicloud-standard-4`                                     | 75 min   |
-| `coverage-main.yml`     | `coverage-upload`   | push, dispatch         | `ubuntu-latest`                                           | 75 min   |
-| `coverage-main.yml`     | `coverage-baseline` | push, dispatch         | `ubicloud-standard-2`                                     | 15 min   |
-| `coverage-main.yml`     | `coverage-warmup`   | push, dispatch         | `ubicloud-standard-2`                                     | 50 min   |
+| `ci.yml`                | `build-test`        | pull request, dispatch | `ubuntu-22.04`                                            | 75 min   |
+| `coverage-main.yml`     | `coverage-upload`   | push, dispatch         | `ubuntu-22.04`                                            | 75 min   |
+| `coverage-main.yml`     | `coverage-baseline` | push, dispatch         | `ubuntu-22.04`                                            | 15 min   |
+| `coverage-main.yml`     | `coverage-warmup`   | push, dispatch         | `ubuntu-22.04`                                            | 50 min   |
 | `release.yml`           | `metadata`          | tag push, dry run      | tag push: `ubicloud-standard-2`; dry run: `ubuntu-latest` | 10 min   |
 | `release.yml`           | `release`           | tag push               | `ubicloud-standard-2`                                     | 15 min   |
 | `release.yml`           | `build-linux`       | tag push, dry run      | tag push: `ubicloud-standard-2`; dry run: `ubuntu-latest` | callee's |
@@ -554,7 +552,8 @@ declare no runner and pass none, so their callees place them.
 
 ### 7.1 Why these lanes, and what the measurements were
 
-Queue against work, from the last green run of each workflow on 2026-09-16:
+Historical queue measurements from green runs on 2026-09-16, before this runner
+policy:
 
 | Lane                  | Queue  | Work  |
 | --------------------- | ------ | ----- |
@@ -583,26 +582,15 @@ to speed up, and no way to observe that a move worked. Moving it would be a
 change to dead code. It stays where it is, so staying put reads as a decision,
 and it moves when somebody re-enables the leg and can watch it run.
 
-### 7.2 Sizes
+### 7.2 Cache placement and runner sizes
 
-`ubicloud-standard-4` for anything that compiles the workspace on the critical
-path, and `ubicloud-standard-2` for the rest, including the `build-linux`
-release builds on a tag push, which are short. A dry run builds both Linux legs
-on `ubuntu-latest` instead, and no job in it waits on them (the `release` job
-needs them only on a tag push). Ubicloud's four vCPU are 1.5 to 2 times slower
-than a GitHub public runner's four for Rust compilation, measured on wireframe,
-so two vCPU would roughly triple a lane that already takes a quarter of an hour.
-
-`coverage-main.yml` is split three ways. `coverage-upload`, which measures and
-uploads, is GitHub-hosted (four vCPU, no compiler cache), because its whole
-cost is compiling and running the suite and Ubicloud minutes are the scarce
-ones. `coverage-baseline` saves the ratchet baseline on Ubicloud, where
-`ci.yml`'s ratchet reads it: the hosted job sets `publish-baseline: never` and
-hands the figure over as an artefact. `coverage-warmup` compiles the
-instrumented tests build-only on `ubicloud-standard-2`, so main's Ubicloud
-compiler cache stays warm for pull requests. The paragraphs below describe the
-trybuild margin, which held on the smaller shape and holds a fortiori on the
-hosted four vCPU.
+The measuring job disables compiler caching. It hands its coverage artefact to
+`coverage-baseline`, which publishes the ratchet baseline on a push to main
+after successful measurement and upload. The independent `coverage-warmup` job
+compiles instrumented tests without running them. Its
+`sccache-cache-discriminator` matches the default job ID of the pull-request
+consumer, `build-test`. Both publishers use GitHub's cache store so the
+pull-request job can read the entries from main.
 
 What the ratchet fails depends on the baseline. With a baseline above the 85%
 floor, a pull request fails only when coverage falls below 85%, and a drop of
@@ -632,52 +620,31 @@ five 120-second periods for the `compile_time` binaries alone. That budget fits
 a from-scratch instrumented build and still terminates a hung test inside the
 job timeout. The `weaverd` case instruments the largest dependency tree of the
 four, so it is the one to watch if that budget is ever tightened. It is not a
-general deadline increase: the remedy for a slow lane stays
-`ubicloud-standard-4`, not a longer deadline for every test. Nobody waits on
-the main coverage lane, which is why a slower runner was acceptable there.
+general deadline increase: improve the test or runner capacity while keeping a
+bounded deadline. The sandbox-bearing lanes use the runner family that passed
+the direct witness.
 
-### 7.3 The fork fallback
+### 7.3 Sandbox-compatible runner family
 
-A pull request from a fork cannot obtain an Ubicloud runner, so every lane that
-meets forks falls back to a GitHub-hosted runner for forks and for pull
-requests Dependabot opened, and for nothing else. The release dry run is the
-exception: it runs hosted for every trigger except a tag push, so it needs no
-fork guard (see the end of this section). Hosted minutes cost nothing on a
-public repository and Dependabot opens many pull requests, which therefore
-build cold on the hosted pool. The guard tests the pull request's author, not
-`github.actor`, because the actor is whoever triggered the run, so a person
-pushing to a Dependabot branch would flip the runner:
+The blocking Rust test lane and all three main coverage jobs use the literal
+`ubuntu-22.04` label for pushes, dispatches, and pull requests. The decision
+follows runner evidence. Ubicloud's current CI route returned `EPERM` from the
+real `/usr/bin/env` sandbox witness. A prior user-namespace mapping diagnostic
+on Ubicloud does not establish that the real sandbox command can start.
+GitHub-hosted `ubuntu-latest` also failed the witness in an earlier diagnostic.
+The supported `ubuntu-22.04` image passed the direct sandbox trial and coverage
+diagnostic. The label selects a runner family, not a fixed image revision.
 
-```yaml
-runs-on: >-
-  ${{ (github.event.pull_request.head.repo.fork
-  || github.event.pull_request.user.login == 'dependabot[bot]')
-  && 'ubuntu-latest' || 'ubicloud-standard-4' }}
-```
+The coverage baseline, instrumented warmup, and upload jobs all stay on that
+runner family to keep the cache publishers and their consumer together. The
+jobs retain their existing permissions, coverage ratchet, publication boundary,
+and timeouts. Review the current runner decision in
+[ADR 0017](adrs/adr-0017-sandbox-compatible-linux-runners.md).
 
-The shared build job takes its runner from its caller's `runner` input. For the
-Linux legs, `release.yml` fills that input with an expression that chooses on
-the event, not with the fork guard shown here, which `ci.yml` carries.
-
-The continuation line sits at the same indent as the line above it. A
-more-indented continuation in a folded scalar keeps its line break, putting a
-newline inside the expression; GitHub evaluates the broken value and the job
-runs, so a green run is not evidence that the scalar is well-formed.
-
-One lane carries it: `ci.yml`'s `build-test`. `release.yml`'s `metadata` and
-`build-linux` used to carry it, because the dry run puts them on pull requests.
-They now choose on the event instead: a tag push, the real release, takes
-`ubicloud-standard-2`, and every other trigger runs hosted, both Linux legs on
-`ubuntu-latest` with the same cross build, so the dry run still rehearses the
-tag build. The dry-run jobs are not required checks. `release.yml`'s `release`
-job needs no guard, because it is gated on `should_publish` and is skipped on
-every dry run, and `coverage-upload` does not, because neither push nor
-dispatch carries a pull request. A constant guard would read as a decision
-nobody made.
-
-For `build-linux` the expression goes in the caller's `with:` block rather than
-on a `runs-on` line, because `build-and-package.yml` takes its runner as a
-`workflow_call` input.
+The release dry run remains on `ubuntu-latest` for non-tag triggers. The Linux
+release legs still select on the event: tag pushes use `ubicloud-standard-2`,
+while dry runs use `ubuntu-latest`. Those jobs build release artefacts and do
+not run the sandbox suite.
 
 ### 7.4 Ceilings
 
@@ -975,14 +942,15 @@ Omitting the step does not fail anything, which is why it needs a contract.
 sccache falls through to GitHub's own cache endpoint from an Ubicloud runner,
 so the symptom is a slower build and metered egress that nothing reports.
 
-Every job here that compiles on a runner which can be Ubicloud declares the
-step:
+The following jobs keep the guarded credentials step. On hosted runners the
+guard prevents the proxy action from running.
 
-| Workflow                | Job               | Why the guard is needed                                           |
-| ----------------------- | ----------------- | ----------------------------------------------------------------- |
-| `ci.yml`                | `build-test`      | the fork arm is GitHub-hosted                                     |
-| `coverage-main.yml`     | `coverage-upload` | push and dispatch only; hosted, so no guard is needed             |
-| `build-and-package.yml` | `build`           | the runner is the caller's choice, and two of five legs are macOS |
+| Workflow                | Job               | Why the guard is needed                  |
+| ----------------------- | ----------------- | ---------------------------------------- |
+| `ci.yml`                | `build-test`      | hosted for every trigger                 |
+| `coverage-main.yml`     | `coverage-upload` | hosted for pushes and dispatches         |
+| `coverage-main.yml`     | `coverage-warmup` | hosted to seed the compiler cache for CI |
+| `build-and-package.yml` | `build`           | the caller selects the runner            |
 
 *Table 3: Where the credentials step belongs.*
 
@@ -995,7 +963,7 @@ life. Credentials published afterwards change nothing while looking correct.
 
 The step carries `if: runner.environment == 'self-hosted'`. The action fails
 closed on a GitHub-hosted runner rather than exporting that runner's endpoint
-under Ubicloud's name, so an unguarded step turns the fork arm and the macOS
+under Ubicloud's name, so an unguarded step turns the hosted Linux and macOS
 legs red. `runner.environment` is the runtime fact rather than a reading of the
 label, it resolves to `self-hosted` on Ubicloud, and it keeps working when a
 lane's label moves.

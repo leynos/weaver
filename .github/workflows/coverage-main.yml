@@ -29,16 +29,8 @@ concurrency:
 
 jobs:
   coverage-upload:
-    # The measuring job is GitHub-hosted: this job's whole cost is compiling
-    # and running the suite, and Ubicloud minutes are the scarce ones. It uses
-    # no compiler cache, because on a hosted runner sccache reaches only
-    # GitHub's store, which no Ubicloud lane reads. What Ubicloud lanes read
-    # from main is kept by the two Ubicloud jobs below. There is no fork arm:
-    # neither `push` nor `workflow_dispatch` carries a pull request.
-    #
-    # Hosted runners have four vCPU, so the two trybuild cases (20.5 s and
-    # 25.4 s on four vCPU) stay far below nextest's 180 s kill.
-    runs-on: ubuntu-latest
+    # Exercise the same Linux sandbox suite as the pull-request job.
+    runs-on: ubuntu-22.04
     # The CodeScene token lives in this environment, whose deployment policy
     # admits `main` alone; the codescene environment contract holds it to
     # this job.
@@ -56,10 +48,6 @@ jobs:
       BUILD_PROFILE: debug
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      # Ubicloud's cache proxy, published before sccache is configured. See
-      # the note in ci.yml. This lane carries no fork arm, so it is always on
-      # Ubicloud, but the guard stays: it is what keeps the step correct if
-      # the lane ever gains one.
         with:
           persist-credentials: false
       - name: Export Ubicloud cache credentials
@@ -92,9 +80,7 @@ jobs:
           # to 77.08% (tests unchanged). The cached baseline is keyed by this
           # path, so a new path resets it to the committed figure.
           baseline-rust-file: .coverage-baseline-v2.rust
-          # `coverage-baseline` saves the baseline on Ubicloud, where the
-          # pull-request lane reads it; a baseline saved from this hosted
-          # job would land in GitHub's store, which that lane cannot see.
+          # Keep publication behind the successful upload and main ref guard.
           publish-baseline: never
           baseline-artefact-name: coverage-baseline-handover
       # Reports whether the token is configured without binding it anywhere:
@@ -123,12 +109,9 @@ jobs:
           access-token: ${{ secrets.CS_ACCESS_TOKEN }}
 
   coverage-baseline:
-    # Saves the ratchet baseline the measuring job hands over, into the store
-    # the Ubicloud pull-request lane reads. It does no compiling. The action
-    # publishes only on a push to `main`, so a dispatch leaves the baseline
-    # where it was.
+    # Publish to the GitHub cache store read by pull requests on this image.
     needs: coverage-upload
-    runs-on: ubicloud-standard-2
+    runs-on: ubuntu-22.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -142,11 +125,8 @@ jobs:
           baseline-rust-file: .coverage-baseline-v2.rust
 
   coverage-warmup:
-    # Build-only: compiles the same instrumented test binaries as the
-    # pull-request lane so their compiler-cache entries sit in main's
-    # Ubicloud scope, which a pull request reads only if a main job on
-    # Ubicloud writes it. It runs no test and uploads nothing.
-    runs-on: ubicloud-standard-2
+    # Warm the pull-request compiler cache in the same hosted store.
+    runs-on: ubuntu-22.04
     # Build-only compiles with no test run, and the longest sampled step took
     # 106 s. Its explicit 1,800 s watchdog lets a cold build finish; this
     # ceiling covers that window, a 60 s outside-work allowance, and the
@@ -168,6 +148,7 @@ jobs:
         uses: leynos/shared-actions/.github/actions/setup-rust@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:
           install-mold: 'true'
+          sccache-cache-discriminator: 'build-test'
       - name: Compile the instrumented tests
         uses: leynos/shared-actions/.github/actions/generate-coverage@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:

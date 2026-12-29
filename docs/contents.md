@@ -64,6 +64,10 @@ readers can find the source of truth without scanning the whole tree.
   graph-slice](adrs/adr-0015-handler-local-adapter-ports-for-graph-slice.md)
   - Accepted decision for isolating graph-slice infrastructure behind
     handler-private source and backend ports.
+- [Architectural decision record (ADR) 0017: Sandbox-compatible Linux
+  runners](adrs/adr-0017-sandbox-compatible-linux-runners.md)
+  - Accepted decision to run the sandbox-bearing CI and coverage jobs on the
+    Linux runner family where the required direct witness passed.
 - [OrthoConfig consumer boundary matrix](orthoconfig-consumer-boundary.md)
   - Generated matrix classifying every command-contract roadmap task as an
     OrthoConfig consumer, temporary wrapper, pending dependency, or deliberate
