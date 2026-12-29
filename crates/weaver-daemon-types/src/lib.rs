@@ -10,7 +10,10 @@
 //! All types in this crate form part of the wire protocol and must maintain
 //! backwards compatibility. Breaking changes require protocol versioning.
 
+mod wire;
+
 use serde::Deserialize;
+pub use wire::{CommandDescriptor, CommandRequest, DaemonMessage, StreamTarget};
 
 /// Maximum size of a single JSON Lines request line in bytes.
 ///

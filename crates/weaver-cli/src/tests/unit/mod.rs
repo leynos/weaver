@@ -36,6 +36,7 @@ use crate::{
     OutputSettings,
     ResolvedOutputFormat,
     build_request,
+    command::RequestExt,
     connect,
     exit_code_from_status,
     is_daemon_not_running,
@@ -394,3 +395,4 @@ mod discoverability;
 mod help_output;
 mod missing_operation_guidance;
 mod version_output;
+mod wire_properties;

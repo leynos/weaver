@@ -19,7 +19,7 @@ fn make_request(domain: &str, operation: &str) -> Result<CommandRequest, String>
     });
     let json =
         serde_json::to_vec(&payload).map_err(|error| format!("serialise test request: {error}"))?;
-    CommandRequest::parse(&json).map_err(|error| format!("test request: {error}"))
+    crate::dispatch::request::parse(&json).map_err(|error| format!("test request: {error}"))
 }
 
 fn build_backends() -> FusionBackends<SemanticBackendProvider> {
@@ -226,7 +226,7 @@ fn get_card_returns_structured_refusal(mut backends: FusionBackends<SemanticBack
         "arguments": ["--uri", uri, "--position", "1:1"],
     });
     let json = serde_json::to_vec(&payload).expect("serialise test request");
-    let request = CommandRequest::parse(&json).expect("test request");
+    let request = crate::dispatch::request::parse(&json).expect("test request");
     let mut output = Vec::new();
     let mut writer = ResponseWriter::new(&mut output);
     let result = router
