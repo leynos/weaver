@@ -6,7 +6,7 @@
 //! module is the primary integration point with the `weaver-sandbox` crate.
 
 use std::{
-    io::{BufRead, BufReader, Read, Write},
+    io::{BufReader, Read, Write},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -17,7 +17,11 @@ use weaver_sandbox::{SandboxProfile, process::Stdio};
 use crate::{
     error::PluginError,
     manifest::PluginManifest,
-    protocol::{PluginRequest, PluginResponse},
+    protocol::{
+        PluginRequest,
+        PluginResponse,
+        codec::{encode_request, read_response},
+    },
     runner::PluginExecutor,
 };
 
@@ -77,6 +81,7 @@ fn execute_in_sandbox(
     request: &PluginRequest,
 ) -> Result<PluginResponse, PluginError> {
     let name = manifest.name();
+    let payload = encode_request(name, request)?;
     let profile = build_profile(manifest);
     let sandbox = weaver_sandbox::Sandbox::new(profile);
 
@@ -115,36 +120,16 @@ fn execute_in_sandbox(
 
     let stderr = child.stderr.take();
 
-    write_request(name, stdin, request)?;
-    let response_line = read_response(name, stdout)?;
+    write_request(name, stdin, &payload)?;
+    let response = read_response(name, &mut BufReader::new(stdout));
     drain_stderr(name, stderr);
     wait_for_exit(name, &mut child, manifest.timeout_secs())?;
-    parse_response(name, &response_line)
+    response
 }
 
 /// Writes the serialized request to the plugin's stdin and closes it.
-fn write_request(
-    name: &str,
-    mut stdin: impl Write,
-    request: &PluginRequest,
-) -> Result<(), PluginError> {
-    let json = serde_json::to_string(request).map_err(PluginError::SerializeRequest)?;
-
-    debug!(
-        target: PLUGIN_TARGET,
-        plugin = name,
-        request_bytes = json.len(),
-        "writing request to plugin stdin"
-    );
-
-    stdin
-        .write_all(json.as_bytes())
-        .map_err(|err| PluginError::Io {
-            name: name.to_owned(),
-            source: Arc::new(err),
-        })?;
-
-    stdin.write_all(b"\n").map_err(|err| PluginError::Io {
+fn write_request(name: &str, mut stdin: impl Write, payload: &[u8]) -> Result<(), PluginError> {
+    stdin.write_all(payload).map_err(|err| PluginError::Io {
         name: name.to_owned(),
         source: Arc::new(err),
     })?;
@@ -156,41 +141,6 @@ fn write_request(
 
     // Stdin is dropped here, closing the pipe to signal no more input.
     Ok(())
-}
-
-/// Reads a single JSONL line from the plugin's stdout.
-///
-/// This function blocks until the plugin writes a newline or closes stdout.
-/// Timeout enforcement is handled by [`wait_for_exit`], which kills the
-/// child process if it exceeds the deadline. Keeping timeout logic in one
-/// place ensures the child is always reaped on timeout.
-fn read_response(name: &str, stdout: impl Read) -> Result<String, PluginError> {
-    let start = Instant::now();
-    let mut reader = BufReader::new(stdout);
-    let mut line = String::new();
-
-    let bytes_read = reader.read_line(&mut line).map_err(|err| PluginError::Io {
-        name: name.to_owned(),
-        source: Arc::new(err),
-    })?;
-
-    let elapsed = start.elapsed();
-    debug!(
-        target: PLUGIN_TARGET,
-        plugin = name,
-        bytes_read,
-        elapsed_ms = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX),
-        "read response from plugin stdout"
-    );
-
-    if bytes_read == 0 {
-        return Err(PluginError::InvalidOutput {
-            name: name.to_owned(),
-            message: String::from("plugin produced no output on stdout"),
-        });
-    }
-
-    Ok(line)
 }
 
 /// Drains stderr to avoid blocking the child on a full pipe buffer.
@@ -326,14 +276,6 @@ fn wait_for_exit(
             }
         }
     }
-}
-
-/// Parses a JSONL response line into a [`PluginResponse`].
-fn parse_response(name: &str, line: &str) -> Result<PluginResponse, PluginError> {
-    serde_json::from_str(line.trim()).map_err(|err| PluginError::DeserializeResponse {
-        message: format!("plugin '{name}' produced invalid JSON: {err}"),
-        source: Some(err),
-    })
 }
 
 #[cfg(test)]

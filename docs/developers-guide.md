@@ -2356,6 +2356,15 @@ test support unless a second CLI BDD module needs this exact contract.
 
 ## 22 Test infrastructure for rename-symbol coverage
 
+The broker and both rename plugins share `weaver_plugins::protocol::codec`.
+Only this module frames plugin JSONL, using `weaver-framing` for admission
+before appending or publishing a record. The 8 MiB request budget allows a 1
+MiB source even with six-byte JSON control escapes plus metadata. A
+search/replace patch carries both old and new content, so the 24 MiB response
+budget allows two request-sized sections plus another for growth and markers.
+Larger expansions can still fail. These limits apply to encoded records,
+independently of stderr retention and language server framing.
+
 ### 22.1 `test-support` feature (`weaver-plugins`)
 
 The `weaver-plugins` crate exposes shared contract fixtures behind the

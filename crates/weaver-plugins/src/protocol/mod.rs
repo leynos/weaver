@@ -5,6 +5,8 @@
 //! writes one [`PluginResponse`] line to stdout and exits. Plugin stderr is
 //! captured for diagnostic logging but is not part of the protocol.
 
+pub mod codec;
+
 use std::{collections::HashMap, path::PathBuf};
 
 use serde::{Deserialize, Serialize};

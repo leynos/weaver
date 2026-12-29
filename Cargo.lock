@@ -3570,12 +3570,14 @@ dependencies = [
  "camino",
  "cap-std",
  "mockall 0.15.0",
+ "proptest",
  "rstest",
  "rstest-bdd",
  "rstest-bdd-macros",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "weaver-plugin-rust-analyzer",
  "weaver-plugins",
  "weaver-test-macros",
 ]
@@ -3618,6 +3620,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "trybuild",
+ "weaver-framing",
  "weaver-sandbox",
  "weaver-test-macros",
 ]

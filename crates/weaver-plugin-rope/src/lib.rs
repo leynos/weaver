@@ -120,24 +120,7 @@ impl RopeAdapter for PythonRopeAdapter {
     }
 }
 
-/// Errors raised while dispatching plugin requests.
-#[derive(Debug, Error)]
-pub enum PluginDispatchError {
-    /// Writing the plugin response to stdout failed.
-    #[error("failed to write plugin response: {source}")]
-    Write {
-        /// Underlying I/O error.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Serializing the response payload failed.
-    #[error("failed to serialize plugin response: {source}")]
-    Serialize {
-        /// Underlying serialization error.
-        #[source]
-        source: serde_json::Error,
-    },
-}
+pub use weaver_plugins::protocol::codec::PluginDispatchError;
 
 /// Errors raised by rope adapter implementations.
 #[derive(Debug, Error)]
@@ -228,23 +211,12 @@ pub fn run_with_adapter<R: RopeAdapter>(
     stdout: &mut impl Write,
     adapter: &R,
 ) -> Result<(), PluginDispatchError> {
-    let response = match read_request(stdin).and_then(|request| execute_request(adapter, &request))
-    {
-        Ok(resp) => resp,
-        Err(failure) => failure_response(failure),
-    };
-
-    let payload = serde_json::to_string(&response)
-        .map_err(|source| PluginDispatchError::Serialize { source })?;
-    stdout
-        .write_all(payload.as_bytes())
-        .map_err(|source| PluginDispatchError::Write { source })?;
-    stdout
-        .write_all(b"\n")
-        .map_err(|source| PluginDispatchError::Write { source })?;
-    stdout
-        .flush()
-        .map_err(|source| PluginDispatchError::Write { source })
+    weaver_plugins::protocol::codec::dispatch(
+        stdin,
+        stdout,
+        |request| execute_request(adapter, request).unwrap_or_else(failure_response),
+        |message| failure_response(PluginFailure::plain(message)),
+    )
 }
 
 /// Executes one plugin request using the default Python-backed adapter.
@@ -254,22 +226,6 @@ pub fn run_with_adapter<R: RopeAdapter>(
 /// Returns an error if the response cannot be written.
 pub fn run(stdin: &mut impl BufRead, stdout: &mut impl Write) -> Result<(), PluginDispatchError> {
     run_with_adapter(stdin, stdout, &PythonRopeAdapter)
-}
-
-/// Reads and parses exactly one JSONL request line from `stdin`; an empty
-/// first read (EOF) is treated as a failure rather than silently succeeding.
-fn read_request(stdin: &mut impl BufRead) -> Result<PluginRequest, PluginFailure> {
-    let mut line = String::new();
-    let bytes_read = stdin
-        .read_line(&mut line)
-        .map_err(|error| PluginFailure::plain(format!("failed to read request: {error}")))?;
-
-    if bytes_read == 0 {
-        return Err(PluginFailure::plain("plugin request was empty"));
-    }
-
-    serde_json::from_str(line.trim())
-        .map_err(|error| PluginFailure::plain(format!("invalid plugin request JSON: {error}")))
 }
 
 /// Dispatches a parsed request to the handler for its `operation`; this
