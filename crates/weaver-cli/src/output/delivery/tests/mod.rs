@@ -292,3 +292,4 @@ fn deliverer_writes_deferred_payload_notice_before_stdout() {
 }
 
 mod delivery_invariants;
+mod notice_ordering;

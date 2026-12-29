@@ -89,10 +89,11 @@ impl<'a, W: Write, E: Write> Deliverer<'a, W, E> {
     /// Delivers `document` and flushes the streams.
     ///
     /// A deferred payload notice is written to standard error before the
-    /// document is delivered. Standard output is flushed before the pager
-    /// starts. The pager is called only when the response completed with status
-    /// zero, `may_page` holds, and the document has more lines than the
-    /// terminal rows.
+    /// document is delivered, and standard error is flushed immediately so a
+    /// buffered writer cannot reorder the notice behind the document.
+    /// Standard output is flushed before the pager starts. The pager is called
+    /// only when the response completed with status zero, `may_page` holds, and
+    /// the document has more lines than the terminal rows.
     ///
     /// # Errors
     ///
@@ -105,6 +106,7 @@ impl<'a, W: Write, E: Write> Deliverer<'a, W, E> {
     ) -> Result<(), AppError> {
         if let Some(notice) = document.payload_notice {
             write_payload_notice(&mut *self.stderr, self.localizer, notice)?;
+            self.stderr.flush().map_err(AppError::ForwardResponse)?;
         }
         self.stdout.flush().map_err(AppError::ForwardResponse)?;
         if should_page(document, status_is_zero) {
