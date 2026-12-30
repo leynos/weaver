@@ -57,21 +57,19 @@ fn check_context_block(
 /// Requires the block's own region to show its target line with the marker.
 fn check_target_marker(region: &str, target: u32) -> Verdict {
     let prefix = format!("Source line {target}");
-    let target_line = region.lines().find(|line| {
+    let printed = region.lines().find(|line| {
         line.starts_with(&prefix)
             && line.get(prefix.len()..).is_some_and(|rest| {
                 rest.is_empty() || rest.starts_with(' ') || rest.starts_with(':')
             })
     });
-    let Some(target_line) = target_line else {
-        return Err(format!("context region has no line {target}: {region:?}"));
-    };
-    if target_line.contains(" (definition): ") {
-        return Ok(());
+    match printed {
+        Some(line) if line.contains(" (definition): ") => Ok(()),
+        Some(line) => Err(format!(
+            "target context line {target} lacks the spoken marker: {line:?}"
+        )),
+        None => Err(format!("context region has no line {target}: {region:?}")),
     }
-    Err(format!(
-        "target context line {target} lacks the spoken marker: {target_line:?}"
-    ))
 }
 
 /// Finds the next context line after `cursor`, returning the following cursor.
