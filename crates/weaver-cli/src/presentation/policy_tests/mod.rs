@@ -194,9 +194,7 @@ fn policy_contract_error(
     resolved: &Policy,
 ) -> Option<String> {
     let SettingsCase {
-        plain,
-        no_pager,
-        explicit,
+        plain, explicit, ..
     } = case;
     let expected_width = oracle_width(explicit, plain, facts);
     let actual_width = resolved.width.columns();
@@ -227,7 +225,7 @@ fn policy_contract_error(
     if resolved.progress != progress::oracle_progress(plain, facts, format) {
         return Some(progress_contract_error(plain, facts, format));
     }
-    if let Some(reason) = paging_contract_error(plain, no_pager, facts, format, &resolved) {
+    if let Some(reason) = paging_contract_error(case, facts, format, &resolved) {
         return Some(reason);
     }
     width_in_range(actual_width)
@@ -246,12 +244,14 @@ fn progress_contract_error(plain: bool, facts: FactInput, format: ResolvedOutput
 
 /// Reports a paging contract mismatch, or `None` when paging matches.
 fn paging_contract_error(
-    plain: bool,
-    no_pager: bool,
+    case: SettingsCase,
     facts: FactInput,
     format: ResolvedOutputFormat,
     resolved: &Policy,
 ) -> Option<String> {
+    let SettingsCase {
+        plain, no_pager, ..
+    } = case;
     if resolved.may_page == pager::oracle_may_page(plain, no_pager, facts, format) {
         return None;
     }
