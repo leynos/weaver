@@ -195,15 +195,19 @@ fn the_default_layout_is_the_decorated_one() {
 }
 
 /// Runs one invocation for a plain-mode case and returns its standard output.
-fn run_plain_case(extra: &[&str], environment: &[(&str, &str)]) -> String {
-    let home = TempDir::new().expect("temporary directory");
-    let daemon = OneShotDaemon::start(payload()).expect("start fake daemon");
-    run_with_env(&daemon, extra, &home, environment).stdout
+fn run_plain_case(
+    extra: &[&str],
+    environment: &[(&str, &str)],
+) -> Result<String, Box<dyn std::error::Error>> {
+    let home = TempDir::new()?;
+    let daemon = OneShotDaemon::start(payload())?;
+    Ok(run_with_env(&daemon, extra, &home, environment).stdout)
 }
 
 #[test]
 fn plain_false_overrides_a_plain_default() {
-    let stdout = run_plain_case(&["--plain=false"], &[("WEAVER_PLAIN", "true")]);
+    let stdout = run_plain_case(&["--plain=false"], &[("WEAVER_PLAIN", "true")])
+        .expect("run the plain-mode case");
     assert!(
         !stdout.contains("Definition 1 of 1"),
         "--plain=false selects the decorated layout: {stdout:?}"
@@ -212,7 +216,7 @@ fn plain_false_overrides_a_plain_default() {
 
 #[test]
 fn plain_layers_from_the_environment() {
-    let stdout = run_plain_case(&[], &[("WEAVER_PLAIN", "true")]);
+    let stdout = run_plain_case(&[], &[("WEAVER_PLAIN", "true")]).expect("run the plain-mode case");
     assert!(
         stdout.contains("Definition 1 of 1"),
         "WEAVER_PLAIN selects the labelled layout: {stdout:?}"

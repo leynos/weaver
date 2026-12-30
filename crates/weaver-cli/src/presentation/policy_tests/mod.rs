@@ -225,7 +225,7 @@ fn policy_contract_error(
     if resolved.progress != progress::oracle_progress(plain, facts, format) {
         return Some(progress_contract_error(plain, facts, format));
     }
-    if let Some(reason) = paging_contract_error(case, facts, format, &resolved) {
+    if let Some(reason) = paging_contract_error(case, facts, format, resolved) {
         return Some(reason);
     }
     width_in_range(actual_width)
