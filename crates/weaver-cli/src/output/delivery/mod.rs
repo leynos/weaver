@@ -2,8 +2,9 @@
 //!
 //! `Deliverer` is the single sink boundary for rendered definitions: it writes
 //! any deferred payload notice on standard error, flushes it before writing or
-//! paging the document, and reports write or pager failures as
-//! `AppError::ForwardResponse`.
+//! paging the document, and returns `AppError::ForwardResponse` only when a
+//! stream write or flush fails. A failed pager writes a notice instead and
+//! still returns success if that notice is written.
 //!
 //! Human definitions output is collected until the daemon's exit message and
 //! then handed to exactly one sink: a pager when every paging condition holds,
