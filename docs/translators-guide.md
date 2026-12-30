@@ -142,11 +142,9 @@ change.
 Only `en-US` is embedded. Prepared catalogues are not read by the build; they
 are validated by the catalogue test described in §11 once it is present.
 
-`build.rs` currently declares
-`cargo:rerun-if-changed=src/locales/en-US/messages.ftl`. The actual path is
-`locales/en-US/messages.ftl`; the stale declaration is harmless because
-`include_str!` makes Cargo track the file, but a future registry must update
-the directive rather than copy it.
+`build.rs` declares `cargo:rerun-if-changed=locales/en-US/messages.ftl`, which
+matches the catalogue path included by `localizer.rs` and `help_metadata.rs`
+relative to `crates/weaver-cli`.
 
 ### FTL syntax essentials
 

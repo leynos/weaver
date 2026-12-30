@@ -17,7 +17,7 @@ use rstest_bdd_macros::{given, then, when};
 use weaver_test_macros::allow_fixture_expansion_lints;
 
 use super::{
-    artefact::{expected_paths, pilot_command, required_flags},
+    artefact::{declared_flags, expected_paths, pilot_command},
     world::{ClaimsWorld, ExampleChoice, PolicyChoice, RecordChoice},
 };
 use crate::{
@@ -210,15 +210,19 @@ fn then_expected_paths_once(world: &RefCell<ClaimsWorld>) -> Result<()> {
     Ok(())
 }
 
-#[then("the pilot requires the uri and position flags")]
+#[then("the pilot requires only the uri and position flags")]
 fn then_pilot_required_flags(world: &RefCell<ClaimsWorld>) -> Result<()> {
     let borrowed = world.borrow();
     let context = require_artefact(&borrowed)?;
     let pilot = pilot_command(context)?;
+    let required: BTreeMap<&str, bool> = declared_flags(pilot)
+        .into_iter()
+        .filter(|(_, is_required)| *is_required)
+        .collect();
     ensure!(
-        required_flags(pilot) == BTreeMap::from([("position", true), ("uri", true)]),
-        "the pilot must require exactly uri and position; got {:?}",
-        required_flags(pilot)
+        required == BTreeMap::from([("position", true), ("uri", true)]),
+        "the pilot must require only uri and position; got {:?}",
+        declared_flags(pilot)
     );
     Ok(())
 }

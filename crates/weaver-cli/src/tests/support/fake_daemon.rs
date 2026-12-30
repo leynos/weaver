@@ -28,7 +28,17 @@ impl FakeDaemon {
     ///
     /// The daemon accepts one connection, records the request, and streams the
     /// provided lines as the response.
-    pub fn spawn(lines: Vec<String>) -> Result<Self> {
+    pub fn spawn(lines: Vec<String>) -> Result<Self> { Self::spawn_with_response(Some(lines)) }
+
+    /// Spawns a fake daemon that accepts a connection but never responds.
+    ///
+    /// Used by scenarios where the CLI must reject its input before connecting:
+    /// the daemon records any request it receives, and an absent connection is
+    /// the expected idle outcome rather than an error.
+    pub fn spawn_idle() -> Result<Self> { Self::spawn_with_response(None) }
+
+    /// Shared spawn path for responding and idle fake daemons.
+    fn spawn_with_response(lines: Option<Vec<String>>) -> Result<Self> {
         let listener = TcpListener::bind(("127.0.0.1", 0)).context("bind fake daemon")?;
         listener
             .set_nonblocking(true)
@@ -39,7 +49,7 @@ impl FakeDaemon {
         let requests_clone = Arc::clone(&requests);
         let result_clone = Arc::clone(&result);
         let handle = thread::spawn(move || {
-            let outcome = Self::serve_client(&listener, &lines, &requests_clone);
+            let outcome = Self::serve_client(&listener, lines.as_deref(), &requests_clone);
             if let Ok(mut guard) = result_clone.lock() {
                 *guard = Some(outcome);
             }
@@ -79,7 +89,7 @@ impl FakeDaemon {
 
     fn serve_client(
         listener: &TcpListener,
-        lines: &[String],
+        lines: Option<&[String]>,
         requests: &Arc<Mutex<Vec<String>>>,
     ) -> Result<()> {
         let deadline = Instant::now() + Duration::from_secs(2);
@@ -87,9 +97,13 @@ impl FakeDaemon {
             match Self::accept_client(listener, deadline)? {
                 AcceptOutcome::Accepted(stream) => {
                     Self::record_request(&stream, requests)?;
-                    return Self::stream_responses(stream, lines);
+                    return lines.map_or_else(
+                        || Ok(()),
+                        |response_lines| Self::stream_responses(stream, response_lines),
+                    );
                 }
                 AcceptOutcome::Retry => {}
+                AcceptOutcome::TimedOut if lines.is_none() => return Ok(()),
                 AcceptOutcome::TimedOut => return Err(anyhow!("accept deadline expired")),
             }
         }

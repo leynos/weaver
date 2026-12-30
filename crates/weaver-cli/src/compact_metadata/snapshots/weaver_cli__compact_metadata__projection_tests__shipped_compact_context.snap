@@ -168,6 +168,34 @@ expression: text
       "canonical_verb": "get",
       "inputs": [
         {
+          "name": "color",
+          "long": "color",
+          "value_type": "enum",
+          "required": false,
+          "default": null,
+          "enum_values": [
+            "auto",
+            "always",
+            "never"
+          ]
+        },
+        {
+          "name": "no-pager",
+          "long": "no-pager",
+          "value_type": "bool",
+          "required": false,
+          "default": null,
+          "enum_values": []
+        },
+        {
+          "name": "plain",
+          "long": "plain",
+          "value_type": "bool",
+          "required": false,
+          "default": null,
+          "enum_values": []
+        },
+        {
           "name": "position",
           "long": "position",
           "value_type": "string",
@@ -180,6 +208,14 @@ expression: text
           "long": "uri",
           "value_type": "string",
           "required": true,
+          "default": null,
+          "enum_values": []
+        },
+        {
+          "name": "width",
+          "long": "width",
+          "value_type": "integer",
+          "required": false,
           "default": null,
           "enum_values": []
         }
@@ -195,7 +231,40 @@ expression: text
       "examples": [],
       "renderer": {
         "human": {
-          "supported": true
+          "supported": true,
+          "tty": "adapts",
+          "closed_stdin": "ignored",
+          "colour": "auto",
+          "emoji": "never",
+          "progress": "auto",
+          "pager": "auto",
+          "width": {
+            "kind": "terminal"
+          },
+          "accessibility": "text_equivalent",
+          "plain": "available",
+          "stdout": "text",
+          "stderr": "text",
+          "progress_inheritance": "forbidden",
+          "subprocess_inheritance": "allowed",
+          "fields": [
+            {
+              "id": "path",
+              "localization": "non_localized"
+            },
+            {
+              "id": "line",
+              "localization": "non_localized"
+            },
+            {
+              "id": "column",
+              "localization": "non_localized"
+            },
+            {
+              "id": "label",
+              "localization": "localized"
+            }
+          ]
         },
         "machine": {
           "supported": false

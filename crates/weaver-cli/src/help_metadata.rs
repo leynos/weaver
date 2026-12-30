@@ -4,7 +4,7 @@ use clap::Command;
 use ortho_config::{FluentLocalizer, Localizer, docs::DocMetadata};
 
 use super::HelpConstructionError;
-use crate::command_tree::{CommandNode, CommandSemantics};
+use crate::command_tree::{CommandArgument, CommandNode, CommandSemantics, ValueKind};
 
 /// Embedded en-US Fluent catalogue used as the default localisation source.
 pub(super) const EN_US_MESSAGES: &str = include_str!("../locales/en-US/messages.ftl");
@@ -115,6 +115,19 @@ fn apply_passthrough_help(
     }
 
     output.pop();
+    output.push_str(concat!(
+        "\n\nPresentation:\n\n",
+        "  --plain[=BOOL]    Emit labelled plain text with no decoration, colour,\n",
+        "                    or pager. Accepted after `definitions get`.\n",
+        "                    Also: WEAVER_PLAIN=true, or `plain = true` in weaver.toml.\n",
+        "  --no-pager[=BOOL] Disable the pager for human output. Accepted after\n",
+        "                    `definitions get`.\n",
+        "                    Also: WEAVER_NO_PAGER=true, or `no_pager = true` in weaver.toml.\n",
+        "  --width <COLUMNS> Fix the render width in terminal columns (20-65535).\n",
+        "                    Also: WEAVER_WIDTH=100, or `width = 100` in weaver.toml.\n",
+        "  --color <WHEN>    When colour is used: auto, always, or never.\n",
+        "                    Also: WEAVER_COLOR=never, or `color = \"never\"` in weaver.toml.",
+    ));
 
     command.after_help(output)
 }
@@ -146,29 +159,46 @@ fn append_structured_commands(
 fn append_argument_help(output: &mut String, node: &CommandNode, localizer: &dyn Localizer) {
     for argument in node.arguments {
         let help = localizer.message(argument.help_id, None, argument.help);
-        output.push_str("    --");
-        output.push_str(argument.long);
-        if let Some(value_name) = argument.value_name {
-            output.push_str(" <");
-            output.push_str(value_name);
-            output.push('>');
-        }
+        output.push_str("    ");
+        output.push_str(&argument_usage(argument));
         output.push_str(" \u{2014} ");
         output.push_str(&help);
         output.push('\n');
     }
 }
 
+/// Formats one argument's long flag and value placeholder.
+///
+/// An optional-value flag renders in brackets, matching clap's `--plain[=<BOOL>]`
+/// form, so a reader of the reference knows the value may be omitted.
+fn argument_usage(argument: &CommandArgument) -> String {
+    let mut usage = format!("--{}", argument.long);
+    if let Some(value_name) = argument.value_name {
+        let (open, close) = match argument.value_kind {
+            ValueKind::String | ValueKind::Integer | ValueKind::Enum { .. } => (" <", ">"),
+            ValueKind::OptionalBool => ("[=<", ">]"),
+        };
+        usage.push_str(open);
+        usage.push_str(value_name);
+        usage.push_str(close);
+    }
+    usage
+}
+
 /// Formats one command path with its long flags for the shared reference.
+///
+/// Optional flags are bracketed so a reader can tell which arguments may be
+/// omitted; a required flag is shown bare.
 fn command_signature(path: &[&str], node: &CommandNode) -> String {
     let mut signature = path.join(" ");
     for argument in node.arguments {
-        signature.push_str(" --");
-        signature.push_str(argument.long);
-        if let Some(value_name) = argument.value_name {
-            signature.push_str(" <");
-            signature.push_str(value_name);
-            signature.push('>');
+        signature.push(' ');
+        if argument.required {
+            signature.push_str(&argument_usage(argument));
+        } else {
+            signature.push('[');
+            signature.push_str(&argument_usage(argument));
+            signature.push(']');
         }
     }
     signature
@@ -265,6 +295,10 @@ mod tests {
         ensure!(
             rendered_help.contains("--position <LINE:COLUMN>"),
             "projected argument metadata must replace Clap's derived value placeholder"
+        );
+        ensure!(
+            rendered_help.contains("--plain[=<BOOL>]"),
+            "an optional-value flag must render its attached-value form"
         );
 
         let mut manpage = Vec::new();

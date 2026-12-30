@@ -1,0 +1,40 @@
+---
+source: crates/weaver-cli/src/output/definitions/snapshots.rs
+expression: output
+---
+2 definitions
+
+Definition 1 of 2
+File: /work/src/sett
+  ings/config.rs
+Line: 42
+Column: 8
+
+Definition 2 of 2
+File: /work/src/sett
+  ings/legacy.rs
+Line: 7
+Column: 5
+
+/work/src/settings/c
+  onfig.rs
+  --> 42:8
+   |
+40 | /// Loads set>
+41 | #[must_use]
+42 | pub fn load()>
+   |        ^
+   | definition
+43 |     Settings:>
+44 | }
+
+/work/src/settings/l
+  egacy.rs
+ --> 7:5
+  |
+5 | fn legacy() {
+6 |     call();
+7 |     result
+  |     ^ definition
+8 | }
+9 | // 9

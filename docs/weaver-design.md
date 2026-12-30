@@ -517,17 +517,17 @@ populated route is proved by tests that inject a manifest citing the real pilot
 path and flags.
 
 The production check runs the upstream validator with `PolicyMode::Off` and an
-empty root-global surface. The pilot flags (`uri`, `position`) are not yet in
-the canonical vocabulary that policy advice would enforce, and that vocabulary
-work belongs to roadmap 12.1.4, so `Deny` would fail on policy advice rather
-than on a broken claim. The CLI also splits its configuration flags
-(`config-path`, `daemon-socket`, `log-filter`, `log-format`,
-`capability-overrides`, `locale`) out of the argument list before parsing and
-honours them only ahead of the command tokens, so none is offered as a global
-option: a claim naming one on the pilot is reported as an unknown flag rather
-than validated. `Deny` is exercised only by tests, which proves the mode is
-honoured without making the shipped build depend on vocabulary it does not yet
-declare.
+empty root-global surface. The pilot flags (`uri`, `position`, `plain`,
+`no-pager`, `width`, `color`) are not yet in the canonical vocabulary that
+policy advice would enforce, and that vocabulary work belongs to roadmap
+12.1.4, so `Deny` would fail on policy advice rather than on a broken claim.
+The CLI also splits its configuration flags (`config-path`, `daemon-socket`,
+`log-filter`, `log-format`, `capability-overrides`, `locale`) out of the
+argument list before parsing and honours them only ahead of the command tokens,
+so none is offered as a global option: a claim naming one on the pilot is
+reported as an unknown flag rather than validated. `Deny` is exercised only by
+tests, which proves the mode is honoured without making the shipped build
+depend on vocabulary it does not yet declare.
 
 The build writes the validated bytes to a private `OUT_DIR/agent-context.json`
 and publishes the path to tests through `cargo:rustc-env`. It is a build
@@ -584,9 +584,18 @@ filtered observe stream remain a trustworthy act input.
 The default renderer is for humans. It emits localized, readable output with
 stable headings, examples, recovery guidance, terminal-width-aware layouts, and
 accessible plain-output fallbacks. Human output must not convey meaning by
-colour alone. ANSI styling, spinners, and pagers are disabled outside terminal
-contexts unless explicitly forced. Progress and diagnostics go to stderr.
-Primary command results go to stdout.
+colour alone.
+
+`--plain` removes all styling. Otherwise only `--color always` given on the
+command line forces styling over `NO_COLOR` or outside a terminal; an `always`
+from a file or the environment behaves as `auto`, because a file may come from
+an untrusted repository. Automatic styling needs a terminal on standard output,
+an empty or absent `NO_COLOR`, a usable `TERM`, and a colour other than
+`never`. Nothing forces a pager or animation outside terminal contexts. Unicode
+decoration needs a terminal on standard output, a UTF-8 locale, a usable
+`TERM`, and plain mode off. Progress and diagnostics go to stderr. Primary
+command results go to stdout. The full policy is recorded in
+[ADR 0016](adrs/adr-0016-human-renderer-presentation-policy.md).
 
 Human rendering flags are:
 
@@ -949,6 +958,13 @@ the human context-block requirement but replaces `--output json` with universal
 renderer follows `miette`-style ASCII output even when a direct `miette`
 dependency is not used.
 
+The implemented renderer follows the presentation policy in
+[ADR 0016](adrs/adr-0016-human-renderer-presentation-policy.md): plain mode
+uses spoken labelled blocks; decorated output uses colour only as permitted by
+§2.1.3; decoration falls back to ASCII when a UTF-8 terminal is unavailable;
+and no pager or animation runs outside terminal contexts. Context blocks are
+rendered by Weaver without a `miette` dependency.
+
 Context blocks are required because line-and-column tuples alone are
 insufficient for fast triage. The renderer should show a labelled header with
 the path and coordinate, a small window of surrounding source (defaulting to
@@ -997,6 +1013,9 @@ the CLI rebuilds the localizer if `Config::locale` resolves to a different
 value. This means early clap-only paths can honour the explicit CLI flag and
 the Weaver-scoped environment override immediately, while file-backed locale
 selection becomes authoritative only after the full config load completes.
+Locale selection and bootstrap await OrthoConfig 11.3 and are tracked as
+leynos/weaver#451; localized parse errors and command help are carried by
+roadmap 13.3.3.
 
 Bootstrap locale handling should distinguish explicit overrides from inherited
 process hints. Malformed `--locale` and `WEAVER_LOCALE` values are hard errors
@@ -1024,11 +1043,17 @@ ASCII-only output, snapshot comparisons, and `grep`. Weaver ships only an
 `en-US` (left-to-right) catalogue today, so mixed-direction values embedded in
 English diagnostics lose that protection; the trade-off is accepted for
 `en-US`. When a right-to-left catalogue is introduced, its localizer must keep
-Fluent isolation enabled so mixed-direction text retains that protection. The
-setting also preserves any isolation controls supplied by the caller, whereas
-the previous post-format workaround removed them from the interpolated value as
-well. This setting replaces the temporary per-call workaround whose removal
-gate was issue #452.
+Fluent isolation enabled so mixed-direction text retains that protection. This
+setting replaces the temporary per-call workaround whose removal gate was
+leynos/weaver#452.
+
+At the human sink, the neutralization rule from §2.1.3 and roadmap 13.2.1
+supersedes per-call preservation: a format scalar supplied by a caller,
+including U+2068 and U+2069, is shown as its visible `<U+XXXX>` spelling rather
+than passed through. Isolation is a protection for rendered text, not a channel
+for invisible controls, so an unrecognized value carrying one must not reach a
+terminal unchanged. Callers that need isolation around a value apply it after
+neutralization, and only to text they themselves authored.
 
 Clap integration should use `Cli::command().localize(&localizer)` for help text
 and `localize_clap_error_with_command` for parse and validation errors. Manual
@@ -1506,14 +1531,17 @@ The environment provider deep-merges sibling keys under one object, so
 `WEAVER_DAEMON_SOCKET__PORT` contribute to one `daemon_socket` value. A scalar
 parent and a nested child at the same key path are rejected as a conflict
 instead of being resolved by enumeration order. The same rule applies at every
-depth. Documentation IR remains at 2.0; the optional `renderer`, `output`, and
-`profile_field` slots stay absent because Weaver declares none of those
-capabilities, so the serialized command metadata and man page are unchanged.
-The compact-context build generates and validates `OUT_DIR/agent-context.json`
-from the command tree using the agent-context schema rather than the
-documentation IR, so every command carries a `renderer` object even when
-undeclared. The shipped runtime does not ship or reference that artefact; see
-§2.1.1.
+depth. Documentation IR remains at 2.0. The optional `output` and
+`profile_field` slots stay absent because Weaver declares neither capability.
+The CLI command tree declares the localized human renderer for
+`definitions get` (roadmap 13.2.1), so documentation IR serializes a `renderer`
+record for that command alone and omits the slot on every other node. The
+metadata for `weaver_config::Config` declares no renderer, and the man page
+derives from the projected fields without reading the renderer record. The
+compact-context build generates and validates `OUT_DIR/agent-context.json` from
+the command tree using the agent-context schema rather than the documentation
+IR, so every command carries a `renderer` object even when undeclared. The
+shipped runtime does not ship or reference that artefact; see §2.1.1.
 
 `ortho_config` v0.12.0 also resolves layered and overriding configuration
 sources through its dependency-graph model, so the effective merge order remains

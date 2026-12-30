@@ -11,7 +11,7 @@ Feature: Compact metadata rejects broken skill claims
     Then the build output matches the shipped artefact bytes
     Then the shipped artefact matches the direct upstream bridge result
     Then the shipped artefact declares the expected invocation paths exactly once
-    Then the pilot requires the uri and position flags
+    Then the pilot requires only the uri and position flags
     Then no skill manifest is declared
 
   Scenario: An absent declaration passes with zero references

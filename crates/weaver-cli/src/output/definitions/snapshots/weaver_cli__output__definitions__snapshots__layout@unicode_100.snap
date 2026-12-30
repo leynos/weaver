@@ -1,0 +1,30 @@
+---
+source: crates/weaver-cli/src/output/definitions/snapshots.rs
+expression: output
+---
+2 definitions
+
+No.  File                          Line  Column
+───  ────────────────────────────  ────  ──────
+  1  /work/src/settings/config.rs    42       8
+  2  /work/src/settings/legacy.rs     7       5
+
+/work/src/settings/config.rs
+  ╭─▶ 42:8
+   │
+40 │ /// Loads settings.
+41 │ #[must_use]
+42 │ pub fn load() -> Settings {
+   │        ^ definition
+43 │     Settings::default()
+44 │ }
+
+/work/src/settings/legacy.rs
+ ╭─▶ 7:5
+  │
+5 │ fn legacy() {
+6 │     call();
+7 │     result
+  │     ^ definition
+8 │ }
+9 │ // 9

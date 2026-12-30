@@ -21,11 +21,13 @@ url = { workspace = true }
 unicode-width = { workspace = true }
 tracing = { workspace = true }
 mockable = { workspace = true }
+terminal_size = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
 socket2 = { version = "0.6" }
 libc = "0.2"
 rustix = { workspace = true }
+signal-hook = "0.4"
 
 [build-dependencies]
 camino = { workspace = true }
@@ -41,6 +43,7 @@ weaver-config = { path = "../weaver-config", features = ["cli"] }
 
 [dev-dependencies]
 mockable = { workspace = true, features = ["mock"] }
+mockall = { workspace = true }
 anyhow = { workspace = true }
 camino = { workspace = true }
 cargo-orthohelp = "0.12.0"

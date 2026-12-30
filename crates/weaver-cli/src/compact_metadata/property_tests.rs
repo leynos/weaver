@@ -63,7 +63,12 @@ fn claim_naming(path: &[String], flags: &[&str]) -> SkillManifest {
 #[case::none(&[])]
 #[case::uri_only(&["uri"])]
 #[case::position_only(&["position"])]
+#[case::plain_only(&["plain"])]
+#[case::no_pager_only(&["no-pager"])]
+#[case::width_only(&["width"])]
+#[case::color_only(&["color"])]
 #[case::both(&["uri", "position"])]
+#[case::all(&["uri", "position", "plain", "no-pager", "width", "color"])]
 fn a_valid_flag_subset_always_resolves(#[case] flags: &[&str]) -> Result<(), CompactContextError> {
     let linked = linked_claiming(flags)?;
 
@@ -170,11 +175,24 @@ proptest! {
     fn every_flag_subset_and_order_resolves(
         use_uri in any::<bool>(),
         use_position in any::<bool>(),
+        use_plain in any::<bool>(),
+        use_no_pager in any::<bool>(),
+        use_width in any::<bool>(),
+        use_color in any::<bool>(),
         uri_first in any::<bool>(),
     ) {
-        let mut flags = Vec::new();
-        if use_uri { flags.push("uri"); }
-        if use_position { flags.push("position"); }
+        let selections = [
+            ("uri", use_uri),
+            ("position", use_position),
+            ("plain", use_plain),
+            ("no-pager", use_no_pager),
+            ("width", use_width),
+            ("color", use_color),
+        ];
+        let flags: Vec<&str> = selections
+            .into_iter()
+            .filter_map(|(flag, selected)| selected.then_some(flag))
+            .collect();
         let extension = build_extension(PILOT_COMMAND).expect("context must build");
         let path = pilot_path(&extension).expect("the shipped pilot path must resolve");
         let mut references = flags
