@@ -84,6 +84,17 @@ pub(super) fn attach_controlling_terminal(command: &mut Command, terminal: Owned
     }
 }
 
+/// Starts the child in its own process group so a deadline can kill it.
+///
+/// A piped child has no pseudo-terminal to claim, so it needs an explicit
+/// process group; without one, `kill_process_group` targets a group that does
+/// not exist and a stalled child outlives the timeout.
+pub(super) fn start_process_group(command: &mut Command) {
+    // `process_group` records the pgid to use for the next fork; it performs
+    // no syscall or state change until spawn.
+    command.process_group(0);
+}
+
 /// Writes `bytes` to the child's input, then closes a piped standard input.
 pub(super) fn write_input(
     master: Option<&OwnedFd>,

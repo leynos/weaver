@@ -60,6 +60,7 @@ pub use presentation::{
     BooleanSettingError,
     ColorChoice,
     ColorChoiceError,
+    ColorChoiceParser,
     MAX_OUTPUT_COLUMNS,
     MIN_OUTPUT_COLUMNS,
     OutputColumns,

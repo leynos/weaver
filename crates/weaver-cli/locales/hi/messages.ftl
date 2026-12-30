@@ -52,7 +52,9 @@ weaver-doc-heading-commands = कमांड
 # contract (ID and placeable parity) holds. `PENDING_TRANSLATION` in
 # tests/localization_catalogues.rs names them, so the right-to-left leading
 # character rule and the copy-ratio ratchet skip them until they are
-# translated. Translating a value means removing its ID from that list.
+# translated. Translating a value means removing its ID from that list; because
+# the list covers every catalogue, translate `ar`, `fa`, and `he` in the same
+# change before removing any ID, or their right-to-left check fails.
 weaver-render-count-one = 1 definition
 weaver-render-count-many = {$count} definitions
 weaver-render-ordinal = Definition {$index} of {$count}

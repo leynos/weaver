@@ -118,11 +118,16 @@ fn locations_in_one_file_share_a_group_header() {
 }
 
 #[rstest]
-#[case::caret_at_column_one(1, 0)]
-#[case::caret_inside_the_line(3, 2)]
-#[case::caret_past_the_end(99, 3)]
-fn caret_offset_marks_the_requested_cell(#[case] column: u32, #[case] expected: usize) {
-    let safe = neutralize("abc");
+#[case::caret_at_column_one("abc", 1, 0)]
+#[case::caret_inside_the_line("abc", 3, 2)]
+#[case::caret_past_the_end("abc", 99, 3)]
+#[case::caret_inside_a_surrogate_pair("😀x", 2, 0)]
+fn caret_offset_marks_the_requested_cell(
+    #[case] text: &str,
+    #[case] column: u32,
+    #[case] expected: usize,
+) {
+    let safe = neutralize(text);
     assert_eq!(caret_offset(&safe, column), expected);
 }
 

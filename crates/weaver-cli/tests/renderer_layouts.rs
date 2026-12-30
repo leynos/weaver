@@ -89,8 +89,24 @@ fn accept_before_deadline(listener: &TcpListener) -> Option<TcpStream> {
     None
 }
 
-/// Runs `weaver` with `extra` flags against `daemon`, returning standard out.
-fn run(daemon: &OneShotDaemon, extra: &[&str], home: &TempDir) -> String {
+/// The captured output of one `weaver` invocation.
+struct RunOutput {
+    /// Standard output decoded as UTF-8.
+    stdout: String,
+}
+
+/// Runs `weaver` with `extra` flags against `daemon`, asserting success.
+fn run(daemon: &OneShotDaemon, extra: &[&str], home: &TempDir) -> RunOutput {
+    run_with_env(daemon, extra, home, &[])
+}
+
+/// Runs `weaver` with `extra` flags and environment pairs, asserting success.
+fn run_with_env(
+    daemon: &OneShotDaemon,
+    extra: &[&str],
+    home: &TempDir,
+    environment: &[(&str, &str)],
+) -> RunOutput {
     let mut command = cargo_bin_cmd!("weaver");
     command
         .arg("--daemon-socket")
@@ -112,13 +128,24 @@ fn run(daemon: &OneShotDaemon, extra: &[&str], home: &TempDir) -> String {
         .env_clear()
         .env("HOME", home.path())
         .env("XDG_CONFIG_HOME", home.path().join("xdg"));
+    for (key, value) in environment {
+        command.env(key, value);
+    }
     // The test must fail loudly if the binary cannot be run at all, so the
     // error is promoted to a panic with its own message.
     let output = match command.output() {
         Ok(output) => output,
         Err(error) => panic!("failed to run the weaver binary: {error}"),
     };
-    String::from_utf8_lossy(&output.stdout).into_owned()
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(
+        output.status.success(),
+        "weaver must exit successfully, status {:?}, stderr: {stderr:?}",
+        output.status
+    );
+    RunOutput {
+        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+    }
 }
 
 /// One definition naming a file that does not exist, so the layout is visible
@@ -130,7 +157,7 @@ fn plain_selects_the_labelled_layout() {
     let home = TempDir::new().expect("temporary directory");
     let daemon = OneShotDaemon::start(payload()).expect("start fake daemon");
 
-    let stdout = run(&daemon, &["--plain"], &home);
+    let stdout = run(&daemon, &["--plain"], &home).stdout;
 
     assert!(
         stdout.contains("Definition 1 of 1"),
@@ -155,7 +182,7 @@ fn the_default_layout_is_the_decorated_one() {
     let home = TempDir::new().expect("temporary directory");
     let daemon = OneShotDaemon::start(payload()).expect("start fake daemon");
 
-    let stdout = run(&daemon, &[], &home);
+    let stdout = run(&daemon, &[], &home).stdout;
 
     assert!(
         !stdout.contains("Definition 1 of 1"),
@@ -172,7 +199,13 @@ fn plain_false_overrides_a_plain_default() {
     let home = TempDir::new().expect("temporary directory");
     let daemon = OneShotDaemon::start(payload()).expect("start fake daemon");
 
-    let stdout = run(&daemon, &["--plain=false"], &home);
+    let stdout = run_with_env(
+        &daemon,
+        &["--plain=false"],
+        &home,
+        &[("WEAVER_PLAIN", "true")],
+    )
+    .stdout;
 
     assert!(
         !stdout.contains("Definition 1 of 1"),
@@ -181,31 +214,24 @@ fn plain_false_overrides_a_plain_default() {
 }
 
 #[test]
+fn colour_flag_accepts_the_same_spellings_as_other_layers() {
+    for value in ["NEVER", " never ", "Always"] {
+        let home = TempDir::new().expect("temporary directory");
+        let daemon = OneShotDaemon::start(payload()).expect("start fake daemon");
+        let stdout = run(&daemon, &["--color", value], &home).stdout;
+        assert!(
+            !stdout.is_empty(),
+            "--color {value:?} must be accepted and render output"
+        );
+    }
+}
+
+#[test]
 fn plain_layers_from_the_environment() {
     let home = TempDir::new().expect("temporary directory");
     let daemon = OneShotDaemon::start(payload()).expect("start fake daemon");
 
-    let mut command = cargo_bin_cmd!("weaver");
-    let output = command
-        .arg("--daemon-socket")
-        .arg(daemon.endpoint())
-        .arg("--output")
-        .arg("human")
-        .args([
-            "definitions",
-            "get",
-            "--uri",
-            "file:///nonexistent.rs",
-            "--position",
-            "1:1",
-        ])
-        .env_clear()
-        .env("HOME", home.path())
-        .env("XDG_CONFIG_HOME", home.path().join("xdg"))
-        .env("WEAVER_PLAIN", "true")
-        .output()
-        .expect("run the weaver binary");
-    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    let stdout = run_with_env(&daemon, &[], &home, &[("WEAVER_PLAIN", "true")]).stdout;
 
     assert!(
         stdout.contains("Definition 1 of 1"),

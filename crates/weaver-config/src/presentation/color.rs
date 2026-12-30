@@ -8,10 +8,15 @@
 //! `always` is only a forcing choice when it comes from the command line; the
 //! presentation policy treats a file or environment layer's `always` as
 //! `auto`, because a file may come from an untrusted repository (D4).
+//!
+//! The command-line flag uses [`ColorChoiceParser`], whose accepted values and
+//! parsing rules are this type's `FromStr`, so `--color NEVER` and a padded
+//! value work on the command line exactly as they do in a file or the
+//! environment.
 
 use std::{fmt, str::FromStr};
 
-use clap::ValueEnum;
+use clap::{ValueEnum, builder::TypedValueParser};
 use serde::{Deserialize, Deserializer, Serialize};
 
 /// Human-readable description of the values the colour setting accepts.
@@ -70,6 +75,54 @@ impl FromStr for ColorChoice {
         } else {
             Err(ColorChoiceError(raw.to_owned()))
         }
+    }
+}
+
+/// Command-line value parser that reuses [`ColorChoice`]'s `FromStr`.
+///
+/// Clap's `ValueEnum` parser matches exactly and case-sensitively, which would
+/// reject `--color NEVER` and `--color " always "` even though every other
+/// layer accepts them (D21). The possible values remain the canonical
+/// spellings for help and error output.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ColorChoiceParser;
+
+impl TypedValueParser for ColorChoiceParser {
+    type Value = ColorChoice;
+
+    fn parse_ref(
+        &self,
+        cmd: &clap::Command,
+        _arg: Option<&clap::Arg>,
+        value: &std::ffi::OsStr,
+    ) -> Result<Self::Value, clap::Error> {
+        let Some(raw) = value.to_str() else {
+            return Err(clap::Error::raw(
+                clap::error::ErrorKind::InvalidUtf8,
+                "colour choice is not valid UTF-8",
+            )
+            .with_cmd(cmd));
+        };
+        raw.parse().map_err(|error: ColorChoiceError| {
+            clap::Error::raw(
+                clap::error::ErrorKind::InvalidValue,
+                format!(
+                    "invalid value '{raw}' for --color: {error}; expected \
+                     {ACCEPTED_COLOR_VALUES}\nFor more information, try '--help'."
+                ),
+            )
+            .with_cmd(cmd)
+        })
+    }
+
+    fn possible_values(
+        &self,
+    ) -> Option<Box<dyn Iterator<Item = clap::builder::PossibleValue> + '_>> {
+        Some(Box::new(
+            [Self::Value::Auto, Self::Value::Always, Self::Value::Never]
+                .into_iter()
+                .map(|choice| clap::builder::PossibleValue::new(choice.as_str())),
+        ))
     }
 }
 

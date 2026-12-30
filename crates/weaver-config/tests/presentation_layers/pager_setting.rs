@@ -20,7 +20,9 @@ fn file_arguments(path: &std::path::Path) -> [String; 3] {
 
 #[test]
 fn no_pager_defaults_to_false() {
-    let config = load_with_env(["weaver"], Arc::new(MapEnv::new())).expect("defaults load");
+    let isolation = TempDir::new().expect("temporary directory");
+    let env = Arc::new(MapEnv::new().with_current_dir(isolation.path()));
+    let config = load_with_env(["weaver"], env).expect("defaults load");
     assert!(!config.is_no_pager());
 }
 
@@ -30,7 +32,12 @@ fn no_pager_defaults_to_false() {
 #[case::one("1", true)]
 #[case::zero("0", false)]
 fn no_pager_reads_the_environment(#[case] raw: &str, #[case] expected: bool) {
-    let env = Arc::new(MapEnv::new().with_var("WEAVER_NO_PAGER", raw));
+    let isolation = TempDir::new().expect("temporary directory");
+    let env = Arc::new(
+        MapEnv::new()
+            .with_current_dir(isolation.path())
+            .with_var("WEAVER_NO_PAGER", raw),
+    );
     let config = load_with_env(["weaver"], env).expect("no_pager loads from the environment");
     assert_eq!(config.is_no_pager(), expected, "WEAVER_NO_PAGER={raw}");
 }
@@ -84,7 +91,8 @@ fn override_wins_over_file_and_environment_for_no_pager() {
 
 #[test]
 fn the_derived_parser_does_not_accept_no_pager() {
-    let env = Arc::new(MapEnv::new());
+    let isolation = TempDir::new().expect("temporary directory");
+    let env = Arc::new(MapEnv::new().with_current_dir(isolation.path()));
     let result = load_with_env(["weaver", "--no-pager"], env);
     assert!(
         result.is_err(),

@@ -38,8 +38,8 @@ use crate::{
     cli::HumanRenderArgs,
     connect,
     exit_code_from_status,
+    forward_response_into_streams,
     is_daemon_not_running,
-    read_daemon_messages,
     run_with_loader,
 };
 
@@ -274,14 +274,17 @@ where
         crate::HostFacts::non_interactive(),
     );
     let context = OutputContext::new("observe", "noop", Vec::new());
-    let status = read_daemon_messages(
+    let status = forward_response_into_streams(
         &mut connection,
         &mut io,
         OutputSettings {
             mode: OutputMode::Json,
             context: &context,
         },
-        usize::MAX,
+        crate::daemon_output::ForwardControls {
+            line_limit: usize::MAX,
+            progress: None::<crate::presentation::ProgressWriter<crate::presentation::SystemClock>>,
+        },
     )
     .status?;
     ensure!(status == 17, "daemon exit status was {status}, expected 17");

@@ -21,7 +21,9 @@ fn file_arguments(path: &std::path::Path) -> [String; 3] {
 /// The colour default is `auto` when no layer supplies a value.
 #[test]
 fn color_defaults_to_auto() {
-    let config = load_with_env(["weaver"], Arc::new(MapEnv::new())).expect("defaults load");
+    let isolation = TempDir::new().expect("temporary directory");
+    let env = Arc::new(MapEnv::new().with_current_dir(isolation.path()));
+    let config = load_with_env(["weaver"], env).expect("defaults load");
     assert_eq!(config.color(), ColorChoice::Auto);
 }
 
@@ -32,7 +34,12 @@ fn color_defaults_to_auto() {
 #[case::never("never", ColorChoice::Never)]
 #[case::upper_case("NEVER", ColorChoice::Never)]
 fn color_reads_the_environment(#[case] raw: &str, #[case] expected: ColorChoice) {
-    let env = Arc::new(MapEnv::new().with_var("WEAVER_COLOR", raw));
+    let isolation = TempDir::new().expect("temporary directory");
+    let env = Arc::new(
+        MapEnv::new()
+            .with_current_dir(isolation.path())
+            .with_var("WEAVER_COLOR", raw),
+    );
     let config = load_with_env(["weaver"], env).expect("colour loads from the environment");
     assert_eq!(config.color(), expected, "WEAVER_COLOR={raw}");
 }
@@ -135,11 +142,13 @@ fn invalid_color_in_a_file_is_reported_even_when_overridden() {
 /// An invalid `WEAVER_COLOR` names the variable and the accepted values.
 #[test]
 fn invalid_color_in_the_environment_names_the_variable() {
-    let error = load_with_env(
-        ["weaver"],
-        Arc::new(MapEnv::new().with_var("WEAVER_COLOR", "yes")),
-    )
-    .expect_err("invalid colour must fail");
+    let isolation = TempDir::new().expect("temporary directory");
+    let env = Arc::new(
+        MapEnv::new()
+            .with_current_dir(isolation.path())
+            .with_var("WEAVER_COLOR", "yes"),
+    );
+    let error = load_with_env(["weaver"], env).expect_err("invalid colour must fail");
     let message = error.to_string();
     assert!(message.contains("color"), "names setting: {message}");
     assert!(
@@ -155,7 +164,8 @@ fn invalid_color_in_the_environment_names_the_variable() {
 /// The derived parser must not claim `--color`: the CLI owns that flag.
 #[test]
 fn the_derived_parser_does_not_accept_color() {
-    let env = Arc::new(MapEnv::new());
+    let isolation = TempDir::new().expect("temporary directory");
+    let env = Arc::new(MapEnv::new().with_current_dir(isolation.path()));
     let result = load_with_env(["weaver", "--color", "always"], env);
     assert!(
         result.is_err(),

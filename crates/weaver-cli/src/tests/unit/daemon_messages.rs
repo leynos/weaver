@@ -14,10 +14,10 @@ use crate::{
     OutputContext,
     OutputMode,
     OutputSettings,
-    read_daemon_messages,
+    forward_response_into_streams,
 };
 
-fn test_read_daemon_messages(input: Vec<u8>) -> (Result<i32, AppError>, Vec<u8>, Vec<u8>) {
+fn forwarded_response(input: Vec<u8>) -> (Result<i32, AppError>, Vec<u8>, Vec<u8>) {
     let mut cursor = Cursor::new(input);
     let mut stdin = Cursor::new(Vec::new());
     let mut stdout = Vec::new();
@@ -29,22 +29,25 @@ fn test_read_daemon_messages(input: Vec<u8>) -> (Result<i32, AppError>, Vec<u8>,
         HostFacts::non_interactive(),
     );
     let context = OutputContext::new("observe", "get-definition", Vec::new());
-    let response = read_daemon_messages(
+    let response = forward_response_into_streams(
         &mut cursor,
         &mut io,
         OutputSettings {
             mode: OutputMode::Json,
             context: &context,
         },
-        usize::MAX,
+        crate::daemon_output::ForwardControls {
+            line_limit: usize::MAX,
+            progress: None::<crate::presentation::ProgressWriter<crate::presentation::SystemClock>>,
+        },
     );
     (response.status, stdout, stderr)
 }
 
 #[test]
-fn read_daemon_messages_errors_without_exit() {
+fn forwarded_response_errors_without_exit() {
     let input = b"{\"kind\":\"stream\",\"stream\":\"stdout\",\"data\":\"hi\"}\n".to_vec();
-    let (error, stdout, _stderr) = test_read_daemon_messages(input);
+    let (error, stdout, _stderr) = forwarded_response(input);
     let missing_exit = error.expect_err("expected missing-exit error");
     assert!(matches!(missing_exit, AppError::MissingExit));
     let stdout_text = decode_utf8(stdout, "stdout").expect("decode stdout");
@@ -52,12 +55,12 @@ fn read_daemon_messages_errors_without_exit() {
 }
 
 #[test]
-fn read_daemon_messages_warns_after_empty_lines() {
+fn forwarded_response_warns_after_empty_lines() {
     let mut payload = Vec::new();
     for _ in 0..EMPTY_LINE_LIMIT {
         payload.extend_from_slice(b"\n");
     }
-    let (error, _stdout, stderr) = test_read_daemon_messages(payload);
+    let (error, _stdout, stderr) = forwarded_response(payload);
     let missing_exit = error.expect_err("expected missing-exit error");
     assert!(matches!(missing_exit, AppError::MissingExit));
     let warning = decode_utf8(stderr, "stderr").expect("decode stderr");
@@ -65,8 +68,8 @@ fn read_daemon_messages_warns_after_empty_lines() {
 }
 
 #[test]
-fn read_daemon_messages_fails_on_malformed_json() {
-    let (error, _stdout, _stderr) = test_read_daemon_messages(Vec::from("this is not json\n"));
+fn forwarded_response_fails_on_malformed_json() {
+    let (error, _stdout, _stderr) = forwarded_response(Vec::from("this is not json\n"));
     let parse_error = error.expect_err("expected parse-message error");
     assert!(matches!(parse_error, AppError::ParseMessage(_)));
 }

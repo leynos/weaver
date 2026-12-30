@@ -686,6 +686,15 @@ terminal; an `always` in a file or the environment behaves as `auto`, and
 headings, bold cyan for file headers, bold green for the caret and its label,
 and yellow for notes—and never carries meaning alone.
 
+While Weaver waits for the daemon response, it can show progress on standard
+error. Progress appears only when standard error is a terminal and only after
+300 milliseconds, so a fast response stays quiet; `--output json` never shows
+it. On a capable terminal in decorated mode the progress line is a spinner that
+redraws in place and is cleared before the result is written. Under `--plain`,
+or when `TERM` is `dumb` or standard error's width is unknown, progress is one
+static line instead. Progress never writes to standard output and never changes
+the exit status; standard error that is not a terminal receives none of it.
+
 `weaver --help` lists these settings in its `Presentation:` section, and the
 manual page generated from the same command definition repeats them. The
 presentation flags and settings apply only to human output: `--output json`, and
@@ -709,7 +718,7 @@ pager exits abnormally, Weaver prints one line naming `--no-pager` and does not
 repeat the output. A pager that closes its input early is treated as delivered.
 The pager outcome never changes Weaver's exit status.
 
-A definitions payload the parser does not recognise is shown through the human
+A definitions payload the parser does not recognize is shown through the human
 renderer's fallback. Weaver writes the localized one-line notice identified by
 `weaver-render-payload-malformed` to standard error (the English text is
 `Could not parse the definitions payload; showing its neutralized text.`) and

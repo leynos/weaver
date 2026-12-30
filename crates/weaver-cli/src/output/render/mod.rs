@@ -246,8 +246,13 @@ fn caret_offset(safe: &SafeText, column: u32) -> usize {
     let target = column.saturating_sub(1);
     let mut offset = 0usize;
     for piece in safe.pieces() {
-        let start = u32::try_from(piece.units().start).unwrap_or(u32::MAX);
+        let units = piece.units();
+        let start = u32::try_from(units.start).unwrap_or(u32::MAX);
+        let end = u32::try_from(units.end).unwrap_or(u32::MAX);
         if start >= target {
+            return offset;
+        }
+        if start <= target && target < end {
             return offset;
         }
         offset += piece.width();

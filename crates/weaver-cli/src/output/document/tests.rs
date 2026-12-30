@@ -139,21 +139,32 @@ fn styled_output_names_only_the_declared_sequences() {
     }
 }
 
-/// A negative control: a painter that appends the reset before the opening is
-/// still erased, but a painter that leaks colour into text is not.
+/// A negative control: the erase invariant holds for the real paint and rejects
+/// a faulty paint that leaves a visible marker inside its styled span.
 #[test]
 fn a_faulty_text_colour_is_detected() {
     let mut document = Document::default();
-    document.push_text(Role::Plain, SafeText::literal("x"));
+    document.push_text(Role::Heading, SafeText::literal("x"));
     document.end_line();
+    let plain = document.paint(false);
+    let styled = document.paint(true);
 
-    // A double "paints" by embedding colour in the text itself.
-    let faulty = "x\u{1b}[31m".to_owned();
-    assert!(
-        strip_sgr(&faulty) != document.paint(false),
-        "colour embedded in text is visible once erased"
+    assert_eq!(plain, "x\n");
+    assert_eq!(
+        strip_sgr(&styled),
+        plain,
+        "the real paint is erased to the plain paint"
     );
-    assert_ne!(strip_sgr(&faulty), strip_sgr(&document.paint(true)));
+
+    // A faulty painter that adds a visible marker inside its coloured span
+    // leaves the marker behind when SGR is erased, so the invariant rejects it.
+    let faulty = styled.replacen('x', "x!", 1);
+    assert_ne!(faulty, styled);
+    assert_ne!(
+        strip_sgr(&faulty),
+        plain,
+        "a faulty painter must violate the erase invariant"
+    );
 }
 
 proptest! {

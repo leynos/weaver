@@ -4,14 +4,22 @@ use std::{
     cell::RefCell,
     io::{self, Write},
     rc::Rc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use super::{
     ProgressMode,
-    progress::{APPEAR_AFTER, ProgressState, ProgressWriter},
+    progress::{APPEAR_AFTER, Clock, ProgressState, ProgressWriter},
 };
 use crate::output::text::SafeText;
+
+/// A clock frozen at one instant.
+#[derive(Clone, Copy)]
+struct FixedClock(Instant);
+
+impl Clock for FixedClock {
+    fn now(&self) -> Instant { self.0 }
+}
 
 /// Builds a state machine with the given mode and text.
 fn state(mode: ProgressMode, text: &str) -> ProgressState {
@@ -23,8 +31,10 @@ fn show_frame(mode: ProgressMode, text: &str, width: u16, elapsed: Duration) -> 
     let progress = state(mode, text);
     let mut out: Vec<u8> = Vec::new();
     {
-        let mut writer = ProgressWriter::new(&mut out, progress, Some(width));
-        writer.show(elapsed).expect("write progress frame");
+        let mut writer = ProgressWriter::new(progress, Some(width), FixedClock(Instant::now()));
+        writer
+            .show(&mut out, elapsed)
+            .expect("write progress frame");
     }
     String::from_utf8(out).expect("UTF-8 output")
 }
@@ -121,14 +131,15 @@ fn writer_drops_a_wide_glyph_that_crosses_the_width_boundary() {
 }
 
 #[test]
-fn writer_clears_the_animated_line_on_drop_and_never_hides_the_cursor() {
+fn finish_clears_the_animated_line_and_never_hides_the_cursor() {
     let progress = state(ProgressMode::Animated, "Waiting");
     let mut out: Vec<u8> = Vec::new();
     {
-        let mut writer = ProgressWriter::new(&mut out, progress, Some(80));
+        let mut writer = ProgressWriter::new(progress, Some(80), FixedClock(Instant::now()));
         writer
-            .show(Duration::from_millis(400))
+            .show(&mut out, Duration::from_millis(400))
             .expect("write frame");
+        writer.finish(&mut out).expect("finish progress");
     }
     let written = String::from_utf8(out).expect("UTF-8 output");
     assert!(
@@ -137,7 +148,7 @@ fn writer_clears_the_animated_line_on_drop_and_never_hides_the_cursor() {
     );
     assert!(
         written.ends_with("\r\u{1b}[K"),
-        "drop must clear the line: {written:?}"
+        "finish must clear the line: {written:?}"
     );
     assert!(
         !written.contains("\u{1b}[?"),
@@ -146,13 +157,13 @@ fn writer_clears_the_animated_line_on_drop_and_never_hides_the_cursor() {
 }
 
 #[test]
-fn writer_writes_nothing_when_dropped_before_the_delay() {
+fn writer_writes_nothing_before_the_delay() {
     let progress = state(ProgressMode::Animated, "Waiting");
     let mut out: Vec<u8> = Vec::new();
     {
-        let mut writer = ProgressWriter::new(&mut out, progress, Some(80));
+        let mut writer = ProgressWriter::new(progress, Some(80), FixedClock(Instant::now()));
         writer
-            .show(Duration::from_millis(299))
+            .show(&mut out, Duration::from_millis(299))
             .expect("no frame yet");
     }
     assert!(out.is_empty(), "nothing may appear before 300ms: {out:?}");
@@ -163,12 +174,12 @@ fn static_writer_writes_one_line_and_never_erases() {
     let progress = state(ProgressMode::Static, "Waiting");
     let mut out: Vec<u8> = Vec::new();
     {
-        let mut writer = ProgressWriter::new(&mut out, progress, Some(80));
+        let mut writer = ProgressWriter::new(progress, Some(80), FixedClock(Instant::now()));
         writer
-            .show(Duration::from_millis(300))
+            .show(&mut out, Duration::from_millis(300))
             .expect("first static line");
         writer
-            .show(Duration::from_millis(600))
+            .show(&mut out, Duration::from_millis(600))
             .expect("second tick is a no-op");
     }
     let written = String::from_utf8(out).expect("UTF-8 output");
@@ -198,19 +209,21 @@ fn animated_writer_skips_an_unchanged_frame() {
     let mut sink = SharedBuffer {
         bytes: Rc::clone(&bytes),
     };
-    let mut writer = ProgressWriter::new(&mut sink, progress, Some(80));
+    let mut writer = ProgressWriter::new(progress, Some(80), FixedClock(Instant::now()));
     writer
-        .show(Duration::from_millis(300))
+        .show(&mut sink, Duration::from_millis(300))
         .expect("first frame");
     let after_first = bytes.borrow().len();
-    writer.show(Duration::from_millis(310)).expect("same frame");
+    writer
+        .show(&mut sink, Duration::from_millis(310))
+        .expect("same frame");
     assert_eq!(
         bytes.borrow().len(),
         after_first,
         "an identical frame is not redrawn"
     );
     writer
-        .show(Duration::from_millis(420))
+        .show(&mut sink, Duration::from_millis(420))
         .expect("changed frame");
     assert!(
         bytes.borrow().len() > after_first,

@@ -40,17 +40,23 @@ pub(crate) fn check_conserve(output: impl AsRef<str>, expected: &Expected) -> Ve
     }
     let rendered = output.as_ref();
     let joined = join_indented_lines(rendered);
-    ensure_display_order(&joined, &expected.entries)?;
-    check_location_tokens(rendered, &expected.entries)
+    let spans = display_spans(&joined, &expected.entries)?;
+    check_entry_locations(&joined, &spans, &expected.entries)
 }
 
-/// Checks each entry's display text appears in order in the joined output.
-fn ensure_display_order(joined: &JoinedOutput, entries: &[ExpectedEntry]) -> Verdict {
+/// Checks each entry's display text appears in order and returns its span.
+fn display_spans(
+    joined: &JoinedOutput,
+    entries: &[ExpectedEntry],
+) -> Result<Vec<(usize, usize)>, String> {
     let mut cursor = 0usize;
+    let mut spans = Vec::with_capacity(entries.len());
     for entry in entries {
-        cursor = find_next_display(joined, entry, cursor)?;
+        let (start, end) = find_next_display(joined, entry, cursor)?;
+        spans.push((start, end));
+        cursor = end;
     }
-    Ok(())
+    Ok(spans)
 }
 
 /// Finds one entry's display text after `cursor` and check its line recovery.
@@ -58,7 +64,7 @@ fn find_next_display(
     joined: &JoinedOutput,
     entry: &ExpectedEntry,
     cursor: usize,
-) -> Result<usize, String> {
+) -> Result<(usize, usize), String> {
     let Some(found) = joined
         .text
         .get(cursor..)
@@ -72,7 +78,7 @@ fn find_next_display(
     let start = cursor + found;
     let end = start + entry.display.len();
     check_recovery_indent(joined, entry, start, end)?;
-    Ok(end)
+    Ok((start, end))
 }
 
 /// Rejects a value that spans a line boundary lacking the continuation indent.
@@ -98,40 +104,75 @@ const fn splits_unindented(boundary: usize, start: usize, end: usize, indented: 
     !indented && start < boundary && boundary < end
 }
 
-/// Reports whether every entry's line and column token appears in output.
-fn check_location_tokens(output: impl AsRef<str>, entries: &[ExpectedEntry]) -> Verdict {
-    let rendered = output.as_ref();
-    for entry in entries {
-        let line_text = entry.line.to_string();
-        if !contains_token(rendered, &line_text) {
-            return Err(format!("line {line_text} missing from output"));
-        }
-        let column_text = entry.column.to_string();
-        if !contains_token(rendered, &column_text) {
-            return Err(format!("column {column_text} missing from output"));
+/// Returns the byte offset where the line containing `position` begins.
+fn line_start_at(joined: &JoinedOutput, position: usize) -> usize {
+    joined
+        .boundaries
+        .iter()
+        .map(|(boundary, _)| *boundary)
+        .filter(|boundary| *boundary <= position)
+        .max()
+        .unwrap_or(0)
+}
+
+/// Checks each definition's own rendered entry carries its line and column.
+///
+/// Each entry's region runs from the end of its display to the start of the
+/// line holding the next entry's display, so locations cannot be exchanged
+/// between entries and adjacent rows never concatenate their numbers.
+fn check_entry_locations(
+    joined: &JoinedOutput,
+    spans: &[(usize, usize)],
+    entries: &[ExpectedEntry],
+) -> Verdict {
+    for (index, entry) in entries.iter().enumerate() {
+        let start = spans.get(index).map_or(0, |span| span.1);
+        let end = spans
+            .get(index + 1)
+            .map_or(joined.text.len(), |span| line_start_at(joined, span.0));
+        let region = joined.text.get(start..end).unwrap_or_default();
+        let Some((line, column)) = entry_location(region) else {
+            return Err(format!(
+                "location for {:?} is not recoverable from its entry: {region:?}",
+                entry.display
+            ));
+        };
+        if (line, column) != (entry.line, entry.column) {
+            return Err(format!(
+                "entry {:?} rendered at {line}:{column}, expected {}:{}",
+                entry.display, entry.line, entry.column
+            ));
         }
     }
     Ok(())
 }
 
-/// Reports whether `text` contains `token` bounded by non-digits.
-fn contains_token(text: impl AsRef<str>, token: impl AsRef<str>) -> bool {
-    let haystack = text.as_ref();
-    let needle = token.as_ref();
-    let mut rest = haystack;
-    while let Some(index) = rest.find(needle) {
-        let before = rest
-            .get(..index)
-            .and_then(|prefix| prefix.chars().next_back());
-        let after = rest
-            .get(index + needle.len()..)
-            .and_then(|tail| tail.chars().next());
-        let before_ok = before.is_none_or(|character| !character.is_ascii_digit());
-        let after_ok = after.is_none_or(|character| !character.is_ascii_digit());
-        if before_ok && after_ok {
-            return true;
-        }
-        rest = rest.get(index + needle.len()..).unwrap_or_default();
+/// Recovers the `(line, column)` printed for the entry whose region is `region`.
+///
+/// Labelled blocks carry `Line: N` then `Column: M`; a table row carries two
+/// decimal cells after the display. Returns `None` when neither shape parses.
+fn entry_location(region: &str) -> Option<(u32, u32)> {
+    let trimmed = region.trim_start();
+    if let Some(after_label) = trimmed.strip_prefix("Line: ") {
+        let (line, after_line) = leading_number(after_label)?;
+        let after_column_label = after_line.trim_start().strip_prefix("Column: ")?;
+        let (column, _) = leading_number(after_column_label)?;
+        return Some((line, column));
     }
-    false
+    let (line, after_line) = leading_number(trimmed)?;
+    let (column, _) = leading_number(after_line.trim_start())?;
+    Some((line, column))
+}
+
+/// Splits a leading decimal integer from `text`.
+fn leading_number(text: &str) -> Option<(u32, &str)> {
+    let end = text
+        .char_indices()
+        .find(|&(_, character)| !character.is_ascii_digit())
+        .map_or(text.len(), |(index, _)| index);
+    if end == 0 {
+        return None;
+    }
+    let value = text.get(..end)?.parse::<u32>().ok()?;
+    Some((value, text.get(end..)?))
 }

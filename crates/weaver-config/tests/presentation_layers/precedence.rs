@@ -66,7 +66,7 @@ fn load_path_with_env(
 fn valid_overrides() -> PresentationOverrides {
     PresentationOverrides {
         plain: Some(false),
-        no_pager: None,
+        no_pager: Some(false),
         width: Some(override_width()),
         color: None,
     }
@@ -109,7 +109,12 @@ fn plain_accepts_all_boolean_spellings_in_a_file(#[case] spelling: BoolSpelling)
 #[case::one("1", true)]
 #[case::zero("0", false)]
 fn plain_accepts_digit_spellings_in_the_environment(#[case] raw: &str, #[case] expected: bool) {
-    let env = Arc::new(MapEnv::new().with_var("WEAVER_PLAIN", raw));
+    let isolation = TempDir::new().expect("temporary directory");
+    let env = Arc::new(
+        MapEnv::new()
+            .with_current_dir(isolation.path())
+            .with_var("WEAVER_PLAIN", raw),
+    );
     let config = load_with_env(["weaver"], env).expect("digit spellings are accepted");
     assert_eq!(config.is_plain(), expected, "WEAVER_PLAIN={raw}");
 }
@@ -117,7 +122,12 @@ fn plain_accepts_digit_spellings_in_the_environment(#[case] raw: &str, #[case] e
 /// The width comes from the environment when no file or override supplies it.
 #[test]
 fn width_reads_the_environment() {
-    let env = Arc::new(MapEnv::new().with_var("WEAVER_WIDTH", "100"));
+    let isolation = TempDir::new().expect("temporary directory");
+    let env = Arc::new(
+        MapEnv::new()
+            .with_current_dir(isolation.path())
+            .with_var("WEAVER_WIDTH", "100"),
+    );
     let config = load_with_env(["weaver"], env).expect("width loads from the environment");
     assert_eq!(config.width().map(OutputColumns::get), Some(100));
 }

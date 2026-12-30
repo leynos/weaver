@@ -3,5 +3,6 @@
 
 mod behaviour;
 mod behaviour_human;
+mod behaviour_human_scenarios;
 pub(crate) mod support;
 mod unit;

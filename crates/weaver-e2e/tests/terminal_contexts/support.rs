@@ -20,10 +20,19 @@ use super::{
 /// How long one CLI invocation may run before the harness kills its group.
 pub(super) const RUN_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// Converts `path` to a `file://` URI, escaping characters such as `#` and `%`.
+fn file_uri(path: &Path) -> io::Result<String> {
+    url::Url::from_file_path(path)
+        .map(|url| url.to_string())
+        .map_err(|()| io::Error::new(io::ErrorKind::InvalidInput, "path has no file URI"))
+}
+
 /// One prepared fixture: a source file, its URI, and a daemon reply.
 pub(super) struct Fixture {
     /// Keeps the temporary directory alive for the run.
     directory: TempDir,
+    /// The `file://` URI of the fixture source, built once at setup.
+    uri: String,
     /// The payload the daemon sends on standard output.
     pub(super) payload: String,
     /// Daemon serving the payload once.
@@ -53,7 +62,7 @@ impl Fixture {
     fn with_lines(source: &str, lines: &[u32], delay: Duration) -> io::Result<Self> {
         let directory = TempDir::new()?;
         let path = write_fixture_path(&directory, "source.rs", source)?;
-        let uri = format!("file://{}", path.display());
+        let uri = file_uri(&path)?;
         let definitions: Vec<_> = lines
             .iter()
             .map(|line| {
@@ -73,6 +82,7 @@ impl Fixture {
         daemon.respond_after(delay);
         Ok(Self {
             directory,
+            uri,
             payload,
             daemon,
         })
@@ -85,10 +95,7 @@ impl Fixture {
     pub(super) fn endpoint(&self) -> String { self.daemon.endpoint() }
 
     /// Returns the fixture URI.
-    pub(super) fn uri(&self) -> String {
-        let path = self.directory.path().join("source.rs");
-        format!("file://{}", path.display())
-    }
+    pub(super) fn uri(&self) -> String { self.uri.clone() }
 
     /// Writes a fixture file beneath the temporary directory.
     pub(super) fn write_file(&self, relative: &str, content: &str) -> io::Result<PathBuf> {

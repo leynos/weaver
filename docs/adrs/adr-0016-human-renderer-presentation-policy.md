@@ -14,12 +14,13 @@ through the OrthoConfig documentation intermediate representation.
 
 Weaver's `definitions get` command serves both people and scripts. Its human
 output must stay readable on a terminal, follow the operator's settings, and
-never emit control flow outside a terminal context, while machine output and
-the daemon request stay byte-for-byte unchanged. The command-surface reset in
-ADR 0007 defines the human and machine renderer contracts and the flags
-`--plain`, `--color`, `--no-pager`, `--width`, and `--locale`, but leaves the
-runtime presentation policy, the layered settings, and the proof obligations to
-this decision.
+never emit automatic terminal control output outside a terminal context (the
+explicit-colour exception in D4 permits forced styling when the command line
+supplies `--color always`), while machine output and the daemon request stay
+byte-for-byte unchanged. The command-surface reset in ADR 0007 defines the
+human and machine renderer contracts and the flags `--plain`, `--color`,
+`--no-pager`, `--width`, and `--locale`, but leaves the runtime presentation
+policy, the layered settings, and the proof obligations to this decision.
 
 Several constraints interact. A configuration file may come from an untrusted
 repository, so a file or environment layer must not be able to force colour or

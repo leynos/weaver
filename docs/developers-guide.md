@@ -3455,13 +3455,21 @@ contributor must keep when extending it.
   handling, and the deferred payload notice written before delivery;
   `output/messages/` owns the renderer message vocabulary.
 - `weaver-cli/src/daemon_output/` owns daemon response handling: `response`
-  reads JSON Lines messages and carries the caller-supplied response-line bound,
-  `definitions` renders collected definitions payloads without stream I/O and
-  attaches a malformed-payload notice to the document, and `mod.rs` forwards or
-  renders streamed payloads.
+  reads JSON Lines messages into events and carries the caller-supplied
+  response-line bound without performing any stream I/O, `forward` writes
+  streamed payloads, drives optional progress, collects definitions payloads,
+  and flushes the streams, `definitions` renders collected definitions payloads
+  without stream I/O and attaches a malformed-payload notice to the document,
+  and `mod.rs` shares the stream-forwarding helpers.
 - `weaver-cli/src/runner.rs` orchestrates parsing, preflight, configuration,
   daemon execution, and delivery; `runner_glue.rs` owns request building and
-  the daemon transport, selecting the response-line bound for the response mode.
+  the daemon transport, selecting the response-line bound for the response mode
+  and requesting the progress writer built by `daemon_output::progress_writer`
+  from the resolved policy, localized waiting text, and process clock.
+- `weaver-cli/src/presentation/progress.rs` keeps the frame state machine pure
+  and injects a `Clock` into `ProgressWriter`, so wall-clock time is read only
+  through the boundary the caller supplies; the forwarding path passes the
+  writer and the standard-error sink explicitly.
 
 `presentation` and `output` are pure and import no adapter. Pager, source, and
 configuration access enter through the `Pager`, `SourceProvider`, and
@@ -3530,7 +3538,7 @@ group so a written `\x03` reaches the pager like Ctrl-C. One `unsafe`
 `SAFETY` comment in `support/pty_io.rs`.
 
 `support/pty_io.rs` owns the descriptor plumbing, reader threads, process-group
-cleanup, and `ONLCR` normalisation. `terminal_contexts/support.rs` builds a
+cleanup, and `ONLCR` normalization. `terminal_contexts/support.rs` builds a
 fixture with a fake daemon, source files, and an isolated environment;
 `terminal_contexts/pager/` holds the Table 5 pager rows and the D6 outcome
 cases. `Session` records the terminal's local line-discipline modes before the

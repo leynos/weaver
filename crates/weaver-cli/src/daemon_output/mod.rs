@@ -7,10 +7,12 @@
 //! (D17); other human operations and diagnostics stream as they arrive.
 //!
 //! The reading half lives in `response`, which owns the buffered reader and
-//! timeout-driven progress; the definitions rendering half lives in
-//! `definitions`, which turns a collected payload into a deliverable document
-//! without stream I/O. This module owns the output modes and streamed payload
-//! forwarding.
+//! emits events without writing output; the forwarding half lives in `forward`,
+//! which writes streamed payloads, drives optional progress, collects
+//! definitions output and flushes the streams. The definitions rendering half
+//! lives in `definitions`, which turns a collected payload into a deliverable
+//! document without stream I/O. This module owns the output modes and the
+//! shared stream-forwarding helpers.
 
 use std::io::{Read, Write};
 
@@ -19,20 +21,47 @@ use crate::{
     EMPTY_LINE_LIMIT,
     IoStreams,
     OutputContext,
-    output::text::StreamNeutralizer,
+    output::{
+        messages::{self, Message},
+        text::StreamNeutralizer,
+    },
+    presentation::{ProgressMode, ProgressState, ProgressWriter, SystemClock},
     render_human_output,
 };
 
 mod definitions;
+mod forward;
 mod response;
 
 #[cfg(test)]
 pub(crate) use self::definitions::{RenderedDefinitions, render_definitions};
 pub(crate) use self::{
     definitions::collected_document,
-    response::{MAX_RESPONSE_LINE_BYTES, ResponseRead, read_daemon_messages},
+    forward::{ForwardControls, ResponseRead, forward_response_into_streams},
+    response::{MAX_RESPONSE_LINE_BYTES, StreamTarget},
 };
 
+/// Builds the progress writer for this invocation, when progress is enabled
+/// for the definitions renderer.
+///
+/// Progress is presentation, so the caller builds it from the resolved policy,
+/// the localized waiting text, and the process clock, and hands it to
+/// [`forward_response_into_streams`] as an optional driver. `columns` is the
+/// width standard error reported, when known.
+pub(crate) fn progress_writer(
+    settings: OutputSettings<'_>,
+    columns: Option<u16>,
+) -> Option<ProgressWriter<SystemClock>> {
+    let OutputMode::Definitions(renderer) = settings.mode else {
+        return None;
+    };
+    if renderer.policy.progress == ProgressMode::None {
+        return None;
+    }
+    let text = messages::render(renderer.localizer, Message::ProgressWaiting);
+    let state = ProgressState::new(renderer.policy.progress, text);
+    Some(ProgressWriter::new(state, columns, SystemClock))
+}
 #[cfg(test)]
 mod tests;
 
@@ -287,40 +316,25 @@ fn write_stream<W: Write>(stream: &mut W, payload: &str) -> Result<(), AppError>
         .map_err(AppError::ForwardResponse)
 }
 
-/// Checks if the empty line limit has been reached and writes a warning if so.
+/// Writes the warning for the empty-line limit after the stream ends.
 ///
 /// A pending carriage return in `stderr_neutralizer` is finalized before the
 /// warning so the escape stays attached to the daemon text that produced it.
 fn check_empty_line_limit<W, E, S>(
-    consecutive_empty_lines: usize,
     io: &mut IoStreams<'_, S, W, E>,
     stderr_neutralizer: &mut StreamNeutralizer,
-) -> Result<bool, AppError>
+) -> Result<(), AppError>
 where
     S: Read,
     W: Write,
     E: Write,
 {
-    if consecutive_empty_lines >= EMPTY_LINE_LIMIT {
-        stderr_neutralizer
-            .finish_to(&mut *io.stderr)
-            .map_err(AppError::ForwardResponse)?;
-        writeln!(
-            io.stderr,
-            "Warning: received {EMPTY_LINE_LIMIT} consecutive empty lines from daemon; aborting."
-        )
+    stderr_neutralizer
+        .finish_to(&mut *io.stderr)
         .map_err(AppError::ForwardResponse)?;
-        return Ok(true);
-    }
-    Ok(false)
-}
-
-/// Destination stream named by a daemon stream message.
-#[derive(Debug, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(super) enum StreamTarget {
-    /// Standard output of the CLI process.
-    Stdout,
-    /// Standard error of the CLI process.
-    Stderr,
+    writeln!(
+        io.stderr,
+        "Warning: received {EMPTY_LINE_LIMIT} consecutive empty lines from daemon; aborting."
+    )
+    .map_err(AppError::ForwardResponse)
 }

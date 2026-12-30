@@ -28,5 +28,5 @@ pub(crate) use self::policy::Width;
 pub use self::probe::HostFacts;
 pub(crate) use self::{
     policy::{Policy, ProgressMode, RenderSettings, resolve},
-    progress::READ_TIMEOUT,
+    progress::{ProgressState, ProgressWriter, READ_TIMEOUT, SystemClock},
 };

@@ -186,9 +186,7 @@ impl TestWorld {
         let english = if self.pseudo_locale {
             None
         } else {
-            Some(
-                crate::localizer::try_build_localizer().expect("the embedded catalogue must parse"),
-            )
+            Some(crate::localizer::try_build_localizer()?)
         };
         let localizer: &dyn ortho_config::Localizer = if self.pseudo_locale {
             &pseudo

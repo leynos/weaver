@@ -23,12 +23,14 @@ use crate::{
     actionable_guidance,
     daemon_output::{
         DefinitionsRenderer,
+        ForwardControls,
         MAX_RESPONSE_LINE_BYTES,
         OutputMode,
         OutputSettings,
         ResponseRead,
         collected_document,
-        read_daemon_messages,
+        forward_response_into_streams,
+        progress_writer,
     },
     errors::is_daemon_not_running,
     exit_code_from_status,
@@ -139,7 +141,16 @@ where
         mode,
         context: &output_context,
     };
-    let response = read_daemon_messages(&mut connection, io, settings, daemon_line_limit);
+    let progress = progress_writer(settings, io.host_facts().stderr_columns());
+    let response = forward_response_into_streams(
+        &mut connection,
+        io,
+        settings,
+        ForwardControls {
+            line_limit: daemon_line_limit,
+            progress,
+        },
+    );
     outcome_from_response(response, settings)
 }
 

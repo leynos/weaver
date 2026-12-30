@@ -208,8 +208,11 @@ fn near_limit_tab_line_wraps_at_bounded_width_without_retaining_lines() {
     assert!(!output.contains('\t'), "tabs are expanded before wrapping");
     assert!(
         retained <= output.len().saturating_mul(2),
-        "retained document storage is proportional to the output: {retained} bytes for {} output \
-         bytes",
+        concat!(
+            "retained document storage is proportional to the output: ",
+            "{} bytes for {} output bytes"
+        ),
+        retained,
         output.len()
     );
 }

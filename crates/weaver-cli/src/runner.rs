@@ -212,6 +212,18 @@ where
         }
     }
 
+    /// Writes `error` to standard error, preserving usage-error line breaks.
+    fn write_error(&mut self, error: &AppError) {
+        if let AppError::CliUsage(clap_error) = error {
+            for message in crate::output::text::neutralize_lines(&clap_error.to_string()) {
+                writeln!(self.io.stderr, "{}", message.as_str()).ok();
+            }
+            return;
+        }
+        let message = crate::output::text::neutralize(&error.to_string());
+        writeln!(self.io.stderr, "{}", message.as_str()).ok();
+    }
+
     /// Converts the outcome of an invocation into a process exit code.
     fn map_result_to_exit_code(&mut self, result: Result<ExitCode, AppError>) -> ExitCode {
         match result {
@@ -228,9 +240,11 @@ where
             }
             Err(error) => {
                 // The message can carry a daemon payload or a file line, so it
-                // is neutralized before it reaches the terminal.
-                let message = crate::output::text::neutralize(&error.to_string());
-                writeln!(self.io.stderr, "{}", message.as_str()).ok();
+                // is neutralized before it reaches the terminal. Clap usage
+                // errors keep their line layout: neutralize each line so line
+                // feeds are not escaped as visible text. Other errors stay a
+                // single neutralized line.
+                self.write_error(&error);
                 ExitCode::FAILURE
             }
         }

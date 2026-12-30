@@ -5,14 +5,7 @@
 //! protocol value untouched. Both directions are checked, so a message that
 //! silently stopped resolving cannot pass.
 
-use ortho_config::{
-    FluentLocalizer,
-    FluentValue,
-    LocalizationArgs,
-    Localizer,
-    NoOpLocalizer,
-    langid,
-};
+use ortho_config::{FluentValue, LocalizationArgs, Localizer, NoOpLocalizer};
 
 use super::*;
 use crate::localizer::try_build_localizer;
@@ -138,21 +131,33 @@ fn the_no_op_localizer_falls_back_to_english() {
     }
 }
 
+/// A localizer that returns `text` for every identifier.
+struct FixedLocalizer(&'static str);
+
+impl Localizer for FixedLocalizer {
+    fn lookup(&self, _id: &str, _args: Option<&LocalizationArgs<'_>>) -> Option<String> {
+        Some(self.0.to_owned())
+    }
+}
+
 #[test]
 fn a_catalogue_supplied_control_is_neutralized() {
-    // A translated value can carry an escape byte or an isolation mark; the
+    // A translated value can carry an escape or an isolation mark; the
     // renderer must show it as its code point rather than pass it through.
-    let catalogue = "weaver-render-none-found = hostile \\u{001B}[2J\n";
-    let localizer = FluentLocalizer::builder(langid!("en-US"))
-        .disable_defaults()
-        .with_consumer_resources([catalogue])
-        .try_build();
-    // A catalogue with a literal escape is malformed for Fluent's parser, so
-    // this asserts the fallback path rather than a rendered sequence.
-    if let Ok(built) = localizer {
-        let rendered = render(&built, Message::NoneFound);
-        assert!(!rendered.as_str().contains('\u{1b}'));
-    }
+    let hostile = FixedLocalizer("Hostile \u{1b}[2J");
+    let rendered = render(&hostile, Message::NoneFound);
+    assert_eq!(
+        rendered.as_str(),
+        "Hostile <U+001B>[2J",
+        "a catalogue escape must be shown as its visible spelling"
+    );
+
+    let ordinary = FixedLocalizer("No definitions found.");
+    assert_eq!(
+        render(&ordinary, Message::NoneFound).as_str(),
+        "No definitions found.",
+        "neutralization must preserve ordinary text"
+    );
 }
 
 #[test]

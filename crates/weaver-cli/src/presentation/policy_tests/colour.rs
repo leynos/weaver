@@ -42,8 +42,8 @@ fn colour_truth_table_matches_d4_for_every_layer_and_terminal_state() {
             let expected = oracle_styled(plain, config_color, override_color, fact_input);
             assert_eq!(
                 policy.styled, expected,
-                "plain={plain} config={config_color:?} override={override_color:?} \
-                 out_tty={out_tty} dumb={dumb} no_color={no_color}"
+                concat!("plain={} config={:?} override={:?} out_tty={} dumb={} no_color={}"),
+                plain, config_color, override_color, out_tty, dumb, no_color
             );
             assert_eq!(
                 settings.color(),

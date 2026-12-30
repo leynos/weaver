@@ -11,6 +11,7 @@ use super::{
         ExpectedEntry,
         check_caret_line,
         check_conserve,
+        check_context,
         check_erase,
         check_safe,
         check_select,
@@ -282,4 +283,65 @@ fn faulty_double_with_dropped_continuation_is_rejected() {
         check_conserve(&faulty, &expected).is_err(),
         "a dropped continuation indent must be rejected"
     );
+}
+
+#[test]
+fn faulty_double_with_exchanged_locations_is_rejected() {
+    let expected = Expected {
+        plain: true,
+        width: None,
+        entries: vec![
+            ExpectedEntry {
+                display: String::from("/a"),
+                line: 7,
+                column: 11,
+            },
+            ExpectedEntry {
+                display: String::from("/b"),
+                line: 13,
+                column: 17,
+            },
+        ],
+    };
+    let exchanged = concat!(
+        "Definition 1 of 2\n",
+        "File: /a\n",
+        "Line: 13\n",
+        "Column: 17\n",
+        "Definition 2 of 2\n",
+        "File: /b\n",
+        "Line: 7\n",
+        "Column: 11\n",
+    );
+    assert!(
+        check_conserve(exchanged, &expected).is_err(),
+        "exchanging two definitions' locations must be rejected"
+    );
+
+    let faithful = concat!(
+        "Definition 1 of 2\n",
+        "File: /a\n",
+        "Line: 7\n",
+        "Column: 11\n",
+        "Definition 2 of 2\n",
+        "File: /b\n",
+        "Line: 13\n",
+        "Column: 17\n",
+    );
+    check_conserve(faithful, &expected).expect("faithful locations are accepted");
+}
+
+#[test]
+fn faulty_double_with_missing_block_marker_is_rejected() {
+    let blocks = vec![vec![String::from("alpha")], vec![String::from("beta")]];
+    let missing_marker = "Source line 1 (definition): alpha\nSource line 3: beta\n";
+    assert!(
+        check_context(missing_marker, &blocks, 0).is_err(),
+        "a later block without its target marker must be rejected"
+    );
+    let complete = concat!(
+        "Source line 1 (definition): alpha\n",
+        "Source line 3 (definition): beta\n",
+    );
+    check_context(complete, &blocks, 0).expect("marked blocks are accepted");
 }

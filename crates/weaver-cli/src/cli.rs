@@ -155,7 +155,11 @@ pub(crate) struct HumanRenderArgs {
     /// `auto` follows the terminal, `NO_COLOR`, and `TERM`. `always` forces
     /// colour unless `--plain` is set, and works outside a terminal too.
     /// `never` removes colour.
-    #[arg(long, value_enum, value_name = "WHEN")]
+    #[arg(
+        long,
+        value_name = "WHEN",
+        value_parser = weaver_config::ColorChoiceParser
+    )]
     pub(crate) color: Option<ColorChoice>,
 }
 

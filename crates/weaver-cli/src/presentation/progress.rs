@@ -4,7 +4,7 @@
 //! in the first 300 milliseconds, then either one static line or an animated
 //! spinner. [`ProgressWriter`] is the adapter that redraws that frame on
 //! standard error, erasing with `CR ESC[K`, truncating to the terminal width,
-//! never hiding the cursor, and clearing its line when dropped.
+//! never hiding the cursor, and clearing its line when finished.
 //!
 //! ```text
 //! let state = ProgressState::new(ProgressMode::Animated, SafeText::literal("waiting"));
@@ -12,8 +12,10 @@
 //! assert!(state.frame(Duration::from_millis(300)).is_some());
 //! ```
 //!
-//! The state machine is pure: no clock, writer, or environment access. The
-//! writer receives elapsed time or reads its own start instant at a tick.
+//! The state machine is pure: no clock, writer, or environment access.
+//! [`ProgressWriter`] draws frames into a supplied sink and receives elapsed
+//! time from an injected [`Clock`], so wall-clock reads stay at the boundary
+//! (D19).
 
 use std::{
     io::{self, Write},
@@ -22,6 +24,20 @@ use std::{
 
 use super::policy::ProgressMode;
 use crate::output::text::SafeText;
+
+/// Monotonic clock used to time progress frames.
+pub(crate) trait Clock {
+    /// Returns the current instant.
+    fn now(&self) -> Instant;
+}
+
+/// The process's monotonic clock.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now(&self) -> Instant { Instant::now() }
+}
 
 /// Time before any progress may appear, so fast responses stay quiet.
 pub(crate) const APPEAR_AFTER: Duration = Duration::from_millis(300);
@@ -102,15 +118,19 @@ fn truncate(text: &SafeText, columns: Option<u16>) -> SafeText {
     text.slice(0..end)
 }
 
-/// Writes progress frames to standard error and clears the line on drop.
-pub(crate) struct ProgressWriter<'a, W: Write> {
-    /// Standard error writer.
-    out: &'a mut W,
+/// Draws progress frames into a supplied sink, tracking what is displayed.
+///
+/// The writer owns no output stream, so it can be constructed by the caller
+/// and passed into the response-forwarding path. Timing comes from the
+/// injected [`Clock`]; the caller supplies the sink for each frame.
+pub(crate) struct ProgressWriter<C: Clock> {
     /// The pure state machine producing frames.
     state: ProgressState,
     /// Standard error's width, when known.
     columns: Option<u16>,
-    /// When waiting for the response began.
+    /// Clock used to measure elapsed time.
+    clock: C,
+    /// When waiting for the response began, read from `clock`.
     started: Instant,
     /// Whether an animated line is currently drawn.
     visible: bool,
@@ -120,14 +140,16 @@ pub(crate) struct ProgressWriter<'a, W: Write> {
     last: Option<SafeText>,
 }
 
-impl<'a, W: Write> ProgressWriter<'a, W> {
-    /// Builds a writer for `state` with the given standard error width.
-    pub(crate) fn new(out: &'a mut W, state: ProgressState, columns: Option<u16>) -> Self {
+impl<C: Clock> ProgressWriter<C> {
+    /// Builds a writer for `state` with the given standard error width and
+    /// clock, recording its start instant from `clock`.
+    pub(crate) fn new(state: ProgressState, columns: Option<u16>, clock: C) -> Self {
+        let started = clock.now();
         Self {
-            out,
             state,
             columns,
-            started: Instant::now(),
+            clock,
+            started,
             visible: false,
             static_shown: false,
             last: None,
@@ -138,72 +160,73 @@ impl<'a, W: Write> ProgressWriter<'a, W> {
     ///
     /// # Errors
     ///
-    /// Returns the writer's error when writing or flushing the frame fails.
-    pub(crate) fn tick(&mut self) -> io::Result<()> { self.show(self.started.elapsed()) }
+    /// Returns the sink's error when writing or flushing the frame fails.
+    pub(crate) fn tick<W: Write + ?Sized>(&mut self, out: &mut W) -> io::Result<()> {
+        let elapsed = self.clock.now().saturating_duration_since(self.started);
+        self.show(out, elapsed)
+    }
 
     /// Draws the frame for an explicit `elapsed` time.
     ///
     /// # Errors
     ///
-    /// Returns the writer's error when writing or flushing the frame fails.
-    pub(crate) fn show(&mut self, elapsed: Duration) -> io::Result<()> {
+    /// Returns the sink's error when writing or flushing the frame fails.
+    pub(crate) fn show<W: Write + ?Sized>(
+        &mut self,
+        out: &mut W,
+        elapsed: Duration,
+    ) -> io::Result<()> {
         let Some(frame) = self.state.frame(elapsed) else {
             return Ok(());
         };
         let fitted = truncate(&frame, self.columns);
         match self.state.mode {
             ProgressMode::None => Ok(()),
-            ProgressMode::Static => self.show_static(&fitted),
-            ProgressMode::Animated => self.show_animated(&fitted),
+            ProgressMode::Static => self.show_static(out, &fitted),
+            ProgressMode::Animated => self.show_animated(out, &fitted),
         }
     }
 
     /// Writes the static line once, ending it so no cursor control is needed.
-    fn show_static(&mut self, frame: &SafeText) -> io::Result<()> {
+    fn show_static<W: Write + ?Sized>(&mut self, out: &mut W, frame: &SafeText) -> io::Result<()> {
         if self.static_shown {
             return Ok(());
         }
         self.static_shown = true;
-        self.out.write_all(frame.as_str().as_bytes())?;
-        self.out.write_all(b"\n")?;
-        self.out.flush()
+        out.write_all(frame.as_str().as_bytes())?;
+        out.write_all(b"\n")?;
+        out.flush()
     }
 
     /// Redraws the animated line with an erasing prefix.
-    fn show_animated(&mut self, frame: &SafeText) -> io::Result<()> {
+    fn show_animated<W: Write + ?Sized>(
+        &mut self,
+        out: &mut W,
+        frame: &SafeText,
+    ) -> io::Result<()> {
         if self.last.as_ref() == Some(frame) {
             return Ok(());
         }
         self.visible = true;
         self.last = Some(frame.clone());
-        self.out.write_all(ERASE_LINE.as_bytes())?;
-        self.out.write_all(frame.as_str().as_bytes())?;
-        self.out.flush()
+        out.write_all(ERASE_LINE.as_bytes())?;
+        out.write_all(frame.as_str().as_bytes())?;
+        out.flush()
     }
 
     /// Erases an animated progress line, if one is drawn.
     ///
     /// # Errors
     ///
-    /// Returns the writer's error when erasing or flushing fails.
-    pub(crate) fn finish(&mut self) -> io::Result<()> {
+    /// Returns the sink's error when erasing or flushing fails.
+    pub(crate) fn finish<W: Write + ?Sized>(&mut self, out: &mut W) -> io::Result<()> {
         if !self.visible {
             return Ok(());
         }
         self.visible = false;
         self.last = None;
-        self.out.write_all(ERASE_LINE.as_bytes())?;
-        self.out.flush()
-    }
-}
-
-impl<W: Write> Drop for ProgressWriter<'_, W> {
-    fn drop(&mut self) {
-        // Drop cannot report a broken standard error; the response itself will
-        // surface one when it writes.
-        if let Err(error) = self.finish() {
-            tracing::debug!(%error, "failed to clear the progress line on drop");
-        }
+        out.write_all(ERASE_LINE.as_bytes())?;
+        out.flush()
     }
 }
 

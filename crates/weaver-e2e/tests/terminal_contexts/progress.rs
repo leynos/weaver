@@ -7,6 +7,8 @@
 
 use std::time::Duration;
 
+use rstest::rstest;
+
 use super::{
     pty::Outcome,
     support::{Context, Fixture, RunOptions, run_command},
@@ -111,60 +113,64 @@ fn progress_is_absent_in_json_mode() {
     );
 }
 
-#[test]
-fn dumb_and_plain_terminals_show_one_static_line_without_erasing() {
-    let (dumb, _dumb_payload) = run_delayed(
-        DELAY,
-        Context::Terminal,
-        RunOptions {
-            environment: &[("TERM", "dumb")],
-            ..RunOptions::default()
-        },
-    )
-    .expect("run delayed weaver");
-    assert!(
-        dumb.status.success(),
-        "weaver must succeed: {:?}",
-        dumb.status
-    );
-    let dumb_text = dumb.terminal_text();
-    assert_eq!(
-        dumb_text.matches(WAITING_TEXT).count(),
-        1,
-        "a dumb terminal sees one static progress line: {dumb_text:?}"
-    );
-    assert!(
-        !dumb_text.contains('\u{1b}'),
-        "static progress emits no control sequences: {dumb_text:?}"
-    );
+/// One context that must show a single static progress line.
+#[derive(Clone, Copy)]
+enum StaticContext {
+    /// `TERM=dumb` disables animation.
+    DumbTerminal,
+    /// `--plain` selects a static line and disables decoration.
+    Plain,
+}
 
-    let (plain, _plain_payload) = run_delayed(
-        DELAY,
-        Context::Terminal,
-        RunOptions {
-            arguments: &["--plain"],
-            ..RunOptions::default()
-        },
-    )
-    .expect("run delayed weaver");
+impl StaticContext {
+    /// Returns the run options selecting this context.
+    fn options(self) -> RunOptions<'static> {
+        match self {
+            Self::DumbTerminal => RunOptions {
+                environment: &[("TERM", "dumb")],
+                ..RunOptions::default()
+            },
+            Self::Plain => RunOptions {
+                arguments: &["--plain"],
+                ..RunOptions::default()
+            },
+        }
+    }
+
+    /// Returns the case name used in failure messages.
+    const fn name(self) -> &'static str {
+        match self {
+            Self::DumbTerminal => "dumb terminal",
+            Self::Plain => "plain mode",
+        }
+    }
+}
+
+#[rstest]
+#[case::dumb_terminal(StaticContext::DumbTerminal)]
+#[case::plain_mode(StaticContext::Plain)]
+fn static_contexts_show_one_line_without_erasing(#[case] context: StaticContext) {
+    let name = context.name();
+    let (outcome, _payload) =
+        run_delayed(DELAY, Context::Terminal, context.options()).expect("run delayed weaver");
     assert!(
-        plain.status.success(),
-        "weaver must succeed: {:?}",
-        plain.status
+        outcome.status.success(),
+        "{name}: weaver must succeed: {:?}",
+        outcome.status
     );
-    let plain_text = plain.terminal_text();
+    let text = outcome.terminal_text();
     assert_eq!(
-        plain_text.matches(WAITING_TEXT).count(),
+        text.matches(WAITING_TEXT).count(),
         1,
-        "plain mode sees one static progress line: {plain_text:?}"
+        "{name}: one static progress line: {text:?}"
     );
     assert!(
-        !plain_text.contains('\u{1b}'),
-        "plain mode and static progress emit no control sequences: {plain_text:?}"
+        !text.contains('\u{1b}'),
+        "{name}: static progress emits no control sequences: {text:?}"
     );
     assert!(
-        plain_text.contains("1 definition") || plain_text.contains("File:"),
-        "the result must still follow: {plain_text:?}"
+        text.contains("1 definition") || text.contains("File:"),
+        "{name}: the result must still follow: {text:?}"
     );
 }
 

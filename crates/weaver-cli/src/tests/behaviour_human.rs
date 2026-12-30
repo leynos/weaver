@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 
 use anyhow::{Context, Result, bail, ensure};
-use rstest_bdd_macros::{given, scenario, then, when};
+use rstest_bdd_macros::{given, then, when};
 use serde_json::json;
 use unicode_width::UnicodeWidthStr;
 
@@ -328,6 +328,3 @@ fn then_stderr_names_source(world: &RefCell<TestWorld>, source: String) -> Resul
 fn then_daemon_idle(world: &RefCell<TestWorld>) -> Result<()> {
     world.borrow().assert_no_daemon_requests()
 }
-
-#[scenario(path = "tests/features/weaver_cli_human_renderer.feature")]
-fn weaver_cli_human_renderer(world: RefCell<TestWorld>) { let _ = world; }

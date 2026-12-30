@@ -192,11 +192,14 @@ fn reading_and_rendering_a_malformed_payload_writes_nothing_to_stderr() {
         mode: OutputMode::Definitions(&renderer),
         context: &context,
     };
-    let response = crate::daemon_output::read_daemon_messages(
+    let response = crate::daemon_output::forward_response_into_streams(
         &mut reader,
         &mut streams,
         settings,
-        line_limit(OutputMode::Definitions(&renderer)),
+        crate::daemon_output::ForwardControls {
+            line_limit: line_limit(OutputMode::Definitions(&renderer)),
+            progress: None::<crate::presentation::ProgressWriter<crate::presentation::SystemClock>>,
+        },
     );
     assert_eq!(assert_ok(response.status), 0);
     let document =
@@ -311,8 +314,11 @@ fn pending_stderr_carriage_return_flushes_before_empty_line_warning() {
     assert_eq!(
         stderr,
         format!(
-            "diag<U+000D>Warning: received {EMPTY_LINE_LIMIT} consecutive empty lines from \
-             daemon; aborting.\n"
+            concat!(
+                "diag<U+000D>Warning: received {} consecutive empty lines ",
+                "from daemon; aborting.\n"
+            ),
+            EMPTY_LINE_LIMIT
         ),
         "the pending escape must precede the warning"
     );

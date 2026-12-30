@@ -16,6 +16,7 @@ use crate::{
         OutputMode,
         OutputSettings,
         collected_document,
+        forward_response_into_streams,
     },
     output::{
         definitions::source::FileSourceProvider,
@@ -23,7 +24,6 @@ use crate::{
         messages::{self, Message},
     },
     presentation::{RenderSettings, resolve},
-    read_daemon_messages,
     terminal::{StandardStream, StreamProbe},
 };
 
@@ -184,7 +184,15 @@ fn read_ending(ending: Ending, localizer: &dyn Localizer) -> ReadEnding {
         mode: OutputMode::Definitions(&renderer),
         context: &context,
     };
-    let response = read_daemon_messages(&mut reader, &mut io, settings, MAX_RESPONSE_LINE_BYTES);
+    let response = forward_response_into_streams(
+        &mut reader,
+        &mut io,
+        settings,
+        crate::daemon_output::ForwardControls {
+            line_limit: MAX_RESPONSE_LINE_BYTES,
+            progress: None::<crate::presentation::ProgressWriter<crate::presentation::SystemClock>>,
+        },
+    );
     let document = collected_document(settings, response.payload, response.rows);
     ReadEnding {
         status: response.status,

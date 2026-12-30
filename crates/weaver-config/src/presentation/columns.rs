@@ -28,13 +28,21 @@ pub enum OutputColumnsError {
          {0}"
     )]
     OutOfRange(u64),
+    /// A signed integer was outside the unsigned width range; the original
+    /// signed value is preserved in the message.
+    #[error(
+        "output width must be between {MIN_OUTPUT_COLUMNS} and {MAX_OUTPUT_COLUMNS} columns, got \
+         {0}"
+    )]
+    SignedOutOfRange(i64),
 }
 
 /// A validated fixed output width in terminal columns.
 ///
 /// The accepted range is 20 to 65,535 inclusive. The lower bound keeps a
 /// layout at least wide enough for a two-cell piece beside a gutter; the upper
-/// bound is what a terminal can report.
+/// bound is what a terminal can report. An explicit width overrides plain
+/// mode's automatic unbounded policy.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize)]
 #[serde(transparent)]
 pub struct OutputColumns(NonZeroU16);
@@ -110,7 +118,7 @@ impl<'de> Deserialize<'de> for OutputColumns {
                 E: serde::de::Error,
             {
                 let non_negative = u64::try_from(value)
-                    .map_err(|_| E::custom(OutputColumnsError::OutOfRange(value.unsigned_abs())))?;
+                    .map_err(|_| E::custom(OutputColumnsError::SignedOutOfRange(value)))?;
                 self.visit_u64(non_negative)
             }
 
@@ -162,6 +170,17 @@ mod tests {
             "0".parse::<OutputColumns>(),
             Err(OutputColumnsError::OutOfRange(0))
         ));
+    }
+
+    #[test]
+    fn negative_deserialized_values_keep_their_sign_in_the_error() {
+        let error = serde_json::from_str::<OutputColumns>("-20")
+            .expect_err("negative widths must be rejected");
+        let message = error.to_string();
+        assert!(
+            message.contains("-20"),
+            "the original sign must be preserved: {message}"
+        );
     }
 
     #[test]

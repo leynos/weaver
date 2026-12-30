@@ -61,7 +61,7 @@ pub(crate) use command_surface::READ_ONLY_COMMANDS;
 pub use command_tree::{DomainOperations, domain_operations};
 pub(crate) use config::{ConfigLoader, OrthoConfigLoader};
 #[cfg(test)]
-pub(crate) use daemon_output::{OutputMode, OutputSettings, read_daemon_messages};
+pub(crate) use daemon_output::{OutputMode, OutputSettings, forward_response_into_streams};
 pub(crate) use errors::{AppError, is_daemon_not_running};
 pub(crate) use output::{OutputContext, RenderPlan, ResolvedOutputFormat, render_human_output};
 pub use presentation::HostFacts;

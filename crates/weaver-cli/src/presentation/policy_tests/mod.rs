@@ -229,9 +229,11 @@ fn policy_contract_error(
     let actual_width = resolved.width.columns();
     if actual_width != expected_width {
         return Some(format!(
-            "INV-SIZE: plain={plain} explicit={explicit:?} out_tty={} out_columns={:?} \
-             env_columns={:?}",
-            facts.out_tty, facts.out_columns, facts.env_columns
+            concat!(
+                "INV-SIZE: plain={} explicit={:?} out_tty={} ",
+                "out_columns={:?} env_columns={:?}"
+            ),
+            plain, explicit, facts.out_tty, facts.out_columns, facts.env_columns
         ));
     }
     if resolved.plain != plain {
@@ -251,21 +253,28 @@ fn policy_contract_error(
     }
     if resolved.progress != progress::oracle_progress(plain, facts, format) {
         return Some(format!(
-            "INV-POLICY progress: plain={plain} err_tty={} err_columns={:?} dumb={} \
-             format={format:?}",
-            facts.err_tty, facts.err_columns, facts.dumb
+            concat!(
+                "INV-POLICY progress: plain={} err_tty={} err_columns={:?} ",
+                "dumb={} format={:?}"
+            ),
+            plain, facts.err_tty, facts.err_columns, facts.dumb, format
         ));
     }
     if resolved.may_page != pager::oracle_may_page(plain, no_pager, facts, format) {
         return Some(format!(
-            "INV-POLICY paging: plain={plain} no_pager={no_pager} in_tty={} out_tty={} err_tty={} \
-             rows={:?} pager={} dumb={} format={format:?}",
+            concat!(
+                "INV-POLICY paging: plain={} no_pager={} in_tty={} ",
+                "out_tty={} err_tty={} rows={:?} pager={} dumb={} format={:?}"
+            ),
+            plain,
+            no_pager,
             facts.in_tty,
             facts.out_tty,
             facts.err_tty,
             facts.out_rows,
             facts.pager_present,
-            facts.dumb
+            facts.dumb,
+            format
         ));
     }
     if !actual_width.is_none_or(|columns| (MIN_OUTPUT_COLUMNS..=u16::MAX).contains(&columns)) {

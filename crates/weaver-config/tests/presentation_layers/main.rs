@@ -1,9 +1,10 @@
 //! Layer-precedence tests for [`PresentationConfig`].
 //!
 //! Each case builds its own `MapEnv` and its own configuration file, so no test
-//! reads the host's environment or working directory. The file is passed
-//! explicitly through `--config-path`, which is the only way to guarantee which
-//! file is loaded without mutating the process.
+//! reads the host's environment or working directory. Tests without an explicit
+//! selector pin `MapEnv::with_current_dir` to an empty temporary directory, so an
+//! ambient `weaver.toml` in the process working directory cannot change what
+//! they load.
 
 mod colour;
 mod helpers;
@@ -89,7 +90,12 @@ fn invalid_environment_value_names_the_setting_and_layer() {
 #[case::environment_wins_over_default("true", true)]
 #[case::environment_can_disable("false", false)]
 fn plain_reads_the_environment(#[case] value: &str, #[case] expected: bool) {
-    let env = Arc::new(MapEnv::new().with_var("WEAVER_PLAIN", value));
+    let isolation = TempDir::new().expect("temporary directory");
+    let env = Arc::new(
+        MapEnv::new()
+            .with_current_dir(isolation.path())
+            .with_var("WEAVER_PLAIN", value),
+    );
 
     let config = load_with_env(["weaver"], env)
         .expect("the presentation settings load from the environment");
@@ -121,7 +127,8 @@ fn plain_reads_the_file(#[case] contents: &str, #[case] expected: bool) {
 /// A default of plain output being off when nothing supplies it.
 #[test]
 fn plain_defaults_to_off() {
-    let env = Arc::new(MapEnv::new());
+    let isolation = TempDir::new().expect("temporary directory");
+    let env = Arc::new(MapEnv::new().with_current_dir(isolation.path()));
     let config =
         load_with_env(["weaver"], env).expect("the presentation settings load from defaults");
     assert!(!config.is_plain());
@@ -148,7 +155,8 @@ fn environment_wins_over_the_file() {
 /// The derived parser must not claim `--plain`: the CLI owns that flag.
 #[test]
 fn the_derived_parser_does_not_accept_plain() {
-    let env = Arc::new(MapEnv::new());
+    let isolation = TempDir::new().expect("temporary directory");
+    let env = Arc::new(MapEnv::new().with_current_dir(isolation.path()));
     let result = load_with_env(["weaver", "--plain"], env);
     assert!(
         result.is_err(),

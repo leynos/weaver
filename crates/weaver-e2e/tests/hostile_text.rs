@@ -186,11 +186,20 @@ fn a_hostile_source_line_is_shown_as_code_points() {
         "let title = \"\u{1b}]0;pwned\u{7}\";\n",
     )
     .expect("write hostile source");
-    let uri = format!("file://{}", path.display());
+    let uri = url::Url::from_file_path(&path)
+        .map_err(|()| "temporary path must convert to a file URI")
+        .expect("temporary path must convert to a file URI")
+        .to_string();
 
+    let payload = serde_json::json!([{
+        "uri": uri,
+        "line": 1,
+        "column": 1,
+    }])
+    .to_string();
     let daemon = OneShotDaemon::start(vec![Reply {
         stream: "stdout",
-        data: format!("[{{\"uri\":\"{uri}\",\"line\":1,\"column\":1}}]"),
+        data: payload,
         status: 0,
     }])
     .expect("start fake daemon");

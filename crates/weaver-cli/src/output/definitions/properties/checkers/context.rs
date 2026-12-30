@@ -21,17 +21,19 @@ pub(crate) fn check_context(
 fn check_context_blocks(output: &str, blocks: &[Vec<String>]) -> Verdict {
     let mut cursor = 0usize;
     for lines in blocks {
-        cursor = check_context_block(output, lines, cursor)?;
+        let block_start = cursor;
+        cursor = check_context_block(output, lines, block_start)?;
     }
     Ok(())
 }
 
 /// Checks one context block and returns the cursor past its last line.
 fn check_context_block(output: &str, lines: &[String], mut cursor: usize) -> Result<usize, String> {
+    let block_start = cursor;
     for line in lines {
         cursor = find_context_line(output, line, cursor)?;
     }
-    if !lines.is_empty() && !has_spoken_target(output, cursor) {
+    if !lines.is_empty() && !has_spoken_target(output, block_start, cursor) {
         return Err(String::from("target context line lacks the spoken marker"));
     }
     Ok(cursor)
@@ -47,11 +49,11 @@ fn find_context_line(output: &str, line: &str, cursor: usize) -> Result<usize, S
     Ok(cursor + found + line.len())
 }
 
-/// Reports whether the printed prefix carries the spoken target marker.
-fn has_spoken_target(output: &str, cursor: usize) -> bool {
+/// Reports whether this block's own printed text carries the spoken marker.
+fn has_spoken_target(output: &str, start: usize, end: usize) -> bool {
     output
-        .get(..cursor)
-        .is_some_and(|prefix| prefix.contains("(definition): "))
+        .get(start..end)
+        .is_some_and(|block| block.contains("(definition): "))
 }
 
 /// Checks the output contains exactly `notes` note lines.

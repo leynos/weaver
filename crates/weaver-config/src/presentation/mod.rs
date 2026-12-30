@@ -37,7 +37,7 @@ use serde::{Deserialize, Serialize};
 use self::validate::validate_layers;
 pub use self::{
     boolean::{BooleanSettingError, parse_boolean_setting},
-    color::{ColorChoice, ColorChoiceError},
+    color::{ColorChoice, ColorChoiceError, ColorChoiceParser},
     columns::{MAX_OUTPUT_COLUMNS, MIN_OUTPUT_COLUMNS, OutputColumns, OutputColumnsError},
 };
 
@@ -87,8 +87,9 @@ pub struct PresentationConfig {
     /// Suppresses every kind of styling, decoration, and paging.
     ///
     /// A screen reader reads the plain form best, and plain output is also the
-    /// most robust when piped, so this setting wins over colour, glyphs, and
-    /// width selection once those settings exist.
+    /// most robust when piped, so this setting wins over colour and glyphs and
+    /// switches off automatic width selection; an explicit `width` still
+    /// applies.
     #[serde(default, deserialize_with = "boolean::deserialize_boolean_setting")]
     #[ortho_config(skip_cli, default = false)]
     pub plain: bool,
@@ -102,9 +103,10 @@ pub struct PresentationConfig {
     pub no_pager: bool,
     /// Fixes the render width in terminal columns.
     ///
-    /// When absent, the width is decided from the terminal or `COLUMNS`, and
-    /// output is unbounded when redirected or in plain mode. Accepted values
-    /// are 20 to 65,535.
+    /// When absent, automatic width selection derives a bound from the
+    /// terminal or `COLUMNS`, and yields unbounded output when redirected or
+    /// in plain mode. An explicit width is honoured in every mode, including
+    /// plain mode. Accepted values are 20 to 65,535.
     #[ortho_config(skip_cli)]
     pub width: Option<OutputColumns>,
     /// When colour is used for human output.

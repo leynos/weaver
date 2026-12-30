@@ -5,29 +5,34 @@
 //! without losing buffered bytes or ending the response early.
 
 use std::{
-    collections::VecDeque,
+    cell::Cell,
     fmt::Debug,
     io::{self, Read},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use ortho_config::Localizer;
 
 use super::{
     DefinitionsRenderer,
+    ForwardControls,
     MAX_RESPONSE_LINE_BYTES,
     OutputMode,
     OutputSettings,
     collected_document,
-    read_daemon_messages,
+    forward_response_into_streams,
 };
 use crate::{
     AppError,
     HostFacts,
     IoStreams,
     OutputContext,
-    output::{definitions::source::FileSourceProvider, delivery::CollectedDocument},
-    presentation::{Policy, ProgressMode, Width},
+    output::{
+        definitions::source::FileSourceProvider,
+        delivery::CollectedDocument,
+        messages::{self, Message},
+    },
+    presentation::{Policy, ProgressMode, ProgressState, ProgressWriter, Width, progress::Clock},
 };
 
 /// Waiting message rendered from the en-US catalogue.
@@ -35,78 +40,6 @@ const WAITING_TEXT: &str = "Waiting for the daemon response...";
 
 /// Source provider used by the definitions renderer in these tests.
 static SOURCES: FileSourceProvider = FileSourceProvider;
-
-/// One scripted answer from the reader.
-enum Script {
-    /// A retryable error after a delay, modelling a socket read timeout.
-    Tick(io::ErrorKind, Duration),
-    /// Bytes handed to the reader.
-    Bytes(Vec<u8>),
-}
-
-/// A reader that replays a fixed sequence of ticks and byte chunks.
-struct ScriptedReader {
-    /// Remaining steps.
-    steps: VecDeque<Script>,
-    /// Bytes of the current chunk not yet returned.
-    current: Vec<u8>,
-    /// Offset of the next unread byte in `current`.
-    offset: usize,
-}
-
-impl ScriptedReader {
-    /// Builds a reader that replays `steps`.
-    fn new(steps: impl IntoIterator<Item = Script>) -> Self {
-        Self {
-            steps: steps.into_iter().collect(),
-            current: Vec::new(),
-            offset: 0,
-        }
-    }
-
-    /// Copies the next slice of the current chunk into `buf`.
-    fn read_current(&mut self, buf: &mut [u8]) -> usize {
-        let remaining = self.current.get(self.offset..).unwrap_or_default();
-        let count = buf.len().min(remaining.len());
-        if count == 0 {
-            return 0;
-        }
-        let Some(target) = buf.get_mut(..count) else {
-            return 0;
-        };
-        let Some(source) = remaining.get(..count) else {
-            return 0;
-        };
-        target.copy_from_slice(source);
-        self.offset += count;
-        if self.offset == self.current.len() {
-            self.current.clear();
-            self.offset = 0;
-        }
-        count
-    }
-}
-
-impl Read for ScriptedReader {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if self.offset < self.current.len() {
-            return Ok(self.read_current(buf));
-        }
-        match self.steps.pop_front() {
-            Some(Script::Tick(kind, delay)) => {
-                std::thread::sleep(delay);
-                Err(io::Error::new(kind, "scripted tick"))
-            }
-            Some(Script::Bytes(bytes)) if bytes.is_empty() => Ok(0),
-            Some(Script::Bytes(bytes)) => {
-                self.current = bytes;
-                self.offset = 0;
-                Ok(self.read_current(buf))
-            }
-            None => Ok(0),
-        }
-    }
-}
 
 /// A descriptor probe that reports standard output and error as a terminal.
 struct TerminalStreams;
@@ -123,6 +56,37 @@ impl crate::terminal::StreamProbe for TerminalStreams {
                 Some((100, 30))
             }
         }
+    }
+}
+
+/// Builds a progress writer over the deterministic test clock.
+fn test_progress_writer(
+    settings: OutputSettings<'_>,
+    columns: Option<u16>,
+) -> Option<ProgressWriter<StepClock>> {
+    let OutputMode::Definitions(renderer) = settings.mode else {
+        return None;
+    };
+    if renderer.policy.progress == ProgressMode::None {
+        return None;
+    }
+    let text = messages::render(renderer.localizer, Message::ProgressWaiting);
+    let state = ProgressState::new(renderer.policy.progress, text);
+    Some(ProgressWriter::new(state, columns, StepClock::default()))
+}
+
+/// A test clock that advances 400 ms for each reading after construction.
+#[derive(Default)]
+struct StepClock {
+    /// Simulated elapsed milliseconds handed out so far.
+    elapsed_ms: Cell<u64>,
+}
+
+impl Clock for StepClock {
+    fn now(&self) -> Instant {
+        let elapsed = self.elapsed_ms.get();
+        self.elapsed_ms.set(elapsed + 400);
+        Instant::now() + Duration::from_millis(elapsed)
     }
 }
 
@@ -169,7 +133,7 @@ pub(super) struct TestResponse {
     pub(super) document: Option<CollectedDocument>,
 }
 
-/// Runs `read_daemon_messages` over `reader` and returns its response and text.
+/// Forwards `reader` into streams and returns its response and text.
 fn run<R: Read>(
     mut reader: R,
     mode: OutputMode<'_>,
@@ -178,13 +142,23 @@ fn run<R: Read>(
     let mut stdin = io::empty();
     let mut stdout: Vec<u8> = Vec::new();
     let mut stderr: Vec<u8> = Vec::new();
+    let columns = facts.stderr_columns();
     let mut streams = IoStreams::new(&mut stdin, &mut stdout, &mut stderr, facts);
     let context = OutputContext::new("observe", "definitions-get", Vec::new());
     let settings = OutputSettings {
         mode,
         context: &context,
     };
-    let response = read_daemon_messages(&mut reader, &mut streams, settings, line_limit(mode));
+    let progress = test_progress_writer(settings, columns);
+    let response = forward_response_into_streams(
+        &mut reader,
+        &mut streams,
+        settings,
+        ForwardControls {
+            line_limit: line_limit(mode),
+            progress,
+        },
+    );
     let document = collected_document(settings, response.payload, response.rows);
     let stdout_text = String::from_utf8(stdout).expect("stdout is UTF-8");
     let stderr_text = String::from_utf8(stderr).expect("stderr is UTF-8");
@@ -357,3 +331,8 @@ fn timeout_ticks_after_the_first_byte_do_not_show_progress() {
 }
 
 mod edge_cases;
+mod flush_ordering;
+mod reader_writes;
+mod scripted_reader;
+
+pub(super) use scripted_reader::{Script, ScriptedReader};

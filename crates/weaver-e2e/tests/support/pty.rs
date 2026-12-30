@@ -35,6 +35,7 @@ use super::pty_io::{
     open_pair,
     read_terminal,
     spawn_reader,
+    start_process_group,
     stdio_for,
     write_all,
     write_input,
@@ -179,6 +180,8 @@ impl Session {
         }
         if let Some(slave_fd) = slave {
             attach_controlling_terminal(&mut command, slave_fd.try_clone()?);
+        } else {
+            start_process_group(&mut command);
         }
         let mut child = command.spawn()?;
         // The closure holding a slave copy and the pair's own slave must not

@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! Paired terminal-context tests for the human renderer.
 //!
 //! Every presence claim has an absence claim over the same input, so a test

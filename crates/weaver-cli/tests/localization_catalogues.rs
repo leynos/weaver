@@ -92,7 +92,11 @@ const MINIMUM_TRANSLATED_MESSAGES: usize = 35;
 /// leading-character rule and from the copy-ratio ratchet until a translator
 /// supplies them. Removing an ID from this list is how a translation is
 /// declared complete, so the list is a worklist, not a permanent exemption.
-/// Every entry must name a real source message; the test below asserts that.
+///
+/// Because the exemption covers every catalogue, translate `ar`, `fa`, and
+/// `he` in the same change before removing an ID, or the right-to-left check
+/// fails for any RTL catalogue that still carries the English value. Every
+/// entry must name a real source message; the test below asserts that.
 const PENDING_TRANSLATION: &[&str] = &[
     "weaver-render-count-one",
     "weaver-render-count-many",
