@@ -1,4 +1,10 @@
 //! Safety, styling, and width checkers for rendered definitions output.
+//!
+//! Implements `INV-SAFE` (no unsafe scalar reaches the output, and escapes
+//! are only the Table 4 sequences), `INV-ERASE` (removing SGR sequences
+//! yields the unstyled output), and `INV-WIDTH` (every visible line fits the
+//! bound). `properties/mod.rs` runs all three over generated cases, and the
+//! witness tests use them as both positive checks and negative controls.
 
 use unicode_width::UnicodeWidthChar;
 

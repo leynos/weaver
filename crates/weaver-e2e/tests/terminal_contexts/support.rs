@@ -1,4 +1,11 @@
 //! Shared fixture and invocation helpers for terminal-context tests.
+//!
+//! Builds each [`Fixture`] from a temporary source file and its `file://` URI
+//! and starts the fake daemon that answers one request with the test payload.
+//! `run`, `spawn_command`, and `run_command` then launch the compiled `weaver`
+//! binary through the PTY harness in `pty.rs` (`Session`, `LaunchSpec`,
+//! `StreamMode`) so the progress, pager, and JSON-matrix suites in this
+//! directory exercise the same terminal and daemon setup.
 
 use std::{
     ffi::OsString,
