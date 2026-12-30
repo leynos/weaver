@@ -1,4 +1,8 @@
-//! Caret-placement checkers for rendered definitions.
+//! Caret-placement checker for rendered definitions (`INV-CARET`).
+//!
+//! Used by `properties/mod.rs` and the witness tests: it measures the caret's
+//! cell from the rendered line alone and checks that it matches the expected
+//! UTF-16 target mapped through terminal widths.
 
 use super::{Verdict, display_width};
 use crate::output::text::SafeText;

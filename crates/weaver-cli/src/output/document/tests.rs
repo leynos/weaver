@@ -1,5 +1,8 @@
 //! Tests for document painting and the erase invariant.
 //!
+//! Exercises `output/document` so styled output stays within Table 4's
+//! sequences and erasing SGR reproduces the unstyled document.
+//!
 //! `INV-ERASE` is the load-bearing claim: removing every SGR sequence from
 //! styled output must recover the unstyled output exactly. The checkers here
 //! are paired with deliberately faulty doubles so a checker that silently

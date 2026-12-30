@@ -3,7 +3,9 @@
 //! The oracle is written here as predicates from the `ExecPlan`'s formulae,
 //! independently of `resolve`, and every combination of the small finite
 //! domains is enumerated. Non-vacuity is checked by requiring every outcome to
-//! occur and by rejecting a deliberately faulty resolver.
+//! occur and by rejecting a deliberately faulty resolver. Submodules hold
+//! colour cases, size cases, progress and paging oracles, and the colour
+//! oracle extracted from this module.
 
 use std::collections::HashSet;
 

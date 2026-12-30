@@ -5,8 +5,8 @@
 //! into [`ResponseEvent`] values, enforces the caller-supplied line bound, and
 //! reports the empty-line limit as an event. It has no output handles: it
 //! never writes to standard output or standard error, never renders progress,
-//! and never collects definitions payloads. Forwarding, flushing, collection
-//! and presentation live in the caller (`forward` and `runner_glue`).
+//! and never collects definitions payloads. Forwarding, flushing, collection,
+//! and presentation live in the sibling `forward` module and in `runner_glue`.
 //!
 //! While waiting for the first byte a retryable read timeout invokes an
 //! injected tick callback, which the caller may use to draw progress. After

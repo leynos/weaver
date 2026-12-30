@@ -1,5 +1,9 @@
 //! Catalogue integrity tests for every prepared Weaver locale.
 //!
+//! Checks parseability, ID and placeable parity with `en-US`, the pending
+//! translation worklist, copy ratios, and the right-to-left leading-character
+//! rule so `output::messages` can rely on every shipped catalogue.
+//!
 //! Each catalogue must parse, cover exactly the source message IDs and
 //! placeable occurrence counts, differ from the English source, and satisfy
 //! the right-to-left first-strong-character rule described in the

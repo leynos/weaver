@@ -1,5 +1,9 @@
 //! The definitions renderer's message vocabulary.
 //!
+//! Maps each `Message` identifier to the Fluent catalogue in `locales/` and
+//! returns neutralized `SafeText`, so renderers and delivery share one list of
+//! localized strings.
+//!
 //! Every human string the renderer emits lives here, paired with an English
 //! fallback. Resolution goes through the injected
 //! [`Localizer`](ortho_config::Localizer), so a translated catalogue changes

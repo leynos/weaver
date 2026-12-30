@@ -1,5 +1,9 @@
 //! Binary-level regression tests for presentation setting selection.
 //!
+//! Runs the compiled `weaver` binary to check that explicit and automatic
+//! selector failures name the path and never fall back to an ambient
+//! candidate, complementing the layer tests in `weaver-config`.
+//!
 //! A broken explicit `--config-path` must fail the presentation load and name
 //! the explicit path, rather than falling back to a valid automatic candidate.
 //! Both `--config-path` spellings are exercised. Failure happens before any

@@ -1,9 +1,10 @@
-//! Progress rows of Table 5.
+//! Progress rows of Table 5 for the human renderer.
 //!
 //! The daemon delays its reply past the 300-millisecond threshold, so an
 //! animated terminal context must show an erase sequence and every suppressed
 //! or static context must not. Each presence claim is paired with the absence
-//! claims over the same payload.
+//! claims over the same payload. Cases run through the shared `terminal_contexts`
+//! PTY and fake-daemon harness in `support.rs`.
 
 use std::time::Duration;
 

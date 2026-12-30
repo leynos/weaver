@@ -1,6 +1,10 @@
 //! Regression tests for the reworked location renderer.
 //!
 //! Each test names the defect it guards: the escape-byte leak, the tab caret,
+//! the grouping split, and the unresolved note, exercised against
+//! `output/render`.
+//!
+//! Each test names the defect it guards: the escape-byte leak, the tab caret,
 //! the grouping split, and the unresolved note.
 
 use rstest::rstest;

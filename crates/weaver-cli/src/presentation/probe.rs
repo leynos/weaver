@@ -1,5 +1,9 @@
 //! Facts about the process environment and terminal descriptors.
 //!
+//! `HostFacts` probes terminal descriptors, `TERM`, `COLUMNS`, and `NO_COLOR`
+//! through injectable `Env` and `StreamProbe` traits for the pure policy in
+//! `presentation/policy.rs`; the CLI and tests supply the real or fake probes.
+//!
 //! [`HostFacts::probe`] turns the environment and the descriptor answers into
 //! the immutable facts the presentation policy consumes. Normalization happens
 //! once, here, so the policy never has to interpret a raw environment variable

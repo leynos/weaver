@@ -10,6 +10,10 @@
 //! let policy = resolve(settings, &facts, ResolvedOutputFormat::Human);
 //! assert!(!policy.unicode);
 //! ```
+//!
+//! Re-exports `resolve`, `Policy`, `HostFacts`, the `ProgressWriter` and its
+//! injected `Clock`, and the pager command for `runner.rs`, `daemon_output`,
+//! and `output/`.
 
 pub(crate) mod pager_command;
 mod policy;

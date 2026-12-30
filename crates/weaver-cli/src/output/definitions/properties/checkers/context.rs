@@ -1,4 +1,9 @@
-//! Source-context checker for plain definitions output.
+//! Source-context checker for plain definitions output (`INV-CONTEXT`).
+//!
+//! Used by `properties/mod.rs` and the witness tests: it looks up each
+//! expected context block in order and requires the spoken target marker on
+//! that block's own target line, so a marker in an earlier block cannot
+//! satisfy a later one.
 
 use super::Verdict;
 

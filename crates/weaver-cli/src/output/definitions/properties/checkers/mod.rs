@@ -5,6 +5,12 @@
 //! also fool its own oracle. Every checker returns `Err(reason)` describing the
 //! first violated clause, and is exercised against a faulty double in the
 //! non-vacuity tests.
+//!
+//! Each checker re-derives its verdict from the rendered text alone, using
+//! only public text operations and `unicode-width`, so a renderer bug cannot
+//! also fool its own oracle. Every checker returns `Err(reason)` describing the
+//! first violated clause, and is exercised against a faulty double in the
+//! non-vacuity tests.
 
 /// The independent expectations of one generated case.
 #[derive(Debug)]

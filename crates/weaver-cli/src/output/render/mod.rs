@@ -1,5 +1,9 @@
 //! Human-readable rendering of source locations.
 //!
+//! Renders the shared `FILE:LINE:COLUMN` context blocks for operations other
+//! than `definitions get`, drawing on the terminal-safe text and document
+//! primitives in `output::text` and `output::document`.
+//!
 //! The layout is the pre-13.2.1 fixed shape: a group header per file and a
 //! caret block per location. What changed is where the text comes from. Every
 //! foreign string — a path, a source line, a caret label, an unresolved reason

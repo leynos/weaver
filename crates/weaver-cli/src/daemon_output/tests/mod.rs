@@ -1,8 +1,13 @@
-//! Scripted-reader tests for response reading and progress.
+//! Scripted-reader tests for response forwarding and progress.
 //!
 //! Each scripted read returns either response bytes or a retryable timeout
 //! tick, so the tests prove that a socket read timeout becomes a progress tick
-//! without losing buffered bytes or ending the response early.
+//! without losing buffered bytes or ending the response early. The shared
+//! `ScriptedReader` transport lives in `scripted_reader.rs`; sibling modules
+//! cover edge cases, reader purity, and flush ordering.
+//!
+//! The progress tests use `StepClock`, a deterministic `Clock` that advances
+//! 400 ms per reading, so the 300 ms threshold is crossed without real time.
 
 use std::{
     cell::Cell,

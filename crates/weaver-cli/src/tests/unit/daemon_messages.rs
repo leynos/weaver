@@ -1,4 +1,7 @@
-//! Unit tests for reading daemon JSON Lines responses.
+//! Unit tests for forwarding daemon JSON Lines responses.
+//!
+//! Exercises `forward_response_into_streams` with scripted connections to
+//! check exit statuses and stream forwarding in machine mode.
 //!
 //! Exercises missing exit messages, the empty-line warning, and malformed JSON
 //! through the response-reading entry point.

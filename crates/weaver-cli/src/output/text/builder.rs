@@ -1,5 +1,8 @@
 //! Accumulates neutralized text and packed piece metadata.
 //!
+//! Backs `SafeText` in `output/text/mod.rs`: as text is pushed it records one
+//! packed metadata byte per logical piece so widths and slices stay cheap.
+//!
 //! The builder owns the line-local state neutralization depends on: the
 //! current display column for tab expansion and the current zero-width run.
 //! Every logical piece gets one metadata byte; expanded tabs and escaped

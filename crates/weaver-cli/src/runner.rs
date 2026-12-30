@@ -1,5 +1,10 @@
 //! The CLI runner: parsing, configuration orchestration, and delivery.
 //!
+//! `CliRunner` parses arguments, resolves presentation settings, dispatches
+//! read-only operations or daemon commands through `runner_glue`, delivers
+//! collected documents through `output::delivery::Deliverer`, and writes
+//! neutralized errors to standard error.
+//!
 //! `CliRunner` drives one invocation from arguments to the final exit code. It
 //! is generic over the injected IO streams, configuration loader, lifecycle
 //! handler, and pager so every branch can be exercised in process without a

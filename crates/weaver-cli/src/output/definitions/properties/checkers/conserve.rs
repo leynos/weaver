@@ -1,4 +1,8 @@
 //! Conservation checker for definition display values and locations.
+//!
+//! Used by `properties/mod.rs` and the witness tests: it recomputes each
+//! rendered entry's display path, line, and column from the output text so
+//! `INV-CONSERVE` fails on dropped or exchanged values and on broken wraps.
 
 use super::{Expected, ExpectedEntry, Verdict};
 

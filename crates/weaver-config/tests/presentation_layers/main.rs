@@ -4,7 +4,7 @@
 //! reads the host's environment or working directory. Tests without an explicit
 //! selector pin `MapEnv::with_current_dir` to an empty temporary directory, so an
 //! ambient `weaver.toml` in the process working directory cannot change what
-//! they load.
+//! they load. Sibling modules cover colour, paging, and precedence cases.
 
 mod colour;
 mod helpers;

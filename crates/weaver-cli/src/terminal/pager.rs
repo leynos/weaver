@@ -1,5 +1,8 @@
 //! The process pager adapter.
 //!
+//! Spawns the selected pager process and feeds it the rendered document,
+//! implementing the `Pager` port that `output::delivery::Deliverer` calls.
+//!
 //! [`ProcessPager`] runs the command resolved from `PAGER` without a shell,
 //! feeds it the document through a pipe on standard input, and lets it inherit
 //! the real standard output and error descriptors (D6). While the child runs,

@@ -1,5 +1,9 @@
 //! The process probe for terminal facts.
 //!
+//! Implements `StreamProbe` against the process's real standard streams and
+//! terminal descriptors, feeding `HostFacts::probe`; `terminal/pager.rs`
+//! adapts the process pager.
+//!
 //! The presentation policy is pure: it receives a
 //! [`HostFacts`](crate::HostFacts) value and decides styling, glyphs, and width
 //! without touching the operating system. This module is the adapter that

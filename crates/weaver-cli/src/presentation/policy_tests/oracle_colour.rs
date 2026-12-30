@@ -2,6 +2,7 @@
 //!
 //! The oracle spells out `INV-POLICY`'s colour clause independently of the
 //! production resolver, so a resolver regression cannot rewrite its own test.
+//! Consumed by `policy_tests/mod.rs` and `policy_tests/colour.rs`.
 
 use super::{ColorChoice, ColorMode, FactInput};
 

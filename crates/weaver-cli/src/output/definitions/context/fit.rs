@@ -1,5 +1,8 @@
 //! Width fitting for the decorated source-context blocks.
 //!
+//! Fits a context line and its caret gutter within the resolved width for
+//! `definitions get`, used by `context/mod.rs`.
+//!
 //! [`fit_target_line`] either shows the whole target line or windows it around
 //! the caret's focus piece with one-cell clip markers on clipped sides.
 //! [`clip_context`] applies the same windowing to surrounding lines around the

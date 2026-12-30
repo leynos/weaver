@@ -1,5 +1,9 @@
 //! Decorated source-context blocks for the definitions renderer.
 //!
+//! Renders the `--> line:column` header, line gutter, and caret label for each
+//! definition, deferring width fitting to `context/fit.rs` and drawing prose
+//! from `output::messages`.
+//!
 //! Each file group gets one header, then one block per definition: a location
 //! header, a separator line, and the target's unclipped context window. When
 //! the width is bounded every line is fitted: the target line either fits with

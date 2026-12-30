@@ -1,4 +1,8 @@
-//! Summary-table selection checker for rendered definitions.
+//! Summary-table selection checker for rendered definitions (`INV-SELECT`).
+//!
+//! Used by `properties/mod.rs` and the witness tests: it checks that the
+//! headed table appears exactly when the natural table fits the width and
+//! falls back to labelled blocks otherwise.
 
 use super::{Expected, ExpectedEntry, Verdict, display_width};
 

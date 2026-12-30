@@ -1,8 +1,8 @@
 //! Human-readable output rendering for daemon responses.
 //!
-//! This module parses JSON payloads for location- and diagnostic-bearing
-//! responses and renders them with source context for humans. JSON payloads
-//! remain unchanged when JSON output is requested.
+//! Parses JSON payloads for location- and diagnostic-bearing responses and
+//! renders them with source context; JSON output stays unchanged. Primitives
+//! live in `text`, `document`, `messages`, `render`, `definitions`, `delivery`.
 //!
 //! # Foreign text
 //!

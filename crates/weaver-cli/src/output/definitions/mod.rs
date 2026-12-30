@@ -4,7 +4,9 @@
 //! turns it into a summary (a headed table when it fits, labelled blocks when
 //! it does not) followed by source-context or spoken source lines, and reports
 //! why a definition's source could not be shown rather than failing the whole
-//! render.
+//! render. Layouts are composed in `compose.rs`, `summary.rs`, `plain.rs`, and
+//! `context/`, read sources through `source.rs`, and draw prose from
+//! `output::messages`.
 //!
 //! Plain output is the accessible form: every value is labelled in words and
 //! every displayed source line carries a spoken prefix, so nothing depends on

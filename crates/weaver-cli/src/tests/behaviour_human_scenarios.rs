@@ -1,9 +1,10 @@
 //! Scenario bindings for the localized human renderer feature.
 //!
 //! Every scenario in `tests/features/weaver_cli_human_renderer.feature` is
-//! bound by name. `#[scenario(path = ...)]` without `name` or `index` expands
-//! only the first scenario in the file, which silently leaves the rest
-//! unexercised. The step definitions live in `behaviour_human`.
+//! bound by name, so the whole feature runs. `#[scenario(path = ...)]` without
+//! `name` or `index` expands only the first scenario in the file, which
+//! silently leaves the rest unexercised. The step definitions live in
+//! `behaviour_human`.
 
 use std::cell::RefCell;
 

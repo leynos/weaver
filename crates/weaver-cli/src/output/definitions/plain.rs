@@ -1,11 +1,12 @@
 //! The plain, screen-reader-friendly layout.
 //!
-//! Plain output replaces the summary table with labelled blocks and the
-//! decorated context blocks with spoken source lines. Every value is introduced
-//! by a word, nothing depends on alignment or a caret glyph, and the target
-//! line is marked in words by the localized target marker. Width is unbounded
-//! unless one was given explicitly, so paths are never broken for speech or
-//! copying under the default policy.
+//! Replaces the summary table with labelled blocks and the decorated context
+//! with spoken source lines. Every value is introduced by a word, nothing
+//! depends on alignment or a caret glyph, and the target line is marked in
+//! words by the localized target marker. Width is unbounded unless one was
+//! given explicitly, so paths are never broken for speech or copying under the
+//! default policy. `definitions/mod.rs` selects this layout in plain mode and
+//! `summary.rs` supplies the labelled block helper.
 
 use super::{
     Entry,

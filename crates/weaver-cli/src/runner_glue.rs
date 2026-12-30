@@ -1,5 +1,11 @@
 //! Runtime glue for daemon command execution.
 //!
+//! Connects to the daemon socket, builds JSON Lines requests, selects the
+//! response-line bound for the output mode, and hands the connection to
+//! `daemon_output::forward_response_into_streams` with the progress writer
+//! built by `daemon_output::progress_writer`; `runner.rs` delivers the
+//! collected outcome.
+//!
 //! The CLI runner keeps argument parsing and configuration orchestration in
 //! `lib.rs`; this module owns the daemon transport path and request building so
 //! the top-level runtime stays small enough to scan.

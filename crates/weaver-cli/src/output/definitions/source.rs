@@ -4,6 +4,13 @@
 //! foreign input. [`FileSourceProvider`] therefore reuses
 //! [`read_bounded`](crate::output::source::read_bounded), which opens without
 //! blocking, refuses anything but a regular file, and caps the read, so a
+//! hostile or accidental path cannot stall the CLI. The trait lets tests
+//! inject reads and failures without touching the filesystem.
+//!
+//! The renderer needs the lines around each definition, but a source path is
+//! foreign input. [`FileSourceProvider`] therefore reuses
+//! [`read_bounded`](crate::output::source::read_bounded), which opens without
+//! blocking, refuses anything but a regular file, and caps the read, so a
 //! hostile or accidental path cannot stall the CLI.
 //!
 //! A trait rather than a free function so a test can count reads and inject

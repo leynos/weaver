@@ -1,4 +1,8 @@
 //! The validated output-width setting.
+//!
+//! Defines the accepted range and the `OutputColumns` newtype shared by the
+//! presentation configuration layers and the `--width` command-line flag; the
+//! presentation policy in `weaver-cli` consumes the resolved value.
 
 use std::{fmt, num::NonZeroU16, str::FromStr};
 

@@ -11,8 +11,9 @@
 //! which writes streamed payloads, drives optional progress, collects
 //! definitions output and flushes the streams. The definitions rendering half
 //! lives in `definitions`, which turns a collected payload into a deliverable
-//! document without stream I/O. This module owns the output modes and the
-//! shared stream-forwarding helpers.
+//! document without stream I/O. This module owns the output modes, the shared
+//! stream-forwarding helpers, and `progress_writer`, which builds the progress
+//! writer from the resolved presentation policy and the localized waiting text.
 
 use std::io::{Read, Write};
 

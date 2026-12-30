@@ -1,8 +1,9 @@
 //! Scripted daemon transport for the response tests.
 //!
 //! [`ScriptedReader`] replays a fixed sequence of byte chunks and retryable
-//! read-timeout ticks, so tests can model a socket read timeout without a real
-//! socket.
+//! read-timeout ticks, so the parent test module and its `edge_cases`,
+//! `reader_writes`, and `flush_ordering` submodules can model a socket read
+//! timeout without a real socket.
 
 use std::{
     collections::VecDeque,

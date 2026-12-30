@@ -1,5 +1,9 @@
 //! The pure presentation policy.
 //!
+//! Resolves plain mode, width, glyphs, colour, progress, and paging from the
+//! layered presentation settings and the probed terminal facts, with no I/O;
+//! `presentation/mod.rs` and the config crate feed it.
+//!
 //! [`resolve`] turns the layered settings and probed host facts into a
 //! [`Policy`]. It is total and pure: no environment lookup, descriptor query,
 //! or output happens here, which is what lets the policy be checked by

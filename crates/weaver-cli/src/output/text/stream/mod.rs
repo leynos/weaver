@@ -1,5 +1,9 @@
 //! Stateful terminal neutralization for streamed output.
 //!
+//! Carries neutralizer state across streamed chunks (`output/delivery` and
+//! `daemon_output`), deferring a trailing carriage return until the next
+//! chunk proves whether it starts a line break.
+//!
 //! Streamed payloads arrive in arbitrary chunks, but neutralization depends on
 //! state carried across those chunks: the current column (for tab expansion),
 //! the current zero-width run (for the four-scalar limit), and a trailing

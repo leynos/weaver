@@ -1,4 +1,9 @@
-//! Unit tests for the definitions renderer and its source-read contract.
+//! Shared fixtures for the definitions renderer tests.
+//!
+//! Provides `RecordingSources`, a `SourceProvider` double that records every
+//! path the renderer reads, together with builders for policies, definition
+//! payloads, and rendering requests. `tests/mod.rs` and its sibling test
+//! modules consume these helpers so each test states only its own scenario.
 
 use std::{
     cell::RefCell,
