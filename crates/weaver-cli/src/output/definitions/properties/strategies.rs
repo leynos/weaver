@@ -12,7 +12,7 @@ use std::{
 
 use proptest::prelude::*;
 
-use super::checkers::{Expected, ExpectedEntry};
+use super::checkers::{ContextBlock, Expected, ExpectedEntry};
 use crate::{
     output::{
         definitions::source::{SourceProvider, Unavailable},
@@ -296,12 +296,15 @@ pub(super) fn materialise(policy: CasePolicy, case: Vec<CaseDef>) -> Materialise
 /// Each readable definition contributes its exact unbounded plain source
 /// lines; unavailable, missing, empty, and out-of-range entries contribute a
 /// note instead.
-pub(super) fn expected_plain_context(materialised: &Materialised) -> (Vec<Vec<String>>, usize) {
+pub(super) fn expected_plain_context(materialised: &Materialised) -> (Vec<ContextBlock>, usize) {
     let mut blocks = Vec::new();
     let mut notes = 0usize;
     for definition in &materialised.case {
         match plain_context_block(materialised, definition) {
-            Some(lines) => blocks.push(lines),
+            Some(lines) => blocks.push(ContextBlock {
+                target: definition.line,
+                lines,
+            }),
             None => notes += 1,
         }
     }

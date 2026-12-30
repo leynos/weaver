@@ -7,6 +7,7 @@
 
 use super::{
     checkers::{
+        ContextBlock,
         Expected,
         ExpectedEntry,
         check_caret_line,
@@ -333,7 +334,16 @@ fn faulty_double_with_exchanged_locations_is_rejected() {
 
 #[test]
 fn faulty_double_with_missing_block_marker_is_rejected() {
-    let blocks = vec![vec![String::from("alpha")], vec![String::from("beta")]];
+    let blocks = vec![
+        ContextBlock {
+            target: 1,
+            lines: vec![String::from("Source line 1 (definition): alpha")],
+        },
+        ContextBlock {
+            target: 3,
+            lines: vec![String::from("Source line 3 (definition): beta")],
+        },
+    ];
     let missing_marker = "Source line 1 (definition): alpha\nSource line 3: beta\n";
     assert!(
         check_context(missing_marker, &blocks, 0).is_err(),

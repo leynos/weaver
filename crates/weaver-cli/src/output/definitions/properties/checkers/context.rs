@@ -2,14 +2,24 @@
 
 use super::Verdict;
 
+/// One readable definition's expected plain context block.
+pub(crate) struct ContextBlock {
+    /// The 1-indexed target line within the full source file.
+    pub(crate) target: u32,
+    /// The exact printed lines, with the spoken marker on the target line.
+    pub(crate) lines: Vec<String>,
+}
+
 /// `INV-CONTEXT`: plain mode prints each readable definition's unclipped
 /// context lines in order and marks the target in words.
 ///
-/// `blocks` holds the expected source lines for each readable definition, in
-/// payload order; `notes` is the expected number of note entries.
+/// `blocks` holds each readable definition's expected target line and printed
+/// lines, in payload order; `notes` is the expected number of note entries.
+/// Each block is searched only after the previous block ends, and the target
+/// line inside that block's own region must carry the spoken marker.
 pub(crate) fn check_context(
     output: impl AsRef<str>,
-    blocks: &[Vec<String>],
+    blocks: &[ContextBlock],
     notes: usize,
 ) -> Verdict {
     let rendered = output.as_ref();
@@ -18,25 +28,50 @@ pub(crate) fn check_context(
 }
 
 /// Checks every context block in order, threading the search cursor.
-fn check_context_blocks(output: &str, blocks: &[Vec<String>]) -> Verdict {
+fn check_context_blocks(output: &str, blocks: &[ContextBlock]) -> Verdict {
     let mut cursor = 0usize;
-    for lines in blocks {
-        let block_start = cursor;
-        cursor = check_context_block(output, lines, block_start)?;
+    for block in blocks {
+        cursor = check_context_block(output, block, cursor)?;
     }
     Ok(())
 }
 
 /// Checks one context block and returns the cursor past its last line.
-fn check_context_block(output: &str, lines: &[String], mut cursor: usize) -> Result<usize, String> {
+fn check_context_block(
+    output: &str,
+    block: &ContextBlock,
+    mut cursor: usize,
+) -> Result<usize, String> {
     let block_start = cursor;
-    for line in lines {
+    for line in &block.lines {
         cursor = find_context_line(output, line, cursor)?;
     }
-    if !lines.is_empty() && !has_spoken_target(output, block_start, cursor) {
-        return Err(String::from("target context line lacks the spoken marker"));
+    if block.lines.is_empty() {
+        return Ok(cursor);
     }
+    let region = output.get(block_start..cursor).unwrap_or_default();
+    check_target_marker(region, block.target)?;
     Ok(cursor)
+}
+
+/// Requires the block's own region to show its target line with the marker.
+fn check_target_marker(region: &str, target: u32) -> Verdict {
+    let prefix = format!("Source line {target}");
+    let target_line = region.lines().find(|line| {
+        line.starts_with(&prefix)
+            && line.get(prefix.len()..).is_some_and(|rest| {
+                rest.is_empty() || rest.starts_with(' ') || rest.starts_with(':')
+            })
+    });
+    let Some(target_line) = target_line else {
+        return Err(format!("context region has no line {target}: {region:?}"));
+    };
+    if target_line.contains(" (definition): ") {
+        return Ok(());
+    }
+    Err(format!(
+        "target context line {target} lacks the spoken marker: {target_line:?}"
+    ))
 }
 
 /// Finds the next context line after `cursor`, returning the following cursor.
@@ -47,13 +82,6 @@ fn find_context_line(output: &str, line: &str, cursor: usize) -> Result<usize, S
         ));
     };
     Ok(cursor + found + line.len())
-}
-
-/// Reports whether this block's own printed text carries the spoken marker.
-fn has_spoken_target(output: &str, start: usize, end: usize) -> bool {
-    output
-        .get(start..end)
-        .is_some_and(|block| block.contains("(definition): "))
 }
 
 /// Checks the output contains exactly `notes` note lines.

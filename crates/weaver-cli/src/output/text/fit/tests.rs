@@ -291,8 +291,8 @@ fn window_contract_error(
     wider_window_exists(widths, focus, limit, range).then(|| {
         format!(
             concat!(
-                "a strict superset satisfies every clause for {:?}, focus {}, limit {}, widths \
-                 {:?}"
+                "a strict superset satisfies every clause for {:?}, focus {}, limit {}, ",
+                "widths {:?}"
             ),
             range, focus, limit, widths
         )

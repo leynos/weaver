@@ -49,7 +49,7 @@ mod select;
 pub(super) use self::{
     caret::{check_caret_line, expected_caret_cell},
     conserve::check_conserve,
-    context::check_context,
+    context::{ContextBlock, check_context},
     safety::{check_erase, check_safe, check_width, display_width, strip_sgr},
     select::check_select,
 };
