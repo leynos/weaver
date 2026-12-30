@@ -194,22 +194,28 @@ fn the_default_layout_is_the_decorated_one() {
     );
 }
 
-#[test]
-fn plain_false_overrides_a_plain_default() {
+/// Runs one invocation for a plain-mode case and returns its standard output.
+fn run_plain_case(extra: &[&str], environment: &[(&str, &str)]) -> String {
     let home = TempDir::new().expect("temporary directory");
     let daemon = OneShotDaemon::start(payload()).expect("start fake daemon");
+    run_with_env(&daemon, extra, &home, environment).stdout
+}
 
-    let stdout = run_with_env(
-        &daemon,
-        &["--plain=false"],
-        &home,
-        &[("WEAVER_PLAIN", "true")],
-    )
-    .stdout;
-
+#[test]
+fn plain_false_overrides_a_plain_default() {
+    let stdout = run_plain_case(&["--plain=false"], &[("WEAVER_PLAIN", "true")]);
     assert!(
         !stdout.contains("Definition 1 of 1"),
         "--plain=false selects the decorated layout: {stdout:?}"
+    );
+}
+
+#[test]
+fn plain_layers_from_the_environment() {
+    let stdout = run_plain_case(&[], &[("WEAVER_PLAIN", "true")]);
+    assert!(
+        stdout.contains("Definition 1 of 1"),
+        "WEAVER_PLAIN selects the labelled layout: {stdout:?}"
     );
 }
 
@@ -224,17 +230,4 @@ fn colour_flag_accepts_the_same_spellings_as_other_layers() {
             "--color {value:?} must be accepted and render output"
         );
     }
-}
-
-#[test]
-fn plain_layers_from_the_environment() {
-    let home = TempDir::new().expect("temporary directory");
-    let daemon = OneShotDaemon::start(payload()).expect("start fake daemon");
-
-    let stdout = run_with_env(&daemon, &[], &home, &[("WEAVER_PLAIN", "true")]).stdout;
-
-    assert!(
-        stdout.contains("Definition 1 of 1"),
-        "WEAVER_PLAIN selects the labelled layout: {stdout:?}"
-    );
 }

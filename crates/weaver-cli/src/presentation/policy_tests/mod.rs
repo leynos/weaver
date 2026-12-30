@@ -186,33 +186,6 @@ const fn oracle_unicode(plain: bool, facts: FactInput) -> bool {
     !plain && facts.out_tty && facts.utf8 && !facts.dumb
 }
 
-/// Oracle for the colour clause of `INV-POLICY`.
-///
-/// Forced styling comes only from the command-line override; automatic styling
-/// needs a terminal, no `NO_COLOR`, and a usable `TERM`.
-const fn oracle_styled(
-    plain: bool,
-    config_color: ColorChoice,
-    override_color: Option<ColorChoice>,
-    facts: FactInput,
-) -> bool {
-    let color = match override_color {
-        Some(ColorChoice::Always) => ColorMode::Forced,
-        Some(ColorChoice::Never) => ColorMode::Never,
-        Some(ColorChoice::Auto) => ColorMode::Auto,
-        None => match config_color {
-            ColorChoice::Never => ColorMode::Never,
-            ColorChoice::Auto | ColorChoice::Always => ColorMode::Auto,
-        },
-    };
-    !plain
-        && match color {
-            ColorMode::Forced => true,
-            ColorMode::Never => false,
-            ColorMode::Auto => facts.out_tty && !facts.no_color && !facts.dumb,
-        }
-}
-
 /// Reports the first `INV-POLICY` or `INV-SIZE` violation in `resolved`.
 fn policy_contract_error(
     case: SettingsCase,
@@ -252,37 +225,61 @@ fn policy_contract_error(
         ));
     }
     if resolved.progress != progress::oracle_progress(plain, facts, format) {
-        return Some(format!(
-            concat!(
-                "INV-POLICY progress: plain={} err_tty={} err_columns={:?} ",
-                "dumb={} format={:?}"
-            ),
-            plain, facts.err_tty, facts.err_columns, facts.dumb, format
-        ));
+        return Some(progress_contract_error(plain, facts, format));
     }
-    if resolved.may_page != pager::oracle_may_page(plain, no_pager, facts, format) {
-        return Some(format!(
-            concat!(
-                "INV-POLICY paging: plain={} no_pager={} in_tty={} ",
-                "out_tty={} err_tty={} rows={:?} pager={} dumb={} format={:?}"
-            ),
-            plain,
-            no_pager,
-            facts.in_tty,
-            facts.out_tty,
-            facts.err_tty,
-            facts.out_rows,
-            facts.pager_present,
-            facts.dumb,
-            format
-        ));
+    if let Some(reason) = paging_contract_error(plain, no_pager, facts, format, &resolved) {
+        return Some(reason);
     }
-    if !actual_width.is_none_or(|columns| (MIN_OUTPUT_COLUMNS..=u16::MAX).contains(&columns)) {
-        return Some(format!(
-            "a bounded width must lie in the accepted range, got {actual_width:?}"
-        ));
+    width_in_range(actual_width)
+}
+
+/// Reports a progress contract mismatch with the inputs that produced it.
+fn progress_contract_error(plain: bool, facts: FactInput, format: ResolvedOutputFormat) -> String {
+    format!(
+        concat!(
+            "INV-POLICY progress: plain={} err_tty={} err_columns={:?} ",
+            "dumb={} format={:?}"
+        ),
+        plain, facts.err_tty, facts.err_columns, facts.dumb, format
+    )
+}
+
+/// Reports a paging contract mismatch, or `None` when paging matches.
+fn paging_contract_error(
+    plain: bool,
+    no_pager: bool,
+    facts: FactInput,
+    format: ResolvedOutputFormat,
+    resolved: &Policy,
+) -> Option<String> {
+    if resolved.may_page == pager::oracle_may_page(plain, no_pager, facts, format) {
+        return None;
     }
-    None
+    Some(format!(
+        concat!(
+            "INV-POLICY paging: plain={} no_pager={} in_tty={} ",
+            "out_tty={} err_tty={} rows={:?} pager={} dumb={} format={:?}"
+        ),
+        plain,
+        no_pager,
+        facts.in_tty,
+        facts.out_tty,
+        facts.err_tty,
+        facts.out_rows,
+        facts.pager_present,
+        facts.dumb,
+        format
+    ))
+}
+
+/// Rejects a bounded width outside the accepted range.
+fn width_in_range(actual_width: Option<u16>) -> Option<String> {
+    if actual_width.is_none_or(|columns| (MIN_OUTPUT_COLUMNS..=u16::MAX).contains(&columns)) {
+        return None;
+    }
+    Some(format!(
+        "a bounded width must lie in the accepted range, got {actual_width:?}"
+    ))
 }
 
 /// Checks one combination against the oracles and returns the policy.
@@ -380,6 +377,9 @@ fn a_resolver_ignoring_the_output_terminal_is_rejected() {
 }
 
 mod colour;
+mod oracle_colour;
 mod pager;
 mod progress;
 mod size;
+
+pub(super) use self::oracle_colour::oracle_styled;
