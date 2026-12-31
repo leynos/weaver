@@ -2991,7 +2991,7 @@ while lifecycle monitoring owns the runtime files that explain daemon readiness.
   wires the transport `ConnectionHandler` trait, reads one JSONL request,
   validates it, routes it through `DomainRouter`, and writes response or exit
   records.
-- `reader.rs` owns bounded JSONL reading. It reads from `ConnectionStream`,
+- `reader.rs` adapts shared bounded JSONL reading. It reads from `ConnectionStream`,
   retries interrupted reads, preserves partial requests at EOF, and rejects
   lines above `JSONL_REQUEST_MAX_LINE_BYTES`.
 - `structured_event.rs` owns structured dispatch event serialization and
@@ -3413,3 +3413,22 @@ parsed JSON value re-serialized as text. YAML formatting and comments are not
 preserved, but unknown shapes survive normalization. A recognized key with a
 malformed body produces `E_SEMPAI_SCHEMA_INVALID`, blamed on the fallback span
 because the clause value carries no span of its own.
+
+### Bounded response publication
+
+`weaver-framing` owns synchronous LF record admission through `read_record`,
+`EofPolicy`, `RecordError`, `BoundedWriter` and `admitted_size`. Keep one buffered
+reader across calls. A refusal terminates the stream.
+
+`weaver_daemon_types::records` owns `ResponseRecords`, `ResponseBuffer`,
+`read_response` and `JSONL_RESPONSE_MAX_LINE_BYTES`. The 8 MiB ceiling includes
+JSON escaping and LF. The handler stages domain output before publishing whole
+records. A refused record produces bounded stderr and exit 1, suppressing the
+route's later success. `response_too_large` records endpoint, operation, encoded
+size and ceiling without response payloads. The warning also includes request
+size.
+
+Standalone harnesses under each crate's `proofs/` directory exercise production
+decisions using Kani. They supplement the adjacent `#[cfg(kani)]` convention.
+Serialization, I/O and publication remain trusted. The unbounded response model
+remains outstanding under issue #533 until its Verus run is verified.

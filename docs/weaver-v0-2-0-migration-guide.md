@@ -24,6 +24,7 @@ need no action.
 | Required    | Environment values         | Remove either the scalar value or the nested values for the same object.                         |
 | Required    | `extends` chains           | Keep the chain at 64 files or fewer.                                                             |
 | Required    | `observe graph-slice` URIs | Make each `--uri` resolve inside the daemon's workspace root; symlinks that escape are rejected. |
+| Required | Large daemon response records | Keep each encoded record within 8 MiB. |
 | None        | Defaults and single file   | Upgrade normally.                                                                                |
 | Recommended | Verification               | Run the migration checklist before restarting the daemon.                                        |
 
@@ -138,7 +139,18 @@ is inside the workspace it serves.
 - Defaults, CLI flags, capability overrides, and localization.
 - The generated command metadata and man page.
 
+## 5. Bound daemon response records
+
+Previously, daemon response records had no encoded size ceiling. Each record
+now allows 8 MiB, including JSON escaping and LF. An oversized response produces
+a stderr diagnostic and exit 1. No prefix of the rejected record is published.
+Narrow the query or reduce the patch before retrying. Pair the CLI and daemon
+from the same release. An older daemon can send a larger record, which the new
+CLI reports as a response read error.
+
 ## Migration checklist
+
+- [ ] Run large `observe` and `act` commands against the new daemon.
 
 - [ ] List every non-empty `--config-path` and `WEAVER_CONFIG_PATH` value and
   confirm each file exists, is readable, and parses.
@@ -154,6 +166,10 @@ is inside the workspace it serves.
   that it exits successfully.
 
 ## Common errors and fixes
+
+`Daemon response record exceeds the byte limit.` means one encoded record was
+refused. Narrow the query or patch. A response read error against an older
+daemon can indicate the same limit. Upgrade both components together.
 
 A broken explicit selector reports the path in a configuration file error:
 

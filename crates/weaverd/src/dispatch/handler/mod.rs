@@ -35,6 +35,9 @@ use self::{
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+mod response_limit_tests;
+
 /// Failure modes when reading and validating the next request.
 #[derive(Debug)]
 enum ReadRequestError {
@@ -215,6 +218,22 @@ impl DispatchConnectionHandler {
         writer: &mut ResponseWriter<W>,
         response: &ResponseWriter<weaver_daemon_types::ResponseBuffer>,
     ) -> bool {
+        if let Some(size) = response.refused_size() {
+            let event = StructuredDispatchEvent::new(
+                "response_too_large",
+                &self.endpoint,
+                &self.runtime_paths,
+                StructuredEventMetadata::new(context.request.domain(), context.request.operation())
+                    .with_size(size)
+                    .with_max_size(weaver_daemon_types::JSONL_RESPONSE_MAX_LINE_BYTES),
+            );
+            emit_structured_event(&event, "response rejected: size exceeded", true);
+            tracing::warn!(target: DISPATCH_TARGET, endpoint = %self.endpoint,
+                domain = context.request.domain(), operation = context.request.operation(),
+                request_size = context.request_size, response_size = size,
+                max_size = weaver_daemon_types::JSONL_RESPONSE_MAX_LINE_BYTES,
+                "response rejected: size exceeded");
+        }
         if let Err(transport_error) = writer.write_buffered(response) {
             tracing::warn!(
                 target: DISPATCH_TARGET,

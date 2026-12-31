@@ -103,6 +103,9 @@ impl<W: Write> ResponseWriter<W> {
         Ok(())
     }
 
+    /// Returns the refused record size for dispatch diagnostics.
+    pub(crate) fn refused_size(&self) -> Option<usize> { self.writer.refused_size() }
+
     /// Writes pre-serialized daemon response bytes and flushes the stream.
     ///
     /// # Errors

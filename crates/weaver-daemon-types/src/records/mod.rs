@@ -49,6 +49,8 @@ pub struct ResponseRecords<W> {
     sink: W,
     /// Suppress any subsequent writes, including the route's nominal status.
     finished: bool,
+    /// Encoded bytes observed when a record was refused.
+    refused_size: Option<usize>,
 }
 
 impl<W: Write> ResponseRecords<W> {
@@ -58,8 +60,15 @@ impl<W: Write> ResponseRecords<W> {
         Self {
             sink,
             finished: false,
+            refused_size: None,
         }
     }
+
+    /// Returns the encoded size of a refused record for payload-free logging.
+    ///
+    /// For example, a fresh writer has `records.refused_size() == None`.
+    #[must_use]
+    pub const fn refused_size(&self) -> Option<usize> { self.refused_size }
 
     /// Send a message, for example `records.send(&DaemonMessage::exit(0))?`.
     /// An oversized value becomes a diagnostic followed by a failing exit.
@@ -75,7 +84,9 @@ impl<W: Write> ResponseRecords<W> {
         let record = if self.finished {
             None
         } else {
-            encode(message)?
+            let (record, refused_size) = encode(message)?;
+            self.refused_size = refused_size;
+            record
         };
         match decide(self.finished, record.is_some(), status) {
             Decision::Ignore => return Ok(()),
@@ -101,6 +112,7 @@ impl<W: Write> ResponseRecords<W> {
         if !self.finished {
             self.sink.write_all(&buffer.sink.0)?;
             self.finished = buffer.finished;
+            self.refused_size = buffer.refused_size;
             self.sink.flush()?;
         }
         Ok(())
@@ -109,7 +121,8 @@ impl<W: Write> ResponseRecords<W> {
     /// Check both fixed records before sending either to avoid recursive refusal.
     fn refuse(&mut self) -> io::Result<()> {
         let diagnostic = DaemonMessage::stderr("Daemon response record exceeds the byte limit.\n");
-        let (Some(error), Some(exit)) = (encode(&diagnostic)?, encode(&DaemonMessage::exit(1))?)
+        let ((Some(error), _), (Some(exit), _)) =
+            (encode(&diagnostic)?, encode(&DaemonMessage::exit(1))?)
         else {
             return Err(io::Error::other("response limit cannot fit refusal"));
         };
@@ -120,14 +133,12 @@ impl<W: Write> ResponseRecords<W> {
 }
 
 /// Stage a single record so no prefix of a rejected value reaches the client.
-fn encode(message: &DaemonMessage) -> io::Result<Option<Vec<u8>>> {
+fn encode(message: &DaemonMessage) -> io::Result<(Option<Vec<u8>>, Option<usize>)> {
     let mut buffer = BoundedWriter::new(JSONL_RESPONSE_MAX_LINE_BYTES);
     serde_json::to_writer(&mut buffer, message)?;
     buffer.write_all(b"\n")?;
-    Ok(buffer
-        .rejected_size()
-        .is_none()
-        .then(|| buffer.into_inner()))
+    let refused = buffer.rejected_size();
+    Ok((refused.is_none().then(|| buffer.into_inner()), refused))
 }
 
 /// A buffer that can only be constructed inside a checked response writer.
@@ -143,3 +154,6 @@ impl ResponseRecords<ResponseBuffer> {
     #[must_use]
     pub const fn buffered() -> Self { Self::new(ResponseBuffer(Vec::new())) }
 }
+
+#[cfg(test)]
+mod tests;

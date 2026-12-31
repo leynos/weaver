@@ -20,9 +20,9 @@ pub(super) struct StructuredEventMetadata {
     domain: Option<String>,
     /// Operation name within the domain, omitted when it is unknown.
     operation: Option<String>,
-    /// Observed request size in bytes, when known.
+    /// Observed record size in bytes, when known.
     size: Option<usize>,
-    /// Configured request size limit in bytes, set only for size rejections.
+    /// Configured record size limit in bytes, set only for size rejections.
     max_size: Option<usize>,
 }
 
@@ -47,13 +47,13 @@ impl StructuredEventMetadata {
         }
     }
 
-    /// Records the observed request size in bytes.
+    /// Records the observed request or response record size in bytes.
     pub(super) const fn with_size(mut self, size: usize) -> Self {
         self.size = Some(size);
         self
     }
 
-    /// Records the configured request size limit in bytes.
+    /// Records the configured request or response record limit in bytes.
     pub(super) const fn with_max_size(mut self, max_size: usize) -> Self {
         self.max_size = Some(max_size);
         self

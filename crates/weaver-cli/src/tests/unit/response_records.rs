@@ -82,13 +82,22 @@ proptest! {
     }
 }
 
-#[test]
-fn over_limit_preserves_exact_fit_and_refuses_later_success() {
+#[rstest::rstest]
+#[case("x")]
+#[case("\n")]
+#[case("\"")]
+fn over_limit_preserves_exact_fit_and_refuses_later_success(#[case] unit: &str) {
     let overhead = serde_json::to_vec(&DaemonMessage::stdout(""))
         .expect("encode envelope")
         .len()
         + 1;
-    let payload = "x".repeat(JSONL_RESPONSE_MAX_LINE_BYTES - overhead);
+    let budget = JSONL_RESPONSE_MAX_LINE_BYTES - overhead;
+    let encoded_unit = serde_json::to_string(unit).expect("encode unit").len() - 2;
+    let payload = format!(
+        "{}{}",
+        unit.repeat(budget / encoded_unit),
+        "x".repeat(budget % encoded_unit)
+    );
     let mut routed = ResponseRecords::buffered();
     routed
         .send(&DaemonMessage::stdout(&payload))

@@ -287,6 +287,7 @@ oversized value is never split. The daemon reports an error on stderr and exits
 the response with status 1. Narrow the query or reduce the patch size before
 retrying. An older daemon may send a larger record, in which case the new CLI
 reports a read error. Earlier complete output may already be visible.
+See the [response migration guidance](weaver-v0-2-0-migration-guide.md#5-bound-daemon-response-records).
 
 The `observe get-definition` and `observe get-card` operations are fully
 implemented. `get-definition` accepts `--uri` and `--position`, infers the
