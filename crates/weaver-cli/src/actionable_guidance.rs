@@ -14,8 +14,6 @@ use std::{
     path::Path,
 };
 
-use weaver_config::{Config, RuntimePaths};
-
 use crate::lifecycle::LifecycleError;
 
 /// Guidance structure for the unified three-part error template.
@@ -190,15 +188,14 @@ fn startup_socket_hint(path: Option<&Path>) -> String {
 }
 
 /// Builds guidance for a daemon binary that could not be spawned.
-fn launch_daemon_guidance(binary: &OsStr, config: &Config) -> ActionableGuidance {
+fn launch_daemon_guidance(binary: &OsStr, runtime_dir: Option<&Path>) -> ActionableGuidance {
     let binary_str = binary.to_string_lossy();
     let problem = format!("failed to spawn daemon binary '{binary_str}'");
     let mut alternatives = launch_binary_alternatives(binary);
-    // A secondary path-resolution failure must not hide the launch failure.
-    if let Ok(paths) = RuntimePaths::from_config_readonly(config) {
+    if let Some(directory) = runtime_dir {
         alternatives.push(format!(
             "  - Inspect runtime artefacts under {}",
-            paths.runtime_dir().display()
+            directory.display()
         ));
     }
     let next_command = launch_binary_check_command(binary);
@@ -320,10 +317,10 @@ pub(crate) fn write_bare_invocation_guidance<W: Write>(
 pub(crate) fn write_startup_guidance<W: Write>(
     writer: &mut W,
     error: &LifecycleError,
-    config: &Config,
+    runtime_dir: Option<&Path>,
 ) -> io::Result<()> {
     let guidance = match error {
-        LifecycleError::LaunchDaemon { binary, .. } => launch_daemon_guidance(binary, config),
+        LifecycleError::LaunchDaemon { binary, .. } => launch_daemon_guidance(binary, runtime_dir),
         LifecycleError::StartupFailed {
             exit_status,
             health_path,

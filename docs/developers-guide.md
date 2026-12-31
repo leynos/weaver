@@ -3083,12 +3083,18 @@ The concrete readers have these return semantics:
 
 ### 26.4 Runtime paths in startup guidance
 
-Explicit daemon commands and automatic startup pass the resolved configuration
-to `write_startup_guidance` while the CLI still owns it. For a launch failure,
-the renderer uses `RuntimePaths::from_config_readonly` to locate the runtime
-directory without creating it. If path resolution fails, the renderer omits the
-directory hint and still explains how to check the daemon binary.
+Explicit daemon commands and automatic startup use the CLI orchestration
+helper `report_startup_failure` in `lib.rs` to resolve supplementary context.
+For a launch failure it derives `RuntimePaths::from_config_readonly`, then
+passes the runtime directory explicitly to `write_startup_guidance`. The
+renderer accepts paths and performs no configuration lookup or filesystem work.
+If derivation fails, the caller prints the launch guidance and a separate
+runtime-directory diagnostic, preserving the original failure.
 
+This helper belongs to the two CLI startup callers. Lifecycle orchestration
+continues to use `prepare_runtime` for its operational paths. Readiness errors
+already carry the health path from those prepared paths, so they need no
+second derivation at the presentation boundary.
 Neither `LifecycleError::LaunchDaemon` nor `LifecycleError::StartupFailed`
 carries a runtime directory. The readiness monitor supplies the exact
 endpoint-scoped health path it was watching in `StartupFailed`, so the CLI can

@@ -1,6 +1,6 @@
 //! Unit tests for actionable guidance formatting and startup recovery hints.
 
-use std::{ffi::OsStr, io};
+use std::{ffi::OsStr, io, path::Path};
 
 use anyhow::{Result, ensure};
 use ortho_config::NoOpLocalizer;
@@ -66,7 +66,7 @@ fn assert_startup_guidance_template(
     expected: &StartupGuidanceExpectation,
 ) -> Result<()> {
     let mut buf = Vec::new();
-    write_startup_guidance(&mut buf, error, &Config::default())?;
+    write_startup_guidance(&mut buf, error, None)?;
     let output = String::from_utf8(buf)?;
     let expected_socket_hint = expected.socket_hint.map_or_else(
         || {
@@ -154,23 +154,15 @@ fn write_bare_invocation_guidance_includes_all_domains() {
 }
 
 #[rstest]
-#[case::configured("/tmp/run/daemon.sock", Some("/tmp/run"))]
-#[case::missing_parent("daemon.sock", None)]
-fn launch_daemon_guidance_uses_configured_binary_name(
-    #[case] socket: &str,
-    #[case] directory: Option<&str>,
-) {
+#[case::configured(Some("/tmp/run"))]
+#[case::unavailable(None)]
+fn launch_daemon_guidance_uses_configured_binary_name(#[case] directory: Option<&str>) {
     let error = LifecycleError::LaunchDaemon {
         binary: "/tmp/tools/custom-weaverd".into(),
         source: io::Error::new(io::ErrorKind::NotFound, "missing"),
     };
-    let config = Config {
-        daemon_socket: SocketEndpoint::unix(socket),
-        ..Config::default()
-    };
-
     let mut buf = Vec::new();
-    write_startup_guidance(&mut buf, &error, &config).expect("write");
+    write_startup_guidance(&mut buf, &error, directory.map(Path::new)).expect("write");
     let output = String::from_utf8(buf).expect("utf8");
     let expected_next_command = if cfg!(unix) {
         "test -x '/tmp/tools/custom-weaverd'"
@@ -242,7 +234,7 @@ fn fallback_guidance_strips_existing_error_prefix() {
     let error = LifecycleError::Io(io::Error::other("error: unit-test fallback"));
 
     let mut buf = Vec::new();
-    write_startup_guidance(&mut buf, &error, &Config::default()).expect("write");
+    write_startup_guidance(&mut buf, &error, None).expect("write");
     let output = String::from_utf8(buf).expect("utf8");
 
     assert!(
@@ -262,4 +254,22 @@ fn fallback_guidance_strips_existing_error_prefix() {
 fn bare_binary_name_is_not_treated_as_configured_path() {
     assert!(!has_configured_binary_path(OsStr::new("weaverd")));
     assert!(has_configured_binary_path(OsStr::new("./weaverd")));
+}
+
+#[test]
+fn caller_reports_runtime_derivation_failure_alongside_launch_guidance() {
+    let error = LifecycleError::LaunchDaemon {
+        binary: "custom-weaverd".into(),
+        source: io::Error::new(io::ErrorKind::NotFound, "missing"),
+    };
+    let config = Config {
+        daemon_socket: SocketEndpoint::unix("daemon.sock"),
+        ..Config::default()
+    };
+    let mut buffer = Vec::new();
+    crate::report_startup_failure(&mut buffer, &error, &config).expect("render both diagnostics");
+    let text = String::from_utf8(buffer).expect("UTF-8 diagnostics");
+    assert!(text.contains("failed to spawn daemon binary"));
+    assert!(text.contains("could not derive daemon runtime directory"));
+    assert!(!text.contains("Inspect runtime artefacts under"));
 }

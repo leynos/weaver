@@ -277,7 +277,7 @@ where
             };
             let mut output = LifecycleOutput::new(&mut *self.io.stdout, &mut *self.io.stderr);
             return handler(invocation, context, &mut output).unwrap_or_else(|error| {
-                actionable_guidance::write_startup_guidance(output.stderr, &error, &config).ok();
+                report_startup_failure(output.stderr, &error, &config).ok();
                 ExitCode::FAILURE
             });
         }
@@ -363,3 +363,33 @@ where
 
 #[cfg(test)]
 mod tests;
+
+/// Resolves optional startup context at the CLI boundary before rendering.
+///
+/// Used only by explicit daemon commands and automatic startup. Retains the
+/// primary lifecycle error when deriving its supplementary runtime hint fails.
+///
+/// # Errors
+///
+/// Returns an I/O error when writing either diagnostic fails.
+pub(crate) fn report_startup_failure<W: Write>(
+    stderr: &mut W,
+    error: &LifecycleError,
+    config: &weaver_config::Config,
+) -> std::io::Result<()> {
+    if !matches!(error, LifecycleError::LaunchDaemon { .. }) {
+        return actionable_guidance::write_startup_guidance(stderr, error, None);
+    }
+    match weaver_config::RuntimePaths::from_config_readonly(config) {
+        Ok(paths) => {
+            actionable_guidance::write_startup_guidance(stderr, error, Some(paths.runtime_dir()))
+        }
+        Err(source) => {
+            actionable_guidance::write_startup_guidance(stderr, error, None)?;
+            writeln!(
+                stderr,
+                "could not derive daemon runtime directory: {source}"
+            )
+        }
+    }
+}
