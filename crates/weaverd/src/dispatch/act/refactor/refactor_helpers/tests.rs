@@ -1,4 +1,9 @@
-//! Contracts relied on by the refactor behaviour scenarios.
+//! Contract tests for the shared `act refactor` test helpers.
+//!
+//! This module checks the `builders`, `content` and `resolutions` helpers in
+//! `refactor_helpers`. It is compiled only under `cfg(test)`, as wired from
+//! `refactor_helpers.rs`. Behaviour scenarios use these helpers, so these
+//! tests detect a changed helper contract independently of plugin execution.
 
 use std::path::Path;
 
