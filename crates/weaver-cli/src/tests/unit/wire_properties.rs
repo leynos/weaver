@@ -1,4 +1,7 @@
-//! Exercise the real CLI adapters against independently assembled records.
+//! Exercise CLI command encoding and output routing against legacy wire records.
+//!
+//! Independently assembled envelopes check that the adapters preserve the protocol
+//! owned by `weaver-daemon-types`, including signed exit codes and stream targets.
 
 use proptest::prelude::*;
 

@@ -1,4 +1,11 @@
-//! Shared daemon envelopes and complete-record decoding.
+//! Own the shared JSONL request and response envelopes for CLI and daemon adapters.
+//!
+//! Serde encodes the envelopes, while complete-record decoding rejects trailing
+//! input and reports bounded field paths without exposing payload values. This
+//! keeps both endpoints compatible and their malformed-input diagnostics private.
+//!
+//! `lib.rs` re-exports these types for the CLI command and output adapters and
+//! the daemon dispatch request and response adapters.
 
 use serde::{
     Deserialize,
@@ -185,3 +192,7 @@ mod tests {
         assert!(!text.contains("123456"), "invalid value is private");
     }
 }
+
+#[cfg(test)]
+#[path = "wire_properties.rs"]
+mod properties;
