@@ -137,6 +137,8 @@ error_impl_error = "deny"
 result_large_err = "deny"
 
 [workspace.lints.rust]
+# Cargo checks built-in and feature names. Kani adds its own cfg during proofs.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
 unknown_lints = "deny"
 renamed_and_removed_lints = "deny"
 # §13 of the training document specifies `forbid`. `birdcage` 0.8.1 exposes
