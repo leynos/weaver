@@ -89,7 +89,7 @@ impl SnapshotHarness {
     /// # Errors
     /// Returns a description if the daemon cannot bind or start serving.
     fn daemon(self, expected_requests: Option<usize>) -> Result<TestDaemon, String> {
-        TestDaemon::start_in(
+        TestDaemon::start_without_servers_in(
             expected_requests.unwrap_or(self.default_expected_requests),
             None,
         )

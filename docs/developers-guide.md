@@ -99,8 +99,8 @@ refuses one).
 Re-measured on `nightly-2026-11-06` (7 November 2026) with the same command
 under the Cranelift development default: 1,588 of 1,602 tests ran before
 nextest's 900 s global timeout, 49 failed and one timed out, so the exception
-stands. The 34 Python graph-slice snapshot cases in that count fail under LLVM
-too on a host with `pyrefly` installed (as this one is), so they are not
+stands. The 34 Python graph-slice snapshot cases in that count failed under
+LLVM too on a host with `pyrefly` installed (as this one is), so they are not
 evidence about the backend. The fuller account below was measured on
 `nightly-2026-10-27` (31 October 2026), with
 `cargo nextest run --workspace --all-targets --all-features --no-fail-fast`
@@ -115,9 +115,9 @@ from `rustc_codegen_cranelift` issue 171). The failing tests are every
 - `weaver-e2e`: the 34 `graph_slice_snapshots` cases that run the
   Cranelift-built `weaver` binary.
 
-The same suite under LLVM fails only the 18 Python graph-slice snapshot cases
-on a machine where `pyrefly` is installed (the snapshots expect it absent), so
-the backend is the cause. Re-measure on the next toolchain bump: remove the
+The same suite under LLVM failed only the 18 Python graph-slice snapshot cases
+on a machine where `pyrefly` was installed (the tests then assumed it absent),
+so the backend is the cause. Re-measure on the next toolchain bump: remove the
 exception and restore the key only if the whole suite passes under Cranelift.
 
 ### 3.2 The development-build footprint
@@ -2025,11 +2025,19 @@ uses. `GraphSliceRequest<'a>` and `run_graph_slice` live in
 `crates/weaver-e2e/tests/test_support/graph_slice.rs`.
 
 The in-process `TestDaemon` roots the dispatch handler at the process working
-directory by default, matching production. `TestDaemon::start_in` accepts an
-explicit workspace root for handlers, such as `observe graph-slice`, that
-validate client-supplied paths against it. The graph-slice snapshot suite
-passes the fixture `TempDir`, because its fixtures live outside the process
-working directory and would otherwise be rejected by the boundary check.
+directory by default, matching production.
+`TestDaemon::start_without_servers_in` accepts an explicit workspace root for
+handlers, such as `observe graph-slice`, that validate client-supplied paths
+against it. The graph-slice snapshot suite passes the fixture `TempDir`,
+because its fixtures live outside the process working directory and would
+otherwise be rejected by the boundary check.
+
+The snapshot daemon uses the `weaverd` feature `test-support` to inject an empty
+`LspHost` through `SemanticBackendProvider::with_lsp_host_for_tests`. Semantic
+startup preserves this host, so installed language servers cannot change the
+recorded `tree_sitter_degraded_semantic` provenance. The daemon test
+`enrichment_completion_logs_enriched_outcome_with_lsp_server` exercises
+enrichment separately with a stub server.
 
 ### 19.1 `run_cli`
 
@@ -2120,19 +2128,16 @@ catalogue. `GraphSliceFixtureCase` is a type alias for `CardFixtureCase`.
 
 ### 19.8 Snapshot test structure
 
-`graph_slice_snapshots.rs` contains four `#[rstest]` tests:
+`graph_slice_snapshots.rs` contains three `#[rstest]` tests:
 
-- `graph_slice_semantic_snapshots_cover_python_and_rust_fixture_battery` —
+- `graph_slice_degraded_semantic_snapshots` —
   runs all 40 fixture cases and asserts both explicit structural fields and a
   named insta snapshot.
-- `graph_slice_truncation_snapshots` — exercises the `max_cards=1` budget for
-  two multi-symbol fixtures and asserts exactly one card with truncated
-  spillover.
-- `graph_slice_refusal_snapshots` — exercises the unsupported-language refusal
-  path and asserts `refusal.reason == "unsupported_language"`.
-- `graph_slice_refusal_position_out_of_range` — exercises the refusal path for
-  an out-of-range position and asserts
-  `refusal.reason == "position_out_of_range"`.
+- `graph_slice_degraded_truncation_snapshots` — exercises the `max_cards=1`
+  budget for two multi-symbol fixtures and asserts exactly one card with
+  truncated spillover.
+- `graph_slice_refusal_snapshots` — checks the refusal reason for unsupported
+  languages, positions outside a symbol, and out-of-range positions.
 
 ## 20 Public API additions in prototype archive milestone 7.2.1
 

@@ -75,8 +75,19 @@ impl SemanticBackendProvider {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn with_lsp_host_for_tests(
+    /// Supplies a test host whose registered adapters survive semantic startup.
+    ///
+    /// For example, an empty `LspHost::new(CapabilityMatrix::default())`
+    /// exercises degradation without launching any language servers.
+    ///
+    /// # Errors
+    /// Returns an error if the host mutex is poisoned.
+    ///
+    /// # Panics
+    /// Panics if `card_cache_capacity` is zero.
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn with_lsp_host_for_tests(
         capability_matrix: CapabilityMatrix,
         lsp_host: LspHost,
         card_cache_capacity: usize,
@@ -239,6 +250,29 @@ mod tests {
         assert!(
             provider.is_initialized().expect("lock not poisoned"),
             "LSP host should be created after starting semantic backend"
+        );
+    }
+
+    #[rstest]
+    fn semantic_start_preserves_empty_snapshot_host(config: Config) {
+        let provider = SemanticBackendProvider::with_lsp_host_for_tests(
+            CapabilityMatrix::default(),
+            LspHost::new(CapabilityMatrix::default()),
+            weaver_cards::DEFAULT_CACHE_CAPACITY,
+        )
+        .expect("install empty host");
+        provider
+            .start_backend(BackendKind::Semantic, &config)
+            .expect("start semantic backend");
+        let result = provider
+            .with_lsp_host_mut(|host| host.initialize(Language::Python))
+            .expect("access snapshot host");
+        assert!(
+            matches!(
+                result,
+                Some(Err(weaver_lsp_host::LspHostError::UnknownLanguage { .. }))
+            ),
+            "semantic startup must leave Python unregistered"
         );
     }
 
