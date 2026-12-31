@@ -26,13 +26,14 @@ jobs:
     permissions:
       contents: read
       id-token: write # OIDC workflow-source resolution
-    uses: leynos/shared-actions/.github/workflows/mutation-cargo.yml@2b7a65ae7235c95fffa4447078afaf31590ff4a2
+    uses: leynos/shared-actions/.github/workflows/mutation-cargo.yml@0b6e8b7d56f831ce95d423ea89c3f2b2237bc68a
     with:
       # The repository's Cargo configuration links with `-fuse-ld=mold`, and
       # `ubuntu-latest` is the 26.04 image, which ships no mold: without this
       # the trybuild link step fails with "collect2: fatal error: cannot find
       # 'ld'". The input is a string, not a boolean.
       install-mold: 'true'
+      cap-lints: false
       # All workspace crates live under crates/; there is no root src/.
       paths: "crates/"
       # Test infrastructure whose survivors are noise: the end-to-end
