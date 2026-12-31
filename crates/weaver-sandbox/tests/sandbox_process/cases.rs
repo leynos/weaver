@@ -53,6 +53,10 @@ fn resolve_binary(candidates: &[&str]) -> Result<PathBuf> {
 
 /// The process environment as sorted pairs, so two snapshots compare equal
 /// whatever order the platform lists them in.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the subprocess test compares actual environments across sandbox launch"
+)]
 fn sorted_environment() -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
     let mut vars: Vec<_> = env::vars_os().collect();
     vars.sort();
@@ -74,6 +78,10 @@ fn sorted_environment() -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
 ///
 /// Not ported from the deleted `EnvGuard` tests: a variable created while the
 /// guard is live and removal on drop, which need the `pub(crate)` guard itself.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the sentinel must come from the parent test process"
+)]
 fn parent_environment_is_restored_after_spawn() -> Result<()> {
     let before = sorted_environment();
     for (key, value) in SCENARIO_ENV {

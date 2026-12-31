@@ -261,10 +261,10 @@ misread:
 
 - `clippy::disallowed_methods` denies the methods listed under
   `disallowed-methods` in `clippy.toml`, which names
-  `std::env::{set_var, remove_var, set_current_dir}`. The lint is
-  warn-by-default once that list exists, but the explicit `deny` is what pins
-  the policy here, so deleting the list and the table entry has to be a
-  deliberate act.
+  `std::env::{set_var, remove_var, set_current_dir}` and the ambient readers
+  `std::env::{var, var_os, vars, vars_os}`. The lint is warn-by-default once
+  that list exists, but the explicit `deny` is what pins the policy here, so
+  deleting the list and the table entry has to be a deliberate act.
 - `clippy::missing_assert_message` denies `assert!`, `assert_eq!` and
   `debug_assert*` calls that carry no message. It applies to test bodies too,
   so a new assertion needs a message wherever it lives, not only in production
@@ -385,12 +385,18 @@ three methods are listed under `disallowed-methods` in `clippy.toml`, so
 the same reason; a ban that exempted build scripts would leave the largest
 ambient reads in the tree untouched.
 
-The one deliberate exception is `crates/weaver-sandbox/src/env_guard.rs`, which
-snapshots and restores the parent environment around `birdcage`'s own
-environment stripping. It calls `unsafe { env::set_var / env::remove_var }`
-because `birdcage` 0.8.1 mutates the parent process environment before forking
-and offers no per-child environment API. Any replacement for that guard has to
-change the sandbox API, not the call-site. Its two calls carry item-scoped
+Read exceptions are scoped to the binary resolver’s real environment probe, the
+sandbox guard’s snapshots and the sandbox subprocess harness. The harness
+checks the actual child marker and compares the environment across launch. An
+injected snapshot would hide failures in the restoration under test.
+
+The one deliberate mutation exception is
+`crates/weaver-sandbox/src/env_guard.rs`, which snapshots and restores the
+parent environment around `birdcage`'s own environment stripping. It calls
+`unsafe { env::set_var / env::remove_var }` because `birdcage` 0.8.1 mutates
+the parent process environment before forking and offers no per-child
+environment API. Any replacement for that guard has to change the sandbox API,
+not the call-site. Its two calls carry item-scoped
 `#[expect(clippy::disallowed_methods, reason = ...)]` and
 `#[expect(unsafe_code, reason = ...)]` attributes — see §4.2 for why the
 workspace denies rather than forbids `unsafe_code` — so any other call, and any
