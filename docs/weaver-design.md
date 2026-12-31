@@ -180,6 +180,14 @@ comprehensive model of the codebase.
 
 ### LSP host structure
 
+Each session owns the capability summary resolved on its first successful
+handshake. A failed handshake leaves the session pending for the next call.
+Internal dispatch borrows the retained summary to check the requested
+capability before calling the server. Document notifications share the same
+initialization path and require no capability check. Only the public
+`LspHost::initialize` and `LspHost::capabilities` methods copy the summary, so
+callers may retain their snapshots across subsequent host operations.
+
 The following class diagram captures the structure of the `weaver-lsp-host`
 module, showing how capability negotiation, session state, and language server
 adaptors fit together:

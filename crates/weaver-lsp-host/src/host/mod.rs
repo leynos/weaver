@@ -165,7 +165,7 @@ impl LspHost {
     /// to initialise.
     pub fn initialize(&mut self, language: Language) -> Result<CapabilitySummary, LspHostError> {
         let (session, overrides) = self.session_mut(language)?;
-        Self::ensure_initialized(language, session, overrides)
+        Self::ensure_initialized(language, session, overrides).cloned()
     }
 
     /// Returns the resolved capabilities when the language is already initialized.
@@ -364,23 +364,25 @@ impl LspHost {
     }
 
     /// Initializes `session` on first use and returns its capability summary.
-    fn ensure_initialized(
+    fn ensure_initialized<'session>(
         language: Language,
-        session: &mut Session,
+        session: &'session mut Session,
         overrides: &weaver_config::CapabilityMatrix,
-    ) -> Result<CapabilitySummary, LspHostError> {
-        match &session.state {
-            SessionState::Ready { summary } => Ok(summary.clone()),
-            SessionState::Pending => {
-                let capabilities = session.server.initialize().map_err(|source| {
-                    LspHostError::server(language, HostOperation::Initialise, source)
-                })?;
-
-                let summary = resolve_capabilities(language, &capabilities, overrides);
-                session.state = SessionState::Ready {
-                    summary: summary.clone(),
-                };
-                Ok(summary)
+    ) -> Result<&'session CapabilitySummary, LspHostError> {
+        let initialization_error =
+            |source| LspHostError::server(language, HostOperation::Initialise, source);
+        let mut state = &mut session.state;
+        loop {
+            match state {
+                SessionState::Ready { summary } => return Ok(summary),
+                pending @ SessionState::Pending => {
+                    let capabilities = session.server.initialize().map_err(initialization_error)?;
+                    // Publish only after success, so a failed handshake remains retryable.
+                    *pending = SessionState::Ready {
+                        summary: resolve_capabilities(language, &capabilities, overrides),
+                    };
+                    state = pending;
+                }
             }
         }
     }

@@ -237,6 +237,11 @@ pub struct RecordingServerHandle {
 }
 
 impl RecordingServerHandle {
+    /// Lets a pending session retry after a transient server failure.
+    pub fn recover_initialization(&self) {
+        with_state(&self.shared, |state| state.fail_initialise = None);
+    }
+
     /// Returns the ordered list of calls the server observed.
     pub fn calls(&self) -> Vec<CallKind> { with_state(&self.shared, |state| state.calls.clone()) }
 }
