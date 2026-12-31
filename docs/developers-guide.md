@@ -341,6 +341,25 @@ missing loader aliases and non-executable runtime mounts can independently
 prevent command startup. See
 [ADR 0016](adrs/adr-0016-linux-runtime-library-mounts.md).
 
+#### Runtime mounts and initial-command grants
+
+Keep Linux runtime roots in the private `SandboxProfile::runtime_paths` field.
+Compose them only in `Sandbox` exception construction as
+`Exception::ExecuteAndRead`. Keep caller read-only paths and `executable_paths`
+separate. Require an exact canonical caller grant for the initial command.
+
+Return original path spellings from `linux_runtime_roots`, including `/lib64`.
+Do not canonicalize these roots. Let Birdcage canonicalize bind sources and
+recreate the aliases inside the sandbox. Treat these roots as trusted
+executable content, since descendants can execute files within them. See
+[ADR 0016](adrs/adr-0016-linux-runtime-library-mounts.md).
+
+Retain `runtime_loader_is_not_an_initial_command_grant`,
+`linux_runtime_roots_preserve_existing_aliases` and
+`runtime_mounts_are_separate_from_caller_grants` as boundary regressions. Use
+`initial_command_grants_are_exact` to exercise generated caller grants and
+runtime paths independently of namespace activation.
+
 The environment restoration case spawns `/bin/true` but does not check whether
 it executes successfully: it passes only when the spawn call succeeded and the
 environment came back unchanged, and it fails with "restoration was not

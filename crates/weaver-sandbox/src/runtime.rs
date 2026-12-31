@@ -1,4 +1,8 @@
-//! Platform helpers for sandbox defaults and preflight checks.
+//! Platform defaults and thread-count preflight support for `Sandbox`.
+//!
+//! `linux_runtime_roots` preserves loader aliases such as `/lib64` so Birdcage
+//! can recreate them with executable, read-only mappings. `SandboxProfile`
+//! stores these mounts separately from caller grants.
 
 use std::{io, path::PathBuf};
 
@@ -67,15 +71,29 @@ mod tests {
     #[test]
     fn linux_runtime_roots_preserve_existing_aliases() {
         let roots = super::linux_runtime_roots();
-        for alias in ["/lib", "/lib64"] {
-            let path = std::path::Path::new(alias);
-            if path.exists() && path.is_symlink() {
-                assert!(
-                    roots.iter().any(|root| root == path),
-                    "runtime root {alias} must retain its original spelling"
-                );
-            }
-        }
+        let candidates = [
+            "/lib",
+            "/lib64",
+            "/usr/lib",
+            "/usr/lib64",
+            "/lib/x86_64-linux-gnu",
+            "/usr/lib/x86_64-linux-gnu",
+            "/lib/aarch64-linux-gnu",
+            "/usr/lib/aarch64-linux-gnu",
+        ];
+        let expected: Vec<_> = candidates
+            .into_iter()
+            .map(std::path::PathBuf::from)
+            .filter(|path| path.exists())
+            .collect();
+        assert!(
+            !expected.is_empty(),
+            "Linux host must provide runtime roots"
+        );
+        assert_eq!(
+            roots, expected,
+            "retain every existing root in its original spelling"
+        );
     }
 
     #[cfg(not(target_os = "linux"))]

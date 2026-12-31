@@ -1,4 +1,9 @@
-//! Exercise the ELF interpreter and executable library mappings through a real command.
+//! Exercise ELF loader aliases and executable mappings through `/usr/bin/env`.
+//!
+//! Define `sandbox::full_environment_in_single_thread_child`, registered in
+//! `cases::CASES` and run by `runner` in a fresh single-threaded child process.
+//! Check Unicode markers in the sandbox and restored worker, while the parent
+//! checks that neither marker leaked into its environment.
 
 use std::{env, io::Write as _, process::Command};
 

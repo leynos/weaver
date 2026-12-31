@@ -1,4 +1,8 @@
-//! Sandbox orchestration built on top of `birdcage`.
+//! Compose profile policy into Birdcage exceptions and launch commands.
+//!
+//! Validate the initial command against canonical caller grants before adding
+//! private runtime mounts from `SandboxProfile`. Preserve environment state with
+//! `EnvGuard` around the single-threaded launch.
 
 use std::{
     fmt,
@@ -223,6 +227,54 @@ mod tests {
 
     use super::Sandbox;
     use crate::{SandboxError, SandboxProfile};
+
+    proptest::proptest! {
+        #[test]
+        fn initial_command_grants_are_exact(
+            name in "[a-zA-Z0-9_]{1,24}",
+            grants in proptest::collection::vec(proptest::bool::ANY, 5),
+            redundant_components in 0_usize..8,
+        ) {
+            use std::{collections::BTreeSet, fs, path::PathBuf};
+
+            let directory = tempfile::tempdir().expect("create caller command directory");
+            let command = directory.path().join(format!("command-{name}"));
+            fs::write(&command, b"caller command").expect("create caller command");
+            let alias = directory.path().join("alias");
+            std::os::unix::fs::symlink(&command, &alias).expect("create command alias");
+            #[cfg(target_arch = "x86_64")]
+            let (root, loader) = ("/lib64", "ld-linux-x86-64.so.2");
+            #[cfg(target_arch = "aarch64")]
+            let (root, loader) = ("/lib", "ld-linux-aarch64.so.1");
+            let mut runtime_command = PathBuf::from(root);
+            for _ in 0..redundant_components {
+                runtime_command.push(".");
+            }
+            runtime_command.push(loader);
+            let candidates = [
+                command, alias, directory.path().to_path_buf(),
+                runtime_command, PathBuf::from(root),
+            ];
+            // Use the OS canonicalizer and a set as an independent admission
+            // oracle. Include parent directories to catch prefix-based grants.
+            let mut expected = BTreeSet::new();
+            let mut profile = SandboxProfile::new();
+            for (candidate, granted) in candidates.iter().zip(grants) {
+                if granted {
+                    expected.insert(fs::canonicalize(candidate).expect("canonicalize grant"));
+                    profile = profile.allow_executable(candidate);
+                }
+            }
+            let sandbox = Sandbox::new(profile);
+            for candidate in candidates {
+                let canonical = Sandbox::canonical_program(&candidate)
+                    .expect("canonicalize candidate program");
+                let admitted = sandbox.ensure_program_whitelisted(&canonical).is_ok();
+                proptest::prop_assert_eq!(admitted, expected.contains(&canonical),
+                    "candidate {:?} with canonical grants {:?}", candidate, expected);
+            }
+        }
+    }
 
     #[test]
     fn runtime_loader_is_not_an_initial_command_grant() {

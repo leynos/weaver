@@ -1,4 +1,8 @@
-//! The cases behind `sandbox_process`.
+//! Register and implement the cases executed by the sandbox process runner.
+//!
+//! `runner` dispatches `CASES` in fresh child processes to isolate Birdcage and
+//! environment changes. The `runtime` module supplies the direct command witness
+//! alongside the restoration, allowlist and preflight cases defined here.
 
 use std::{
     env,

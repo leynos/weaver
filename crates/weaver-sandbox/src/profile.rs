@@ -1,4 +1,8 @@
 //! Sandbox policy definition and builder helpers.
+//!
+//! Obtain loader mounts from `runtime::linux_runtime_roots`, independently of
+//! caller data paths and initial-command grants. `Sandbox` composes these policy
+//! categories into Birdcage exceptions without widening command admission.
 
 use std::{collections::BTreeSet, path::PathBuf};
 
