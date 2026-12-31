@@ -1,6 +1,5 @@
 ---
-source: crates/weaver-syntax/tests/e2e.rs
-assertion_line: 339
+source: crates/weaver-syntax/tests/e2e/snapshots.rs
 expression: "results.join(\"\\n\")"
 ---
 rs: Some(Rust)

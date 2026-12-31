@@ -1,5 +1,5 @@
 ---
-source: crates/weaver-syntax/tests/e2e.rs
+source: crates/weaver-syntax/tests/e2e/snapshots.rs
 expression: "(rust, python, typescript)"
 ---
 (
