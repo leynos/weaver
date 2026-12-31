@@ -179,7 +179,65 @@ impl RefactorMetrics for CountingRefactorMetrics {
 mod tests {
     //! Isolation and saturation of the request registry.
 
+    use proptest::prelude::*;
+
     use super::{CountingRefactorMetrics, RefactorMetrics};
+
+    fn counts(metrics: &CountingRefactorMetrics) -> [u64; 8] {
+        [
+            metrics.position_parse_errors(),
+            metrics.position_conversion_errors(),
+            metrics.missing_required_flags(),
+            metrics.missing_flag_values(),
+            metrics.conflicting_position_arguments(),
+            metrics.malformed_trailing_arguments(),
+            metrics.unsupported_providers(),
+            metrics.unsupported_refactorings(),
+        ]
+    }
+
+    proptest! {
+        #[test]
+        fn arbitrary_interleavings_preserve_request_isolation(
+            operations in prop::collection::vec((0_usize..4, 0_usize..8), 0..256),
+        ) {
+            let registries: [CountingRefactorMetrics; 4] = std::array::from_fn(|_| {
+                CountingRefactorMetrics::default()
+            });
+            let mut expected = [[0_u64; 8]; 4];
+            let increments: [fn(&CountingRefactorMetrics); 8] = [
+                CountingRefactorMetrics::increment_parse_error,
+                CountingRefactorMetrics::increment_conversion_error,
+                CountingRefactorMetrics::increment_missing_required_flags,
+                CountingRefactorMetrics::increment_missing_flag_value,
+                CountingRefactorMetrics::increment_conflicting_position_arguments,
+                CountingRefactorMetrics::increment_malformed_trailing_arguments,
+                CountingRefactorMetrics::increment_unsupported_provider,
+                CountingRefactorMetrics::increment_unsupported_refactoring,
+            ];
+            for (registry, kind) in operations {
+                let metrics = registries.get(registry).expect("generated registry index");
+                let increment = increments.get(kind).expect("generated counter index");
+                increment(metrics);
+                let row = expected.get_mut(registry).expect("generated model index");
+                *row.get_mut(kind).expect("generated model counter") += 1;
+                for (metrics, model) in registries.iter().zip(expected) {
+                    prop_assert_eq!(counts(metrics), model);
+                }
+            }
+        }
+
+        #[test]
+        fn arbitrary_counter_states_saturate(
+            start in prop_oneof![any::<u64>(), (u64::MAX - 16)..=u64::MAX],
+        ) {
+            let counter = std::cell::Cell::new(start);
+            CountingRefactorMetrics::increment(&counter, "property_counter");
+            let expected = u128::from(start) + 1;
+            prop_assert_eq!(u128::from(counter.get()), expected.min(u128::from(u64::MAX)));
+            prop_assert!(counter.get() >= start);
+        }
+    }
 
     #[test]
     fn interleaved_requests_have_independent_counts() {
