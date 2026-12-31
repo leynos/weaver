@@ -237,6 +237,13 @@ pub struct RecordingServerHandle {
 }
 
 impl RecordingServerHandle {
+    /// Makes the next handshake fail until recovery is requested.
+    pub fn fail_initialization(&self) {
+        with_state(&self.shared, |state| {
+            state.fail_initialise = Some("generated handshake failure".to_owned());
+        });
+    }
+
     /// Lets a pending session retry after a transient server failure.
     pub fn recover_initialization(&self) {
         with_state(&self.shared, |state| state.fail_initialise = None);

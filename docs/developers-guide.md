@@ -2691,11 +2691,16 @@ Every request routes through the same three stages:
    (capability plus operation) with the context; notifications construct the
    ungated context directly with `CallContext::for_operation`.
 2. `call_with_session` borrows the session and override matrix from
-   `session_mut`, initialises the server on first use, and then enforces the
-   capability: an unavailable capability returns
+   `session_mut` and borrows the `&CapabilitySummary` returned by
+   `ensure_initialized`. The session retains that summary after its first
+   successful handshake. A failed handshake leaves it `Pending` for retry.
+   Dispatch then enforces the capability. An unavailable capability returns
    `LspHostError::CapabilityUnavailable` with the negotiation `source`.
 3. The closure runs against the server and any `LanguageServerError` is mapped
    to `LspHostError::Server` carrying the operation that failed.
+
+Only the public `LspHost::initialize` and `LspHost::capabilities` boundaries
+clone the retained summary for callers that need owned snapshots.
 
 Keeping the three stages separate means capability negotiation decisions live
 in exactly one function, and each public request method is a one-line

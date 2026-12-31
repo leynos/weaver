@@ -218,7 +218,7 @@ classDiagram
           Result~T, LspHostError~
         -call_with_session(context: &CallContext, call: FnOnce) Result~T, LspHostError~
         -ensure_initialized(language: Language, session: &mut Session,
-          overrides: &CapabilityMatrix) Result~CapabilitySummary, LspHostError~
+          overrides: &CapabilityMatrix) Result~&CapabilitySummary, LspHostError~
         -session_mut(language: Language) Result~(&mut Session, &CapabilityMatrix), LspHostError~
     }
 
