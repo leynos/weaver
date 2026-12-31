@@ -2086,6 +2086,13 @@ during the initial implementation:
   safety harness code is needed — the plugin system reuses the Double-Lock
   infrastructure established in Phase 2.
 
+Addendum (28 December 2026). `weaver_plugins::protocol::codec` owns plugin
+JSONL framing and dispatch for the broker, Rope and rust-analyzer adapters.
+Request records are limited to 8 MiB and responses to 24 MiB, counting encoded
+JSON escapes and LF when present. A final unterminated record is accepted.
+Admission precedes actuator invocation and patch publication. Each adapter
+retains its own process ownership, error mapping and engine implementation.
+
 #### 4.1.2. Implementation decisions (Phase 3.1.1a — rope actuator)
 
 The first concrete actuator plugin for Python refactoring is now implemented as

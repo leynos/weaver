@@ -98,7 +98,8 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(8))]
     #[test]
     fn escaped_unicode_rename_near_limit(extra in -1_isize..=1) {
-        let mut bytes = rename_record(&"漢🎄\n\"".repeat(4096));
+        let overhead = rename_record("").len();
+        let mut bytes = rename_record(&"\n".repeat((REQUEST_LIMIT - overhead - 2) / 2));
         bytes.resize(REQUEST_LIMIT.saturating_add_signed(extra) - 1, b' ');
         bytes.push(b'\n');
         let result = compare(&bytes, 8191);

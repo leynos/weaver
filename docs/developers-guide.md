@@ -2343,7 +2343,7 @@ stream with the unchanged `OutputAssertion` comparison kind before
 `assert_output` reads the selected stream. Do not promote these types to shared
 test support unless a second CLI BDD module needs this exact contract.
 
-## 22 Test infrastructure for rename-symbol coverage
+## Plugin JSONL admission
 
 The broker and both rename plugins share `weaver_plugins::protocol::codec`.
 Only this module frames plugin JSONL, using `weaver-framing` for admission
@@ -2353,6 +2353,28 @@ search/replace patch carries both old and new content, so the 24 MiB response
 budget allows two request-sized sections plus another for growth and markers.
 Larger expansions can still fail. These limits apply to encoded records,
 independently of stderr retention and language server framing.
+
+Final unterminated records remain accepted. Refusal precedes actuator invocation
+or publication of a patch. The protocol is owned by
+`weaver_plugins::protocol::codec`; process ownership stays with the broker.
+
+Run the callback admission model using the following command.
+
+```sh
+kani --harness admission_controls_invocation proofs/plugin_dispatch.rs
+```
+
+The Rope adapter's test-only `proptest` and `weaver-plugin-rust-analyzer`
+dependencies compare both adapters against an independent first-record oracle.
+
+Admission failures emit structured `weaver_plugins::process` warnings carrying
+plugin, direction, reason, observed bytes and ceiling, without source content.
+No metric counter is needed for this boundary. Structured refusal events carry
+the admission counts through the existing broker diagnostics; the library does
+not install a recorder. Programme #533 retains any later metrics integration.
+The codec tests capture refusal events at both host admission boundaries.
+
+## 22 Test infrastructure for rename-symbol coverage
 
 ### 22.1 `test-support` feature (`weaver-plugins`)
 
@@ -3422,3 +3444,13 @@ parsed JSON value re-serialized as text. YAML formatting and comments are not
 preserved, but unknown shapes survive normalization. A recognized key with a
 malformed body produces `E_SEMPAI_SCHEMA_INVALID`, blamed on the fallback span
 because the clause value carries no span of its own.
+
+### Public plugin process test runner
+
+The `weaver-plugins` test target `sandbox_execution` imports the existing
+`weaver-sandbox/tests/sandbox_process/runner.rs` through a test-only `#[path]`.
+Its local `cases` module supplies the runner's callback list and scenario
+environment. This reuse is limited to process integration tests that require
+fresh single-threaded workers. The runner implements libtest listing, exact
+selection and filters for Nextest and starts every worker at `/` before
+Birdcage activation. Production crates retain their own lifecycle ownership.

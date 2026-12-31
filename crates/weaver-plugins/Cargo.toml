@@ -27,3 +27,8 @@ weaver-test-macros = { path = "../weaver-test-macros" }
 
 [lints]
 workspace = true
+
+# Reuse the sandbox process runner for single-threaded, discoverable cases.
+[[test]]
+name = "sandbox_execution"
+harness = false

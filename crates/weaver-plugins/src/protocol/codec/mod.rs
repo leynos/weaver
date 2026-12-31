@@ -34,22 +34,40 @@ pub enum PluginDispatchError {
     },
 }
 
+/// Report admission without retaining source text or unbounded error fields.
+fn refusal(plugin: &str, direction: &str, size: usize, limit: usize) {
+    tracing::warn!(
+        target: "weaver_plugins::process",
+        plugin, direction, reason = "record_limit",
+        record_bytes = size, limit_bytes = limit,
+        "plugin record refused"
+    );
+}
+
 /// Stage the whole line before publishing even its first byte.
-fn encode(value: &impl serde::Serialize, limit: usize) -> Result<Vec<u8>, serde_json::Error> {
+fn encode(
+    value: &impl serde::Serialize,
+    limit: usize,
+    plugin: &str,
+    direction: &str,
+) -> Result<Vec<u8>, serde_json::Error> {
     let mut buffer = BoundedWriter::new(limit);
-    serde_json::to_writer(&mut buffer, value)?;
-    buffer.write_all(b"\n").map_err(serde_json::Error::io)?;
+    let result = serde_json::to_writer(&mut buffer, value)
+        .and_then(|()| buffer.write_all(b"\n").map_err(serde_json::Error::io));
     if let Some(size) = buffer.rejected_size() {
+        refusal(plugin, direction, size, limit);
         return Err(serde::ser::Error::custom(format!(
             "plugin record of {size} bytes exceeds {limit} bytes"
         )));
     }
+    result?;
     Ok(buffer.into_inner())
 }
 
 /// Encode before spawning a child so refused requests need no cleanup.
 pub(crate) fn encode_request(name: &str, request: &PluginRequest) -> Result<Vec<u8>, PluginError> {
-    let bytes = encode(request, REQUEST_LIMIT).map_err(PluginError::SerializeRequest)?;
+    let bytes =
+        encode(request, REQUEST_LIMIT, name, "request").map_err(PluginError::SerializeRequest)?;
     tracing::debug!(target: "weaver_plugins::process", plugin = name, request_bytes = bytes.len(), "encoded plugin request");
     Ok(bytes)
 }
@@ -57,7 +75,12 @@ pub(crate) fn encode_request(name: &str, request: &PluginRequest) -> Result<Vec<
 /// Decode once, preserving the original distinction between EOF and blank lines.
 fn read_request(reader: &mut impl BufRead) -> Result<PluginRequest, String> {
     let bytes = read_record(reader, REQUEST_LIMIT, EofPolicy::AllowPartial)
-        .map_err(|error| format!("failed to read request: {error}"))?
+        .map_err(|error| {
+            if let RecordError::TooLarge { size, limit } = &error {
+                refusal("adapter", "request", *size, *limit);
+            }
+            format!("failed to read request: {error}")
+        })?
         .ok_or_else(|| String::from("plugin request was empty"))?;
     let text =
         std::str::from_utf8(&bytes).map_err(|error| format!("failed to read request: {error}"))?;
@@ -81,6 +104,12 @@ pub(crate) fn read_response(
                 name: name.to_owned(),
                 source: source.into(),
             },
+            RecordError::TooLarge { size, limit } => {
+                refusal(name, "response", size, limit);
+                invalid(format!(
+                    "record of at least {size} bytes exceeds {limit} bytes"
+                ))
+            }
             other => invalid(other.to_string()),
         })?
         .ok_or_else(|| invalid(String::from("plugin produced no output on stdout")))?;
@@ -126,7 +155,7 @@ pub fn dispatch(
     refused: impl FnOnce(String) -> PluginResponse,
 ) -> Result<(), PluginDispatchError> {
     let response = decision::select(read_request(reader), |request| accepted(&request), refused);
-    let bytes = encode(&response, RESPONSE_LIMIT)
+    let bytes = encode(&response, RESPONSE_LIMIT, "adapter", "response")
         .map_err(|source| PluginDispatchError::Serialize { source })?;
     writer
         .write_all(&bytes)
@@ -136,3 +165,5 @@ pub fn dispatch(
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tracing_tests;
