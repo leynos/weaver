@@ -63,6 +63,7 @@ def test_rustdoc_and_clippy_deny_warnings_by_default() -> None:
     lines = _cargo_lines("lint")
     docs = [line for line in lines if " doc " in line]
     clippy = [line for line in lines if " clippy " in line]
+    whitaker = [line for line in lines if re.search(r"\bwhitaker\b", line)]
     for line in docs + clippy:
         cargo_args = shlex.split(line.partition(" -- ")[0])
         assert {"--workspace", "--all-features"}.issubset(cargo_args), line
@@ -74,3 +75,13 @@ def test_rustdoc_and_clippy_deny_warnings_by_default() -> None:
     )
     assert clippy, "`make lint` runs no clippy"
     assert all(re.search(r"--\s+[^\"]*-D warnings", line) for line in clippy), clippy
+    assert whitaker, "`make lint` runs no Whitaker command"
+    for line in whitaker:
+        separator = line.partition(" -- ")
+        assert separator[1], (
+            f"Whitaker command has no Cargo argument separator: {line}"
+        )
+        cargo_args = shlex.split(separator[2])
+        assert {"--workspace", "--all-targets", "--all-features"}.issubset(
+            cargo_args
+        ), line
