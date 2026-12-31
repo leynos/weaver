@@ -1,4 +1,9 @@
-//! LF framing for synchronous byte streams, independent of wire schemas.
+//! Share bounded LF record admission across synchronous byte-stream adapters.
+//!
+//! Callers own their buffered reader and select whether EOF may terminate a
+//! partial record. Keep that reader across records to preserve buffered bytes.
+//! The CLI stages writes with `BoundedWriter`; the daemon reads through
+//! `read_record`. Wire schemas and process policy belong to their callers.
 
 use std::io::{self, BufRead, Write};
 

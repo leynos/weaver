@@ -1,4 +1,7 @@
-//! Overflow-safe byte admission for records and staged writes.
+//! Decide byte admission without overflow before retaining or writing a chunk.
+//!
+//! The reader and staged writer share this inclusive ceiling decision. Refusal
+//! leaves their existing prefix unchanged; this module owns no I/O or schema.
 
 /// Returns the new length only if the entire addition fits.
 ///

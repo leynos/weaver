@@ -72,6 +72,35 @@ fn handler_responds_to_get_definition_without_args(
 }
 
 #[rstest]
+fn handler_rejects_oversized_request_through_dispatch(
+    harness: Result<HandlerTestHarness, String>,
+) -> Result<(), String> {
+    let mut test_harness = harness?;
+    let mut request = vec![b'a'; JSONL_REQUEST_MAX_LINE_BYTES];
+    request.push(b'\n');
+    let lines = test_harness.send_and_collect(&request)?;
+    ensure(
+        lines.iter().any(|line| {
+            line.contains(&format!(
+                "request too large: {} bytes exceeds {} byte limit",
+                JSONL_REQUEST_MAX_LINE_BYTES + 1,
+                JSONL_REQUEST_MAX_LINE_BYTES
+            ))
+        }),
+        format!("expected exact size refusal; got {lines:?}"),
+    )?;
+    ensure(
+        lines.iter().any(|line| line.contains(r#""kind":"exit""#)),
+        format!("expected terminal exit; got {lines:?}"),
+    )?;
+    ensure(
+        lines.iter().any(|line| line.contains(r#""status":1"#)),
+        format!("expected failure status; got {lines:?}"),
+    )?;
+    test_harness.join()
+}
+
+#[rstest]
 fn handler_rejects_malformed_json(
     harness: Result<HandlerTestHarness, String>,
 ) -> Result<(), String> {

@@ -2321,8 +2321,9 @@ runtime stays small enough to scan. Its two `pub(crate)` entry points are:
   `ExitCode`. On transport or IO failure it writes a human-readable error to
   `stderr` and returns `ExitCode::FAILURE`.
 
-- **`build_request`** — constructs a `CommandRequest` from a
-  `CommandInvocation`. For `apply-patch` operations it drains `stdin` into the
+- **`build_request`** — returns encoded JSONL bytes for a
+  `CommandInvocation`. Stage the entire record before writing any bytes to the
+  daemon socket. For `apply-patch` operations it drains `stdin` into the
   request patch field and returns `AppError::MissingPatchInput` when the
   content is empty after trimming. It also enforces the JSON Lines request size
   cap from `weaver_daemon_types::JSONL_REQUEST_MAX_LINE_BYTES`; oversized stdin
@@ -2991,9 +2992,9 @@ while lifecycle monitoring owns the runtime files that explain daemon readiness.
   wires the transport `ConnectionHandler` trait, reads one JSONL request,
   validates it, routes it through `DomainRouter`, and writes response or exit
   records.
-- `reader.rs` owns bounded JSONL reading. It reads from `ConnectionStream`,
-  retries interrupted reads, preserves partial requests at EOF, and rejects
-  lines above `JSONL_REQUEST_MAX_LINE_BYTES`.
+- `reader.rs` delegates bounded LF reading and byte admission to
+  `weaver_framing::read_record`. It wraps `ConnectionStream`, accepts partial
+  requests at EOF, and rejects lines above `JSONL_REQUEST_MAX_LINE_BYTES`.
 - `structured_event.rs` owns structured dispatch event serialization and
   emission. It builds JSON payloads, redacts request bodies, and sends events
   through tracing.
@@ -3413,3 +3414,32 @@ parsed JSON value re-serialized as text. YAML formatting and comments are not
 preserved, but unknown shapes survive normalization. A recognized key with a
 malformed body produces `E_SEMPAI_SCHEMA_INVALID`, blamed on the fallback span
 because the clause value carries no span of its own.
+
+## Shared synchronous record framing
+
+Use `weaver-framing` for LF record boundaries independently of JSON schemas.
+`read_record` accepts a caller-owned `BufRead`, an inclusive byte ceiling and
+an `EofPolicy`. Select `AllowPartial` for legacy EOF records or `RequireLf`
+when truncation must fail. Retain the same buffered reader across records so
+lookahead bytes remain available. Handle `RecordError` at the adapter boundary
+and stop consuming a failed stream.
+
+Use `BoundedWriter` to stage a complete encoded record before socket writes.
+`admitted_size` checks additions without overflow before retaining bytes.
+The CLI applies the ceiling to encoded JSON and its LF. Raw patch input uses
+a separate early guard, so its refusal size counts the bytes read, while an
+encoded refusal reports the complete JSONL size. The daemon includes LF in
+admission. See the [framing design](weaver-design.md) for proof boundaries and
+adapter ownership.
+
+Run the proof artefacts with the pinned Kani and Verus toolchains required by
+the verification policy. These commands run independently of Make and CI.
+
+```sh
+kani --harness admission_preserves_prefix --unwind 2 crates/weaver-framing/proofs/admission.rs
+verus crates/weaver-framing/proofs/prefix.rs
+```
+
+The admission harness checks production arithmetic. The prefix model assumes
+correct scanning and buffered I/O, so review those assumptions alongside the
+fragmented-reader and process integration tests.
