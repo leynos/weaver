@@ -400,8 +400,11 @@ The one-liner Pratt binding powers must follow the provided table.[^3]
   location before consuming a mapping. It never observes the closing mark.
   After successful decoding only, a private `granit-parser` cursor supplies
   closing marks in ordinal order, with the same event and depth limits. It
-  retains no tree, expands no aliases, and stops on scanner disagreement. Both
-  traversals use the same scanner and native UTF-8 byte offsets.
+  retains no tree and expands no aliases. It reports scanner disagreement,
+  structural, event-budget and offset failures through a fallible iterator. The
+  adapter handles that error by retaining semantic parser locations for the
+  affected rule and all subsequent rules. Both traversals use the same scanner
+  and native UTF-8 byte offsets.
 - A custom deserialization layer handles:
 
   - Union shapes (string vs object).

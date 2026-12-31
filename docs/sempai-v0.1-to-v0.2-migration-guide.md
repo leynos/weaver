@@ -6,6 +6,18 @@
   rules instead of a `NOT_IMPLEMENTED` diagnostic.
 - Semantic validation now surfaces deterministic `E_SEMPAI_*` diagnostics.
 
+## YAML admission update, 28 December 2026
+
+`parse_rule_file` and `Engine::compile_yaml` reject YAML sources larger than 4
+MiB with `E_SEMPAI_YAML_PARSE`. Native parser budgets also reject excessive
+nesting, documents, events, nodes, scalar bytes, anchors and aliases. Reduce or
+split generated rule files that exceed these limits.
+
+Rule spans use checked UTF-8 byte offsets and retain the supplied source URI.
+An optional bounded cursor supplies mapping ends. If that cursor fails after
+successful schema decoding, semantic parser locations remain available for the
+affected rule and subsequent rules.
+
 ## Before (v0.1)
 
 ```rust

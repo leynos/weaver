@@ -64,7 +64,16 @@ pub fn parse_rule_file(yaml: &str, source_uri: Option<&str>) -> Result<RuleFile,
         .into_iter()
         .map(|rule| {
             let span = source_map
-                .rule_location(rule.referenced, ends.next())
+                .rule_location(
+                    rule.referenced,
+                    match ends.next() {
+                        Some(Ok(end)) => Some(end),
+                        // Location enrichment is optional after successful schema
+                        // decoding. An explicit cursor failure terminates enrichment
+                        // and retains the semantic parser's spans for this rule.
+                        Some(Err(_)) | None => None,
+                    },
+                )
                 .or_else(|| sequence_span.clone())
                 .unwrap_or_else(|| source_map.root_span());
             build_rule(rule.value, span, &source_map)

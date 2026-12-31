@@ -1252,6 +1252,30 @@ The Sempai implementation keeps the raw and semantic boundaries explicit:
   dispatch, while `crates/weaver-plugin-rope/src/rename.rs` contains the
   focused path and patch helpers used by the rename operation.
 
+### YAML admission and source spans
+
+`crates/sempai-yaml/src/parser/mod.rs` owns admission before decoding. It
+rejects sources larger than 4 MiB and configures the native `serde-saphyr`
+budgets, including depth 64, one document, 500,000 events, 250,000 nodes, 1,024
+anchors and 4,096 aliases. The remaining scalar and recorded-anchor budgets
+bound retained bytes. Keep these limits in the YAML adapter.
+
+`parser/locations.rs` enriches rule spans with a bounded event cursor after
+successful schema decoding. Its fallible iterator reports scanner, nesting,
+event-budget and offset failures explicitly and then terminates. The parser
+handles that failure by retaining semantic locations for that rule and all
+subsequent rules. `source_map.rs` checks byte ranges and preserves source URIs.
+The cursor owns no syntax tree and never expands aliases.
+
+`crates/sempai/tests/yaml_limits.rs` exercises both public entrypoints,
+`parse_rule_file` and `Engine::compile_yaml`, at the source and production
+anchor limits. Run it with `cargo test -p sempai --test yaml_limits`. The
+adapter tests in `parser/budget_tests.rs` isolate each native ceiling, and
+`parser/locations.rs` tests explicit cursor failure and alias ordinals. The
+three Kani harnesses in `verification/yaml_bounds.rs` cover production
+admission, checked span arithmetic and structural depth transitions. They trust
+YAML scanning and do not establish whole-parser correctness.
+
 ### 14.1 Constraint boundary and validation passes
 
 `crates/sempai/src/normalize_constraints.rs` is the serialization boundary for

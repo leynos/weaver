@@ -86,3 +86,39 @@ fn an_alias_does_not_shift_the_next_missing_field() {
     assert_eq!(span.start() as usize, expected, "blame the final rule");
     assert_eq!(span.uri(), Some("rules.yml"), "retain the source URI");
 }
+
+#[test]
+fn production_anchor_budget_reaches_both_public_entrypoints() {
+    for (anchors, accepted) in [(1024, true), (1025, false)] {
+        let mut yaml = String::from("rules:\n");
+        for index in 0..anchors {
+            yaml.push_str(&format!(
+                "  - &a{index} {{id: r{index}, message: demo, languages: [rust], severity: ERROR, \
+                 pattern: foo}}\n"
+            ));
+        }
+        let parsed = parse_rule_file(&yaml, Some("rules.yml"));
+        let compiled = Engine::new(EngineConfig::default()).compile_yaml(&yaml);
+        assert_eq!(
+            parsed.is_ok(),
+            accepted,
+            "parser anchor budget at {anchors}"
+        );
+        assert_eq!(
+            compiled.is_ok(),
+            accepted,
+            "compiler anchor budget at {anchors}"
+        );
+        if !accepted {
+            for report in [
+                parsed.expect_err("parser budget"),
+                compiled.expect_err("compiler budget"),
+            ] {
+                assert_eq!(
+                    report.diagnostics().first().map(sempai::Diagnostic::code),
+                    Some(DiagnosticCode::ESempaiYamlParse)
+                );
+            }
+        }
+    }
+}
