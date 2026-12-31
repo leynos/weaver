@@ -26,7 +26,7 @@ jobs:
     permissions:
       contents: read
       id-token: write # OIDC workflow-source resolution
-    uses: leynos/shared-actions/.github/workflows/mutation-cargo.yml@0eabb6bc07148981de5da395e30cd78d83f5c7c2
+    uses: leynos/shared-actions/.github/workflows/mutation-cargo.yml@e4193921e37f79a246609f55f0c8eff17a81c23f
     with:
       # The repository's Cargo configuration links with `-fuse-ld=mold`, and
       # `ubuntu-latest` is the 26.04 image, which ships no mold: without this
@@ -61,7 +61,7 @@ jobs:
       group: report-failure-mutation-testing
       cancel-in-progress: false
     steps:
-      - uses: leynos/shared-actions/.github/actions/report-scheduled-failure@705e71b7d83d14971184cd0184cc3e3eccf904b6
+      - uses: leynos/shared-actions/.github/actions/report-scheduled-failure@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:
           lane: mutation-testing
           needs: ${{ toJSON(needs) }}

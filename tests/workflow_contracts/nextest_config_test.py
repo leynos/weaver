@@ -69,8 +69,18 @@ def test_compact_gate_warms_only_the_refusal_before_the_timed_case() -> None:
     )
     command = config["scripts"]["setup"][rule["setup"]]["command"]
     cargo = command[:command.index("--")]
-    assert cargo[:2] == ["cargo", "test"]
-    assert {"--frozen", "--all-features"}.issubset(cargo)
-    assert cargo[cargo.index("-p") + 1] == "weaver-cli"
-    assert cargo[cargo.index("--test") + 1] == "compact_build_gate"
-    assert command[len(cargo) + 1:] == ["--ignored", "--exact", "warm_compact_dependencies"]
+    assert cargo[:2] == ["cargo", "test"], (
+        "Expected cargo test for the compact warmup"
+    )
+    assert {"--frozen", "--all-features"}.issubset(cargo), (
+        "Warmup requires frozen dependencies and all features"
+    )
+    assert cargo[cargo.index("-p") + 1] == "weaver-cli", (
+        "Expected the weaver-cli package"
+    )
+    assert cargo[cargo.index("--test") + 1] == "compact_build_gate", (
+        "Expected the compact_build_gate binary"
+    )
+    assert command[len(cargo) + 1:] == ["--ignored", "--exact", "warm_compact_dependencies"], (
+        "Warmup must select only the ignored dependency setup"
+    )

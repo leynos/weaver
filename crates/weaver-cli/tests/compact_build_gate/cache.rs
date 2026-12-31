@@ -59,6 +59,27 @@ impl BuildCache {
         Ok(cache)
     }
 
+    /// Recreate the disposable source tree at the same path under the lock.
+    ///
+    /// Cargo records absolute paths for local dependencies. Keep the path
+    /// stable without trusting files left by an interrupted test.
+    pub(super) fn fresh_workspace(&mut self) -> Result<tempfile::TempDir> {
+        let parent = self.target.parent().context("missing cache parent")?;
+        let root = Dir::open_ambient_dir(parent, ambient_authority())?;
+        let name = "compact-source";
+        if root.try_exists(name)? {
+            ensure!(
+                root.symlink_metadata(name)?.is_dir(),
+                "unexpected workspace entry"
+            );
+            root.remove_dir_all(name)?;
+        }
+        Ok(tempfile::Builder::new()
+            .prefix(name)
+            .rand_bytes(0)
+            .tempdir_in(parent)?)
+    }
+
     /// Keep Cargo's dependencies, removing only the gate's two named outputs.
     pub(super) fn clear_outputs(&self) -> Result<()> {
         let dir = Dir::open_ambient_dir(&self.target, ambient_authority())?;
@@ -82,6 +103,23 @@ mod tests {
 
     use super::*;
     use crate::workspace::isolated_temp_dir;
+
+    #[test]
+    fn interrupted_workspace_is_replaced_at_the_same_path() -> Result<()> {
+        let parent = isolated_temp_dir()?;
+        let mut cache = BuildCache::acquire(parent.path())?;
+        let previous = cache.fresh_workspace()?.keep();
+        Dir::open_ambient_dir(&previous, ambient_authority())?.write("stale", b"old")?;
+        drop(cache);
+        let mut next = BuildCache::acquire(parent.path())?;
+        let fresh = next.fresh_workspace()?;
+        ensure!(fresh.path() == previous, "workspace path changed");
+        ensure!(
+            !Dir::open_ambient_dir(fresh.path(), ambient_authority())?.try_exists("stale")?,
+            "interrupted build contaminated the next copy"
+        );
+        Ok(())
+    }
 
     #[test]
     fn exclusive_cache_preserves_dependencies_across_owners() -> Result<()> {

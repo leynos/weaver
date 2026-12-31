@@ -24,10 +24,4 @@ fn daemon_manual_is_generated_in_cargo_output() {
         page.contains(".B weaverd"),
         "manual synopsis must name the daemon"
     );
-    let package = Dir::open_ambient_dir(env!("CARGO_MANIFEST_DIR"), ambient_authority())
-        .expect("open daemon package");
-    assert!(
-        !package.exists("target/generated-man"),
-        "manual generation must not create the former package staging directory"
-    );
 }

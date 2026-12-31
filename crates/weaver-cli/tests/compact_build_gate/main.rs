@@ -32,7 +32,7 @@ mod workspace;
 
 use outputs::{AGENT_CONTEXT_FILE, MANUAL_PAGE_FILE, generated_outputs};
 use runner::run_cargo_check;
-use workspace::{active_target_tmp, copy_workspace, isolated_temp_dir, workspace_root};
+use workspace::{active_target_tmp, copy_workspace, workspace_root};
 
 /// Shared deadline for all nested `cargo check` invocations and setup.
 ///
@@ -72,8 +72,9 @@ fn build_script_refuses_invalid_metadata_without_writing_output() -> Result<()> 
 /// skill refusals, clean generation and freshness in its own workspace copy.
 fn check_workspace(check_recovery: bool) -> Result<()> {
     let deadline = Instant::now() + TEST_BODY_TIMEOUT;
-    let temp_dir = isolated_temp_dir()?;
     let target_tmp = active_target_tmp();
+    let mut cache = cache::BuildCache::acquire(&target_tmp)?;
+    let temp_dir = cache.fresh_workspace()?;
     let source = Dir::open_ambient_dir(workspace_root(), ambient_authority())
         .context("open workspace root")?;
     let copy_path = temp_dir.path().join("workspace");
@@ -92,7 +93,6 @@ fn check_workspace(check_recovery: bool) -> Result<()> {
     let duplicated = clean_registry.replacen(PILOT_REGISTRY, DUPLICATED_PILOT_REGISTRY, 1);
     copy.write(COMMAND_SURFACE, &duplicated)
         .context("duplicate the pilot registry in the copied workspace")?;
-    let cache = cache::BuildCache::acquire(&target_tmp)?;
     let target_dir = &cache.target;
     verify_pilot_refusal(&copy_path, target_dir, deadline)?;
     if !check_recovery {
@@ -164,23 +164,15 @@ fn verify_skill_refusals(
 ) -> Result<()> {
     const BUILDER: &str = "crates/weaver-cli/src/compact_metadata/build.rs";
     let clean = copy.read_to_string(BUILDER)?;
-    for (id, flag, expected) in [
-        ("code-reading-loop", "unknown-flag", "skill.unknown_flag"),
-        ("unlisted", "uri", "UndeclaredSkillLink"),
-        (
-            "code-reading-loop",
-            "uri",
-            "skill.example.unbound_reference",
-        ),
+    // Compile one fixture builder. Each refusal still executes Cargo and
+    // the real build script, with a different input in that child only.
+    copy.write(BUILDER, builder_with_claims(&clean))?;
+    for (fixture, expected) in [
+        ("bad-flag", "skill.unknown_flag"),
+        ("missing-link", "UndeclaredSkillLink"),
+        ("bad-ordinal", "skill.example.unbound_reference"),
     ] {
-        let source = builder_with_claim(
-            &clean,
-            id,
-            flag,
-            expected == "skill.example.unbound_reference",
-        );
-        copy.write(BUILDER, source)?;
-        let output = run_cargo_check(workspace, target, deadline)?;
+        let output = runner::check_with_fixture(workspace, target, deadline, fixture)?;
         let stderr = String::from_utf8_lossy(&output.stderr);
         ensure!(!output.status.success(), "build accepted {expected}");
         ensure!(
@@ -198,32 +190,32 @@ fn verify_skill_refusals(
 
 /// Replace the shipped empty input with a declaration for the resolved pilot.
 /// The registry holds only IDs, so it cannot supply flags or example ordinals.
-fn builder_with_claim(clean: &str, id: &str, flag: &str, unbound: bool) -> String {
-    let claim = format!(
-        r#"
+fn builder_with_claims(clean: &str) -> String {
+    let claim = r#"
+    use mockable::{DefaultEnv, Env};
+    println!("cargo:rerun-if-env-changed=WEAVER_COMPACT_TEST_CLAIM");
+    let fixture = DefaultEnv.string("WEAVER_COMPACT_TEST_CLAIM").unwrap_or_default();
+    let (id, flag) = match fixture.as_str() {
+        "bad-flag" => ("code-reading-loop", "unknown-flag"),
+        "missing-link" => ("unlisted", "uri"),
+        "bad-ordinal" => ("code-reading-loop", "uri"),
+        _ => panic!("missing compact test claim"),
+    };
     let path = extension.pilot_path()?;
     let mut context = extension.context().clone();
-    context.skill_manifests = vec![ortho_config::SkillManifest {{
-        id: "{id}".to_owned(),
+    context.skill_manifests = vec![ortho_config::SkillManifest {
+        id: id.to_owned(),
         path: "fixtures/definition/SKILL.md".into(),
         manifest_schema_version: "v1".to_owned(),
-        commands: vec![ortho_config::SkillCommandRef {{
+        commands: vec![ortho_config::SkillCommandRef {
             path,
-            flags: vec!["{flag}".to_owned()],
-        }}],
-    }}];
+            flags: vec![flag.to_owned()],
+        }],
+    }];
     let extension = WeaverCommandExtension::new(context, pilot);
-    "#
-    );
-    let anchor = "let extension = build_extension(pilot)?;";
-    let source = clean.replacen(anchor, &format!("{anchor}{claim}"), 1);
-    if !unbound {
-        return source;
-    }
-    source.replacen(
-        "check_skill_links(&extension, &[])",
-        r#"check_skill_links(&extension, &[
-        cargo_orthohelp::skill_validation::NormalizedExample {
+    let mut examples = Vec::new();
+    if fixture == "bad-ordinal" {
+        examples.push(cargo_orthohelp::skill_validation::NormalizedExample {
             manifest_id: "code-reading-loop".to_owned(),
             command_reference_ordinal: 2,
             path: extension.pilot_path()?,
@@ -231,8 +223,15 @@ fn builder_with_claim(clean: &str, id: &str, flag: &str, unbound: bool) -> Strin
             positionals: vec![],
             source_ordinal: 1,
             extraction: cargo_orthohelp::skill_validation::ExampleExtraction::Checked,
-        }
-    ])"#,
-        1,
-    )
+        });
+    }
+    "#;
+    let anchor = "let extension = build_extension(pilot)?;";
+    clean
+        .replacen(anchor, &format!("{anchor}{claim}"), 1)
+        .replacen(
+            "check_skill_links(&extension, &[])",
+            "check_skill_links(&extension, &examples)",
+            1,
+        )
 }

@@ -71,13 +71,13 @@ jobs:
       # resolves to `self-hosted` on Ubicloud.
       - name: Export Ubicloud cache credentials
         if: runner.environment == 'self-hosted'
-        uses: leynos/shared-actions/.github/actions/export-ubicloud-cache-credentials@0eabb6bc07148981de5da395e30cd78d83f5c7c2
+        uses: leynos/shared-actions/.github/actions/export-ubicloud-cache-credentials@e4193921e37f79a246609f55f0c8eff17a81c23f
       - name: Setup Rust
-        uses: leynos/shared-actions/.github/actions/setup-rust@0eabb6bc07148981de5da395e30cd78d83f5c7c2
+        uses: leynos/shared-actions/.github/actions/setup-rust@e4193921e37f79a246609f55f0c8eff17a81c23f
       - name: Install mdtablefix
         # `make check-fmt` runs `mdtablefix --check --git`; 0.6.0 is the
         # first release with `--check` and `--git`.
-        uses: leynos/shared-actions/.github/actions/install-mdtablefix@0eabb6bc07148981de5da395e30cd78d83f5c7c2
+        uses: leynos/shared-actions/.github/actions/install-mdtablefix@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:
           version: "0.6.1"
 
@@ -102,7 +102,7 @@ jobs:
       # not provide it, so uv fetches a managed 3.14 for the tool, as the
       # step this replaces already did.
       - name: Install Nixie and Merman
-        uses: leynos/shared-actions/.github/actions/install-nixie@0eabb6bc07148981de5da395e30cd78d83f5c7c2
+        uses: leynos/shared-actions/.github/actions/install-nixie@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:
           nixie-version: '1.1.0'
           merman-version: '0.7.0'
@@ -127,7 +127,7 @@ jobs:
           RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-Zthreads=8 -Clink-arg=-fuse-ld=mold"
           cargo test --workspace --test boundary_manifest -- --nocapture
       - name: Install Whitaker
-        uses: leynos/shared-actions/.github/actions/install-whitaker@0eabb6bc07148981de5da395e30cd78d83f5c7c2 # shared-actions 0eabb6bc (whitaker-installer 0.2.12)
+        uses: leynos/shared-actions/.github/actions/install-whitaker@e4193921e37f79a246609f55f0c8eff17a81c23f # shared-actions 56b5ee0b (whitaker-installer 0.2.12)
         with:
           cranelift: true
       - name: Lint
@@ -135,7 +135,7 @@ jobs:
       - name: Workflow contract tests
         run: make test-workflow-contracts
       - name: Test and Measure Coverage
-        uses: leynos/shared-actions/.github/actions/generate-coverage@0eabb6bc07148981de5da395e30cd78d83f5c7c2
+        uses: leynos/shared-actions/.github/actions/generate-coverage@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:
           output-path: lcov.info
           format: lcov
@@ -155,6 +155,17 @@ jobs:
           # published as an artefact. The input exists from shared-actions
           # a5765019, which is why this action is pinned there.
           publish-artefact: 'false'
+      # This checkout is disposable. Local checkouts can retain pages from
+      # older builds, so the manual tests should only read current outputs.
+      - name: Check for package-relative manual writes
+        run: |
+          for package in weaver-cli weaverd; do
+            legacy="crates/$package/target/generated-man"
+            if [[ -e "$legacy" ]]; then
+              echo "::error::Build created obsolete manual directory $legacy"
+              exit 1
+            fi
+          done
       # No CodeScene step belongs in this workflow. The CodeScene
       # command-line tool is installed from a URL at job time and is not
       # pinned to a service contract: it calls CodeScene's API, and a change

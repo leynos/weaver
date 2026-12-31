@@ -58,11 +58,30 @@ pub(super) fn run_cargo_check(
     target_dir: &Path,
     deadline: Instant,
 ) -> Result<Output> {
+    check_with_fixture(workspace, target_dir, deadline, "")
+}
+
+/// Select a claim only for the copied builder, leaving the parent environment intact.
+pub(super) fn check_with_fixture(
+    workspace: &Path,
+    target_dir: &Path,
+    deadline: Instant,
+    fixture: &str,
+) -> Result<Output> {
     let mut command = nested_command(env!("CARGO"));
     command
-        .args(["check", "--locked", "--offline", "-p", "weaver-cli"])
+        // A deliberate build-script refusal must still warm independent units.
+        .args([
+            "check",
+            "--locked",
+            "--offline",
+            "--keep-going",
+            "-p",
+            "weaver-cli",
+        ])
         .arg("--message-format=json-render-diagnostics")
         .current_dir(workspace)
+        .env("WEAVER_COMPACT_TEST_CLAIM", fixture)
         .env("CARGO_TARGET_DIR", target_dir)
         // Keep the copied workspace independent of outer build overrides.
         .env("CARGO_BUILD_BUILD_DIR", target_dir.join("intermediates"));

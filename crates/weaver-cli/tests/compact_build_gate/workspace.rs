@@ -13,6 +13,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, anyhow, ensure};
+use cap_fs_ext::DirExt;
 use cap_std::{ambient_authority, fs::Dir};
 use tempfile::TempDir;
 
@@ -198,6 +199,12 @@ impl<'a> CopyDir<'a> {
             self.source
                 .copy(name, self.destination, name)
                 .with_context(|| format!("copy workspace file {display}"))?;
+            // Cargo compares source mtimes with the cached dependency build.
+            // Recopying an unchanged member must not mark it dirty.
+            let modified = self.source.metadata(name)?.modified()?;
+            self.destination
+                .set_mtime(name, modified.into())
+                .with_context(|| format!("preserve modification time for {display}"))?;
         } else {
             return Err(anyhow!("unsupported entry in workspace copy: {display}"));
         }
@@ -229,6 +236,11 @@ fn a_nested_target_subtree_is_skipped_without_hiding_its_workspace_parent() -> R
     }
     let fixture = Dir::open_ambient_dir(&root, ambient_authority())?;
     fixture.write("Cargo.toml", "workspace = true\n")?;
+    let fixed = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    fixture.set_mtime(
+        "Cargo.toml",
+        cap_std::time::SystemTime::from_std(fixed).into(),
+    )?;
     fixture.write(".git/HEAD", "ref: refs/heads/main\n")?;
     fixture.write("target/artifact", "default target\n")?;
     fixture.write("crates/weaver-cli/src/lib.rs", "pub fn surface() {}\n")?;
@@ -251,6 +263,11 @@ fn a_nested_target_subtree_is_skipped_without_hiding_its_workspace_parent() -> R
     ensure!(
         destination.read_to_string("crates/weaver-cli/src/lib.rs")? == "pub fn surface() {}\n",
         "a workspace member beside the nested target must be copied"
+    );
+    ensure!(
+        destination.metadata("Cargo.toml")?.modified()?
+            == fixture.metadata("Cargo.toml")?.modified()?,
+        "copying an unchanged Cargo input must preserve its modification time"
     );
     #[cfg(unix)]
     ensure!(

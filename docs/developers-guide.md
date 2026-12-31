@@ -153,8 +153,9 @@ Some tests start a child `cargo` or `rustc` of their own: the `weaver-docs-gate`
 `compile_time` binaries (`weaver-config`, `weaver-docs-gate`, `weaver-plugins`
 and `weaverd`, each with its own warm-up script) build fixtures; and
 `crates/weaver-cli/tests/compact_build_gate/main.rs` copies the workspace under
-`target/tmp` and runs `cargo check --locked --offline -p weaver-cli` in a
-dedicated `CARGO_TARGET_DIR`. Run beside each other they contend for Cargo's
+`target/tmp` and runs
+`cargo check --locked --offline --keep-going -p weaver-cli` in a dedicated
+`CARGO_TARGET_DIR`. Run beside each other they contend for Cargo's
 package-cache and build-directory locks, and a cold build then looks like a
 hang. `.config/nextest.toml` therefore puts those binaries in the
 `nested-cargo-builds` test group, which runs one test at a time, and gives them
@@ -209,15 +210,24 @@ trybuild build directory survives across invocations, it also needs a warm-up:
 - For `compact_build_gate`, setup runs only the ignored
   `warm_compact_dependencies` case. It duplicates the pilot in a disposable
   source copy and checks that validation fails before either output is written.
-  The timed test repeats that check in a new copy, exercises the skill refusals
-  and verifies that Cargo reuses the clean build on an unchanged check. Only
-  these two cases use `BuildCache`. It holds an exclusive file lock on
+  Cargo continues compiling independent dependencies after the deliberate
+  failure so the recovery check finds them warm. The timed test repeats that
+  check in a new copy, exercises the skill refusals and verifies that Cargo
+  reuses the clean build on an unchanged check. The copied builder reads
+  `WEAVER_COMPACT_TEST_CLAIM` from each Cargo child to select one of three
+  skill inputs without recompiling for each refusal. The test restores the
+  original builder before checking recovery. Only these two cases use
+  `BuildCache`. It holds an exclusive file lock on
   `compact-build-cache-v1/target/isolated` under Cargo's test temporary root.
   The test-only `fs4` dependency locks the existing capability-opened handle
   across platforms. Both cases use the same Cargo invocation and intermediates
-  directory. The cache keeps dependencies and clears only the two generated
-  files after success and on acquisition, so cancellation cannot supply stale
-  outputs to the next test. A concurrent claimant fails before touching them.
+  directory. While holding the lock, setup and test each recreate the
+  disposable source directory at the same path and preserve input modification
+  times through the test-only `cap-fs-ext` directory API so Cargo can reuse
+  local dependencies. The cache keeps dependencies and clears only the two
+  generated files after success and on acquisition, so cancellation cannot
+  supply stale outputs to the next test. A concurrent claimant fails before
+  touching them.
 
 Each warm-up script has its own allowance of 300 seconds per period and
 terminates after three periods. A test in a warm-up that fails makes its script
@@ -610,6 +620,17 @@ instrumented tests build-only on `ubicloud-standard-2`, so main's Ubicloud
 compiler cache stays warm for pull requests. The paragraphs below describe the
 trybuild margin, which held on the smaller shape and holds a fortiori on the
 hosted four vCPU.
+
+What the ratchet fails depends on the baseline. With a baseline above the 85%
+floor, a pull request fails only when coverage falls below 85%, and a drop of
+more than one point warns. A baseline at or below 85% is ratcheted: coverage
+more than one point under it fails the pull request.
+
+On a cache miss, the publisher reads the committed baseline at the workflow
+commit through the GitHub API using `contents: read`. It needs no checkout. A
+failed CodeScene upload still blocks publication. The shared
+[CV-005 wiring decision](https://github.com/leynos/shared-actions/issues/681)
+requires the upload to consume the report in the job that generated it.
 
 The measuring lane was the one compile-heavy lane on the smaller shape, and
 that was a computed margin rather than an oversight. The workspace has four
