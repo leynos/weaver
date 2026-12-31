@@ -290,3 +290,45 @@ fn graph_slice_refusal_snapshots(
 ) -> Result<(), String> {
     run_refusal_snapshot(snapshot_harness, case)
 }
+
+/// Pin the snapshot composition root before any adapter can launch a server.
+#[rstest]
+#[case(weaver_lsp_host::Language::Python)]
+#[case(weaver_lsp_host::Language::Rust)]
+#[case(weaver_lsp_host::Language::TypeScript)]
+fn snapshot_backend_manager_keeps_language_servers_unregistered(
+    #[case] language: weaver_lsp_host::Language,
+) {
+    let manager = test_support::new_backend_manager().expect("build snapshot backend manager");
+    manager
+        .with_backends(|backends| {
+            // Check before startup so replacing the harness's provider with the
+            // default fails without trying to launch a language server.
+            let initial = backends
+                .provider()
+                .with_lsp_host_mut(|host| host.initialize(language))
+                .expect("access initial snapshot host");
+            assert!(
+                matches!(
+                    initial,
+                    Some(Err(weaver_lsp_host::LspHostError::UnknownLanguage { .. }))
+                ),
+                "snapshot composition must leave {language:?} unregistered before startup"
+            );
+            backends
+                .ensure_started(weaverd::BackendKind::Semantic)
+                .expect("start snapshot semantic backend");
+            let started = backends
+                .provider()
+                .with_lsp_host_mut(|host| host.initialize(language))
+                .expect("access started snapshot host");
+            assert!(
+                matches!(
+                    started,
+                    Some(Err(weaver_lsp_host::LspHostError::UnknownLanguage { .. }))
+                ),
+                "snapshot startup must leave {language:?} unregistered"
+            );
+        })
+        .expect("lock snapshot backends");
+}

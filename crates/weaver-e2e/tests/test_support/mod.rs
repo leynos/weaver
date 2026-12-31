@@ -136,7 +136,7 @@ impl TestDaemon {
 }
 
 /// Builds the shared fusion backend registry the test daemon serves from.
-fn new_backend_manager() -> Result<BackendManager, String> {
+pub(crate) fn new_backend_manager() -> Result<BackendManager, String> {
     let config = Config {
         daemon_socket: SocketEndpoint::tcp("127.0.0.1", 0),
         ..Config::default()
