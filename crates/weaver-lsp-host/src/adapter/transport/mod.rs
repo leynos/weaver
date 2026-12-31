@@ -134,7 +134,11 @@ fn forward_frames<R: BufRead>(mut reader: R, sender: &Sender<Result<Vec<u8>, Tra
 
 /// Reads one complete LSP frame (headers, then exactly `Content-Length` bytes).
 fn read_frame<R: BufRead>(reader: &mut R) -> Result<Vec<u8>, TransportError> {
-    lsp::read_frame(reader).map_err(|error| match error {
+    lsp::read_frame_with_diagnostics(reader, |category, limit_bytes| {
+        tracing::warn!(target: "weaver_lsp_host::transport", category, limit_bytes,
+            "refused LSP frame");
+    })
+    .map_err(|error| match error {
         FrameError::Io(source) => TransportError::Io(source),
         FrameError::MissingLength => TransportError::MissingContentLength,
         FrameError::InvalidHeader => TransportError::InvalidHeader,
@@ -304,6 +308,18 @@ mod tests {
             let stdin = child.stdin.take().expect("piped stdin");
             let stdout = child.stdout.take().expect("piped stdout");
             (child, StdioTransport::new(stdout, stdin))
+        }
+
+        /// A peer can withhold the body forever after a refused header.
+        #[rstest]
+        #[case("printf 'Content-Length: 67108865\\r\\n\\r\\n'; cat >/dev/null")]
+        #[case("head -c 8193 /dev/zero | tr '\\000' x; cat >/dev/null")]
+        fn refused_peer_header_needs_no_body(#[case] script: &str) {
+            let (mut child, mut transport) = spawn_transport("sh", &["-c", script]);
+            let result = transport.receive_before(deadline_in(Duration::from_secs(5)));
+            child.kill().expect("terminate waiting peer");
+            child.wait().expect("reap waiting peer");
+            assert!(matches!(result, Err(TransportError::InvalidHeader)));
         }
 
         #[rstest]

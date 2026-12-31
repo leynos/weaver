@@ -2735,8 +2735,8 @@ The adapter code lives in these files:
   `process/tests.rs` holds its unit tests.
 - `adapter/lifecycle.rs` holds the child cleanup helpers, and
   `adapter/lifecycle_tests.rs` their tests.
-- `adapter/transport/mod.rs` holds `StdioTransport`; `transport/framing.rs`
-  holds the header helpers.
+- `adapter/transport/mod.rs` holds `StdioTransport` and uses the shared
+  `weaver_framing::lsp` codec.
 
 `ReapableChild` is the seam the cleanup helpers are generic over. It exposes
 the two operations cleanup needs, `kill` and `wait`; `std::process::Child`
@@ -2757,17 +2757,31 @@ target, fields and call counts of each case. `stop_unresponsive` sets the
 adapter state to `Stopped` before cleanup runs, so the transition does not
 depend on either call succeeding.
 
-`transport/framing.rs` reads and writes only the LSP envelope:
-`Content-Length: <n>\r\n\r\n` followed by exactly `n` bytes. `write_framed`
-writes the header, the body and a flush. `read_content_length` reads header
-lines until the blank line that ends the block. After trimming, a line counts
-as the length header only if it begins with the exact prefix `Content-Length:`
-followed by one ASCII space, so `Content-Length: 7` is recognised and
-`Content-Length:7` is ignored; every other line is ignored too. A later
-duplicate wins. Its failures are `TransportError::Io` with `UnexpectedEof` when
-the stream closes inside the header block, `TransportError::InvalidHeader` when
-the value does not parse as a `usize` (non-numeric, negative or out of range),
-and `TransportError::MissingContentLength` when the block ends without one.
+### Shared LSP framing
+
+`weaver_framing::lsp` owns synchronous LSP framing for `weaver-lsp-host`,
+`weaver-plugin-rust-analyzer` and `weaver-e2e`. `write_frame` flushes a
+complete frame. `read_frame` retains raw body bytes and requires a persistent
+buffered reader. `read_frame_with_diagnostics` delegates to the same parser and
+reports static refusal categories and byte limits through an adapter-owned
+callback. Only these adapters should use that callback to present or log
+refusal, without copying the parser or exposing untrusted header values.
+
+Each header line is limited to 8192 bytes including LF, the whole header
+section to 32768 bytes including its separator, and each body to 64 MiB. A later
+`Content-Length: ` wins. The exact prefix includes one ASCII space. Other
+headers are ignored but charged. EOF inside a header or body is an I/O failure.
+`FrameError` distinguishes `Io`, `MissingLength` and `InvalidHeader`. The
+callback separates `line_limit`, `header_limit`, `body_limit`,
+`malformed_length` and `missing_length`. Host warnings contain only the
+category and configured limit.
+
+Adapters retain their process ownership, clocks, response attempts and UTF-8
+policy. The host retains arbitrary body bytes. The plugin and end-to-end client
+require UTF-8. After refusal the reader is discarded because its frame boundary
+may be unknown. Tests are in `crates/weaver-framing/src/lsp/tests.rs`,
+alongside transport and adapter tests. Bounded harnesses and their limitations
+are recorded in `crates/weaver-framing/proofs/lsp.md`.
 
 ## 24 Act-refactor position parsing and byte-offset conversion
 

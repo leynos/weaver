@@ -264,12 +264,19 @@ fn write_lsp_message(
 pub(super) fn read_lsp_message(
     reader: &mut impl BufRead,
 ) -> Result<String, RustAnalyzerAdapterError> {
-    let content = weaver_framing::lsp::read_frame(reader).map_err(|error| match error {
+    let mut refusal = None;
+    let content = weaver_framing::lsp::read_frame_with_diagnostics(reader, |category, limit| {
+        refusal = Some((category, limit));
+    })
+    .map_err(|error| match error {
         weaver_framing::lsp::FrameError::Io(source) => RustAnalyzerAdapterError::EngineFailed {
             message: format!("failed to receive LSP frame: {source}"),
         },
         other => RustAnalyzerAdapterError::InvalidOutput {
-            message: other.to_string(),
+            message: match refusal {
+                Some((category, limit)) => format!("{category} (limit {limit} bytes): {other}"),
+                None => other.to_string(),
+            },
         },
     })?;
     String::from_utf8(content).map_err(|source| RustAnalyzerAdapterError::InvalidOutput {

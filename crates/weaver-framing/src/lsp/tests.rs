@@ -96,3 +96,43 @@ fn last_valid_length_wins_and_eof_never_finishes_a_frame() {
         "inclusive maximum"
     );
 }
+
+/// Observability reports one bounded category without consuming body bytes.
+#[test]
+fn refusal_diagnostics_are_static_and_body_is_unread() {
+    let cases = [
+        (b"\r\nbody".to_vec(), "missing_length", HEADERS),
+        (
+            b"Content-Length: no\r\n\r\nbody".to_vec(),
+            "malformed_length",
+            BODY,
+        ),
+        (
+            b"Content-Length: 67108865\r\n\r\nbody".to_vec(),
+            "body_limit",
+            BODY,
+        ),
+        (
+            [vec![b'x'; LINE], b"\nbody".to_vec()].concat(),
+            "line_limit",
+            LINE,
+        ),
+        (
+            [vec![b'x'; LINE - 1], b"\n".to_vec()].concat().repeat(4),
+            "header_limit",
+            HEADERS,
+        ),
+    ];
+    for (wire, category, ceiling) in cases {
+        let mut input = wire.as_slice();
+        let mut events = Vec::new();
+        assert!(
+            read_frame_with_diagnostics(&mut input, |name, limit| events.push((name, limit)))
+                .is_err()
+        );
+        assert_eq!(events, vec![(category, ceiling)]);
+        if wire.ends_with(b"body") {
+            assert!(input.ends_with(b"body"), "refusal must not read the body");
+        }
+    }
+}

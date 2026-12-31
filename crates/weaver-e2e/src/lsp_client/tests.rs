@@ -32,3 +32,31 @@ fn failed_shutdown_reaps_the_lsp_child() {
         "LSP child {child_pid} should have been reaped"
     );
 }
+
+/// Drive the real child-backed client at the production wire-byte ceiling.
+#[rstest::rstest]
+#[case(false)]
+#[case(true)]
+fn peer_body_limit_is_enforced(#[case] oversized: bool) {
+    let size = 64 * 1024 * 1024 + usize::from(oversized);
+    // JSON whitespace pads a valid response to exactly the body ceiling.
+    let script = format!(
+        concat!(
+            "printf 'Content-Length: {}\\r\\n\\r\\n'; printf ",
+            "'{{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":null}}'; ",
+            "head -c {} /dev/zero | tr '\\000' ' '"
+        ),
+        size,
+        size - br#"{"jsonrpc":"2.0","id":1,"result":null}"#.len()
+    );
+    let mut client = LspClient::spawn("sh", &["-c", &script]).expect("spawn boundary peer");
+    let result = client.read_response();
+    // Drop owns termination and reaping, including over-limit peers whose pipe
+    // is still full. No caller sends the declared body back to the peer.
+    drop(client);
+    if oversized {
+        assert!(matches!(result, Err(super::LspClientError::Io(_))));
+    } else {
+        assert!(result.is_ok(), "exact ceiling must be accepted: {result:?}");
+    }
+}

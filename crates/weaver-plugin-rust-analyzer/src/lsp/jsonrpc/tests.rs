@@ -41,3 +41,20 @@ fn invalid_utf8_is_plugin_output_failure() {
         "plugin expects UTF-8"
     );
 }
+
+/// Reject malformed peer envelopes before attempting their declared bodies.
+#[rstest::rstest]
+#[case(b"\r\n".to_vec(), "missing_length")]
+#[case(b"Content-Length: nope\r\n\r\n".to_vec(), "malformed_length")]
+#[case(b"Content-Length: 67108865\r\n\r\n".to_vec(), "body_limit")]
+#[case(vec![b'x'; 8193], "line_limit")]
+#[case([vec![b'x'; 8190], b"\n".to_vec()].concat().repeat(5), "header_limit")]
+fn invalid_peer_headers_retain_category(#[case] wire: Vec<u8>, #[case] category: &str) {
+    let error = super::read_lsp_message(&mut wire.as_slice()).expect_err("peer must be refused");
+    assert!(matches!(
+        error,
+        RustAnalyzerAdapterError::InvalidOutput { .. }
+    ));
+    assert!(error.to_string().contains(category), "{error}");
+    assert!(error.to_string().len() < 180, "bounded refusal diagnostic");
+}

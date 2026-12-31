@@ -6,7 +6,7 @@ use std::io::{self, BufRead, Write};
 use crate::{EofPolicy, RecordError, admitted_size, read_record};
 
 mod limits;
-use limits::{BODY, HEADERS, line_budget, parse_length};
+use limits::{BODY, HEADERS, LINE, line_budget, parse_length};
 
 /// Failure to receive one LSP frame.
 #[derive(Debug, thiserror::Error)]
@@ -60,7 +60,33 @@ pub fn write_frame(writer: &mut impl Write, body: &[u8]) -> io::Result<()> {
 /// # Ok::<(), weaver_framing::lsp::FrameError>(())
 /// ```
 pub fn read_frame(reader: &mut impl BufRead) -> Result<Vec<u8>, FrameError> {
-    let length = read_length(reader)?;
+    read_frame_with_diagnostics(reader, |_, _| {})
+}
+
+/// Read one frame and report a static refusal category and configured byte limit.
+///
+/// The callback runs once on admission failure, before body allocation or I/O.
+/// Adapters own logging and error presentation. No untrusted header is exposed.
+///
+/// # Errors
+///
+/// Returns the same errors as [`read_frame`].
+///
+/// ```
+/// let mut input = &b"\r\n"[..];
+/// let mut category = None;
+/// assert!(
+///     weaver_framing::lsp::read_frame_with_diagnostics(&mut input, |name, _| category =
+///         Some(name))
+///     .is_err()
+/// );
+/// assert_eq!(category, Some("missing_length"));
+/// ```
+pub fn read_frame_with_diagnostics(
+    reader: &mut impl BufRead,
+    mut refused: impl FnMut(&'static str, usize),
+) -> Result<Vec<u8>, FrameError> {
+    let length = read_length(reader, &mut refused)?;
     let mut body = vec![0; length];
     reader.read_exact(&mut body)?;
     Ok(body)
@@ -80,21 +106,52 @@ fn read_header_line(reader: &mut impl BufRead, budget: usize) -> Result<Vec<u8>,
 }
 
 /// Charge the separator and every ignored field against the same budget.
-fn read_length(reader: &mut impl BufRead) -> Result<usize, FrameError> {
+fn read_length(
+    reader: &mut impl BufRead,
+    refused: &mut impl FnMut(&'static str, usize),
+) -> Result<usize, FrameError> {
     let mut length = None;
     let mut used = 0;
     loop {
-        let budget = line_budget(used).ok_or(FrameError::InvalidHeader)?;
-        let bytes = read_header_line(reader, budget)?;
+        let budget = line_budget(used).ok_or_else(|| {
+            refused("header_limit", HEADERS);
+            FrameError::InvalidHeader
+        })?;
+        let bytes = read_header_line(reader, budget).inspect_err(|error| {
+            if matches!(error, FrameError::InvalidHeader) {
+                refused(
+                    if budget == LINE {
+                        "line_limit"
+                    } else {
+                        "header_limit"
+                    },
+                    if budget == LINE { LINE } else { HEADERS },
+                );
+            }
+        })?;
         used = admitted_size(used, bytes.len(), HEADERS).ok_or(FrameError::InvalidHeader)?;
         let line = std::str::from_utf8(&bytes)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?
             .trim();
         if line.is_empty() {
-            return length.ok_or(FrameError::MissingLength);
+            return length.ok_or_else(|| {
+                refused("missing_length", HEADERS);
+                FrameError::MissingLength
+            });
         }
         if let Some(value) = line.strip_prefix("Content-Length: ") {
-            length = Some(parse_length(value.as_bytes()).ok_or(FrameError::InvalidHeader)?);
+            length = Some(parse_length(value.as_bytes()).ok_or_else(|| {
+                let numeric = !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit());
+                refused(
+                    if numeric {
+                        "body_limit"
+                    } else {
+                        "malformed_length"
+                    },
+                    BODY,
+                );
+                FrameError::InvalidHeader
+            })?);
         }
     }
 }

@@ -188,6 +188,12 @@ would require JSON decoding at the byte transport boundary. Extracting the
 common envelope instead preserves byte transparency and uses the existing
 bounded LF reader without adding a dependency.
 
+The shared reader also exposes `read_frame_with_diagnostics` for adapter-owned
+refusal reporting. It uses the same parser as `read_frame` and passes only a
+static category and configured byte limit. The host logs those fields; the
+rust-analyzer adapter preserves them in its output error. No header values or
+payloads enter diagnostics.
+
 The reader charges every line ending and the blank separator to both the 8 KiB
 line limit and the 32 KiB header budget. These leave room for extension fields
 while bounding repeated small headers. It trims outer whitespace, accepts LF
