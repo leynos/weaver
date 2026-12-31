@@ -76,17 +76,18 @@ impl Invocation<'_> {
         receive: &mpsc::Receiver<Completion>,
         progress: &mut Progress,
     ) -> Completion {
-        let result = receive
-            .recv_timeout(self.remaining()?)
-            .map_err(|error| match error {
-                RecvTimeoutError::Timeout => self.timeout(),
-                RecvTimeoutError::Disconnected => {
-                    self.io(io::Error::other("plugin worker disconnected"))
-                }
-            })?;
-        *progress = progress.observe(self.remaining().is_err(), result.is_err());
+        let result =
+            receive
+                .recv_timeout(self.remaining("exchange")?)
+                .map_err(|error| match error {
+                    RecvTimeoutError::Timeout => self.timeout("exchange"),
+                    RecvTimeoutError::Disconnected => {
+                        self.io(io::Error::other("plugin worker disconnected"))
+                    }
+                })?;
+        *progress = progress.observe(self.remaining("exchange").is_err(), result.is_err());
         if *progress == Progress::Expired {
-            return Err(self.timeout());
+            return Err(self.timeout("exchange"));
         }
         result
     }

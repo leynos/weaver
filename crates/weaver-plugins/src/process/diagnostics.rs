@@ -14,7 +14,9 @@ fn prefix(mut source: impl Read) -> io::Result<Vec<u8>> {
         .by_ref()
         .take(RETAINED as u64)
         .read_to_end(&mut bytes)?;
-    io::copy(&mut source, &mut io::sink())?;
+    if io::copy(&mut source, &mut io::sink())? > 0 {
+        record_truncation();
+    }
     Ok(bytes)
 }
 
@@ -24,11 +26,21 @@ fn preview(bytes: &[u8]) -> String {
     for scalar in String::from_utf8_lossy(bytes).chars() {
         let escape = scalar.escape_debug();
         if output.len() + escape.clone().map(char::len_utf8).sum::<usize>() > EMITTED {
+            record_truncation();
             break;
         }
         output.extend(escape);
     }
     output
+}
+
+/// Count truncation without retaining payloads or variable labels.
+fn record_truncation() {
+    metrics::describe_counter!(
+        "weaver_plugin_diagnostic_truncations_total",
+        "Plugin diagnostic truncations at retention or preview boundaries"
+    );
+    metrics::counter!("weaver_plugin_diagnostic_truncations_total").increment(1);
 }
 
 /// Render only after draining, keeping log backpressure off the pipe.
@@ -53,6 +65,8 @@ mod tests {
             let mut input = bytes.as_slice();
             let kept = prefix(&mut input)?;
             prop_assert!(input.is_empty());
+            prop_assert_eq!(kept.len(), bytes.len().min(4096));
+            prop_assert!(preview(&kept).len() <= 1024);
             prop_assert_eq!(&kept, &bytes.iter().take(RETAINED).copied().collect::<Vec<_>>());
             let mut expected = String::new();
             for c in String::from_utf8_lossy(&kept).chars() {

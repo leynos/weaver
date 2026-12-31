@@ -3614,6 +3614,7 @@ name = "weaver-plugins"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "metrics",
  "mockall 0.15.0",
  "proptest",
  "rstest",

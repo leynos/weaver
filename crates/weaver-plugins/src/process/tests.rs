@@ -193,21 +193,6 @@ fn silence_cannot_restart_the_budget(
 }
 
 #[test]
-fn broken_input_cancels_both_readers() -> anyhow::Result<()> {
-    let result = invoke(
-        "exec 0<&-; exec sleep 30",
-        &vec![0; 1 << 20],
-        Duration::from_secs(5),
-        false,
-    )?;
-    anyhow::ensure!(
-        matches!(result, Err(PluginError::Io { .. })),
-        "expected broken pipe, got {result:?}"
-    );
-    Ok(())
-}
-
-#[test]
 fn early_exit_reports_empty_response() -> anyhow::Result<()> {
     let result = invoke("exit 0", &[], Duration::from_secs(5), false)?;
     anyhow::ensure!(
@@ -217,18 +202,46 @@ fn early_exit_reports_empty_response() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[test]
-fn malformed_output_survives_cleanup_failure() -> anyhow::Result<()> {
-    let result = invoke(
-        "echo invalid; exec sleep 30",
-        &[],
-        Duration::from_secs(5),
-        true,
-    )?;
+#[rstest]
+#[case("exec 0<&-; exec sleep 30", 1 << 20, false, false)]
+#[case("echo invalid; exec sleep 30", 0, true, true)]
+fn pipe_failure_survives_cleanup(
+    #[case] script: &str,
+    #[case] size: usize,
+    #[case] fail_reap: bool,
+    #[case] malformed: bool,
+) -> anyhow::Result<()> {
+    let result = invoke(script, &vec![0; size], Duration::from_secs(5), fail_reap)?;
     anyhow::ensure!(
-        matches!(result, Err(PluginError::DeserializeResponse { .. })),
-        "expected decode error, got {result:?}"
+        matches!(
+            (&result, malformed),
+            (Err(PluginError::DeserializeResponse { .. }), true)
+                | (Err(PluginError::Io { .. }), false)
+        ),
+        "primary pipe failure must survive cleanup, got {result:?}"
     );
+    Ok(())
+}
+
+#[test]
+fn timeout_retains_failed_reap() -> anyhow::Result<()> {
+    let result = invoke("exec sleep 30", &[], Duration::from_millis(100), true)?;
+    anyhow::ensure!(
+        matches!(result, Err(PluginError::Timeout { message, .. })
+        if message.contains("failed to wait") && message.contains("cleanup failed")),
+        "timeout must retain the failed reap diagnostic"
+    );
+    Ok(())
+}
+
+#[test]
+fn large_stdout_progresses_before_stdin() -> anyhow::Result<()> {
+    let script = r#"printf '{"success":false,"output":{"kind":"empty"},"padding":"'
+        head -c 131072 /dev/zero | tr '\000' 'x'
+        printf '"}\n'
+        cat >/dev/null"#;
+    let response = invoke(script, &vec![0; 1 << 20], Duration::from_secs(10), false)??;
+    anyhow::ensure!(!response.is_success(), "fixture reports failure");
     Ok(())
 }
 

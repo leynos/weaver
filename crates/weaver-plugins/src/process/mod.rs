@@ -81,6 +81,7 @@ fn build_profile(manifest: &PluginManifest) -> SandboxProfile {
 }
 
 /// Spawns the plugin process, writes the request, reads the response.
+#[tracing::instrument(skip_all, fields(plugin = manifest.name()))]
 fn execute_in_sandbox(
     manifest: &PluginManifest,
     request: &PluginRequest,
@@ -141,19 +142,23 @@ impl Invocation<'_> {
     }
 
     /// Keep termination details separate until cleanup completes.
-    fn timeout(&self) -> PluginError {
+    fn timeout(&self, phase: &str) -> PluginError {
+        warn!(target: PLUGIN_TARGET, plugin = self.name, phase, timeout_secs = self.timeout.as_secs(), elapsed_ms = self.start.elapsed().as_millis(), "plugin deadline expired");
         PluginError::Timeout {
             name: self.name.to_owned(),
             timeout_secs: self.timeout.as_secs(),
-            message: String::new(),
+            message: format!(
+                "phase {phase}, elapsed {} ms",
+                self.start.elapsed().as_millis()
+            ),
         }
     }
 
     /// Every blocking receive and sleep uses the same absolute budget.
-    fn remaining(&self) -> Result<Duration, PluginError> {
+    fn remaining(&self, phase: &str) -> Result<Duration, PluginError> {
         let left = self.timeout.saturating_sub(self.start.elapsed());
         if left.is_zero() {
-            Err(self.timeout())
+            Err(self.timeout(phase))
         } else {
             Ok(left)
         }
@@ -168,7 +173,7 @@ impl Invocation<'_> {
     ) -> Result<PluginResponse, PluginError> {
         std::thread::scope(|scope| {
             let result = self
-                .remaining()
+                .remaining("exchange")
                 .and_then(|_| self.exchange(scope, pipes, request))
                 .and_then(|response| self.wait(child).map(|status| (response, status)));
             let (response, status) = result.map_err(|mut error| {
@@ -182,17 +187,29 @@ impl Invocation<'_> {
 
     /// Annotate timeouts and keep other errors intact.
     fn record_cleanup(&self, error: &mut PluginError, outcome: String) {
-        if let PluginError::Timeout { message, .. } = error {
-            *message = outcome;
-        } else {
-            warn!(target: PLUGIN_TARGET, plugin = self.name, %outcome, "plugin cleanup");
+        metrics::describe_counter!(
+            "weaver_plugin_cleanup_failures_total",
+            "Plugin cleanup failures"
+        );
+        if outcome.starts_with("failed") {
+            metrics::counter!("weaver_plugin_cleanup_failures_total").increment(1);
         }
+        if let PluginError::Timeout { message, .. } = error {
+            metrics::describe_counter!(
+                "weaver_plugin_timeouts_total",
+                "Plugin invocations exceeding their deadline"
+            );
+            metrics::counter!("weaver_plugin_timeouts_total").increment(1);
+            message.push_str("; ");
+            message.push_str(&outcome);
+        }
+        warn!(target: PLUGIN_TARGET, plugin = self.name, %outcome, "plugin cleanup");
     }
 
     /// Poll only after pipe completion so a reaped PID is never killed on a pipe error.
     fn wait(&self, child: &mut impl ChildControl) -> Result<ExitStatus, PluginError> {
         loop {
-            let left = self.remaining()?;
+            let left = self.remaining("exit")?;
             if let Some(status) = child.poll().map_err(|e| self.io(e))? {
                 return Ok(status);
             }
@@ -270,3 +287,6 @@ fn describe_failed_kill(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod diagnostics_trace_tests;

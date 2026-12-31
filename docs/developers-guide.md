@@ -2343,16 +2343,7 @@ stream with the unchanged `OutputAssertion` comparison kind before
 `assert_output` reads the selected stream. Do not promote these types to shared
 test support unless a second CLI BDD module needs this exact contract.
 
-## 22 Test infrastructure for rename-symbol coverage
-
-The broker and both rename plugins share `weaver_plugins::protocol::codec`.
-Only this module frames plugin JSONL, using `weaver-framing` for admission
-before appending or publishing a record. The 8 MiB request budget allows a 1
-MiB source even with six-byte JSON control escapes plus metadata. A
-search/replace patch carries both old and new content, so the 24 MiB response
-budget allows two request-sized sections plus another for growth and markers.
-Larger expansions can still fail. These limits apply to encoded records,
-independently of stderr retention and language server framing.
+### Plugin execution ownership
 
 The plugin process adapter owns the sandbox child from launch until reap. Only
 `SandboxExecutor` starts this lifecycle. The private child-control seam allows
@@ -2364,6 +2355,39 @@ peer descriptors. Birdcage exposes no independently cancellable pipe. A failed
 kill with a surviving child or inherited open descriptors can delay the scoped
 joins. Cleanup diagnostics never replace a primary pipe error. Keep the JSONL
 decoder in the protocol module and stderr preview policy here.
+
+The process module owns `SandboxExecutor` and `Invocation`. Its `pipes`
+submodule starts three concurrent workers, `progress` absorbs terminal states,
+and `diagnostics` drains stderr while retaining and escaping a bounded prefix.
+The `tests` module exercises real pipes and failed cleanup. The single-threaded
+public executor integration target exercises Birdcage directly. Deadline events
+report the `exchange` or `exit` phase, the configured budget and elapsed time.
+The exchange phase covers all three concurrent pipes. The returned timeout
+message includes its phase and elapsed time. Counters
+`weaver_plugin_timeouts_total`, `weaver_plugin_cleanup_failures_total` and
+`weaver_plugin_diagnostic_truncations_total` record failures and truncation without
+payloads or variable labels. Applications install metric exporters.
+
+The `proptest` development dependency checks terminal progress and bounded
+stderr retention against independent sequences. Run the standalone models with
+`kani crates/weaver-plugins/verification/progress.rs` and
+`verus --crate-type lib crates/weaver-plugins/verification/preview.rs`, using the
+repository's provisioned verifier versions. The former assumes three worker
+reports and checks five events with unwind six. The latter trusts lossy decoding,
+scalar escaping and encoding, with mathematical sequence lengths. Neither proves
+OS progress or descriptor closure. See
+[formal verification methods](formal-verification-methods-in-weaver.md).
+
+## 22 Test infrastructure for rename-symbol coverage
+
+The broker and both rename plugins share `weaver_plugins::protocol::codec`.
+Only this module frames plugin JSONL, using `weaver-framing` for admission
+before appending or publishing a record. The 8 MiB request budget allows a 1
+MiB source even with six-byte JSON control escapes plus metadata. A
+search/replace patch carries both old and new content, so the 24 MiB response
+budget allows two request-sized sections plus another for growth and markers.
+Larger expansions can still fail. These limits apply to encoded records,
+independently of stderr retention and language server framing.
 
 ### 22.1 `test-support` feature (`weaver-plugins`)
 
@@ -3433,3 +3457,13 @@ parsed JSON value re-serialized as text. YAML formatting and comments are not
 preserved, but unknown shapes survive normalization. A recognized key with a
 malformed body produces `E_SEMPAI_SCHEMA_INVALID`, blamed on the fallback span
 because the clause value carries no span of its own.
+
+### Public plugin process test runner
+
+The `weaver-plugins` test target `sandbox_execution` imports the existing
+`weaver-sandbox/tests/sandbox_process/runner.rs` through a test-only `#[path]`.
+Its local `cases` module supplies the runner's callback list and scenario
+environment. This reuse is limited to process integration tests that require
+fresh single-threaded workers. The runner implements libtest listing, exact
+selection and filters for Nextest and starts every worker at `/` before
+Birdcage activation. Production crates retain their own lifecycle ownership.
