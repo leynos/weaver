@@ -343,3 +343,22 @@ fn accepted_path_emits_debug_decisions_and_validation_span() {
         "validation span should be created"
     );
 }
+
+#[test]
+fn separate_rejections_each_log_their_first_increment() {
+    for _ in 0..2 {
+        let failure = parse_failure_trace(&args(&["--provider", "rope"]));
+        let mut increments = failure
+            .trace
+            .events
+            .iter()
+            .filter(|event| event.fields.contains_key("counter"));
+        let increment = increments.next().expect("expected an increment event");
+        assert_eq!(increment.level, Level::DEBUG, "counter event level");
+        assert_event_fields(
+            increment,
+            &[("counter", "missing_required_flags"), ("count", "1")],
+        );
+        assert!(increments.next().is_none(), "one increment per rejection");
+    }
+}

@@ -1381,9 +1381,9 @@ logs the unchanged `DispatchError` text, which may still include the offending
 tokens.
 
 The command error text, exit status, and JSONL response envelope are unchanged.
-The failure counters are process-local and are not exported as metrics. Debug
-logs do include a counter-increment event with the current count and an
-`act refactor metrics snapshot` when a request enters the handler.
+Failure counters belong to each request. Debug logs record each increment with
+its counter name and request-local count. The daemon no longer logs a
+process-wide snapshot at request entry. It does not export these counters.
 
 ### Parameter semantics and valid values
 
