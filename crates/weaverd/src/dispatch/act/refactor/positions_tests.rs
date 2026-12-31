@@ -319,3 +319,65 @@ mod property_tests {
         }
     }
 }
+
+mod scalar_positions {
+    //! Build the independent boundary map while constructing the source.
+
+    use proptest::{collection::vec, prelude::*};
+    use weaver_cards::{CardExtractionInput, DetailLevel, TreeSitterCardExtractor};
+
+    use super::{invalid_arguments_message, line_col_to_byte_offset};
+
+    proptest! {
+        #[test]
+        fn both_adapters_select_the_same_function(prefix in "[x🦀é\t\u{301}]{0,20}") {
+            let leading = format!("\r\n/*{prefix}*/ ");
+            let source = format!("{leading}fn selected() {{}}");
+            let column = u32::try_from(prefix.chars().count()).expect("bounded prefix") + 6;
+            let offset = line_col_to_byte_offset(&source, 2, column, None)
+                .map_err(|error| TestCaseError::fail(error.to_string()))?;
+            prop_assert_eq!(offset, leading.len());
+            let card = TreeSitterCardExtractor::new().extract(CardExtractionInput {
+                path: concat!(env!("CARGO_MANIFEST_DIR"), "/lib.rs").as_ref(),
+                source: &source,
+                line: 2,
+                column,
+                detail: DetailLevel::Minimal,
+            }).map_err(|error| TestCaseError::fail(error.to_string()))?;
+            prop_assert_eq!(card.symbol.symbol_ref.name, "selected");
+        }
+
+        #[test]
+        fn scalar_positions_round_trip(
+            lines in vec((vec(prop::sample::select(vec!['x', '🦀', '\u{301}', '\t', 'é']), 0..10), any::<bool>()), 0..6),
+        ) {
+            let mut source = String::new();
+            let mut boundaries = std::collections::BTreeMap::new();
+            let mut row = 1u32;
+            for (text, crlf) in lines {
+                let mut column = 1u32;
+                boundaries.insert(source.len(), (row, column));
+                for scalar in text {
+                    source.push(scalar);
+                    column += 1;
+                    boundaries.insert(source.len(), (row, column));
+                }
+                source.push_str(if crlf { "\r\n" } else { "\n" });
+                row += 1;
+            }
+            for (&byte, &(line, column)) in &boundaries {
+                let actual = line_col_to_byte_offset(&source, line, column, None)
+                    .map_err(|error| TestCaseError::fail(error.to_string()))?;
+                prop_assert_eq!(actual, byte);
+                prop_assert!(source.is_char_boundary(actual));
+                prop_assert_eq!(boundaries.get(&actual).copied(), Some((line, column)));
+            }
+            for (line, column) in [(0, 1), (1, 0), (row, 1), (1, u32::MAX), (u32::MAX, 1)] {
+                let error = line_col_to_byte_offset(&source, line, column, Some("a.rs".as_ref()))
+                    .expect_err("invalid position must fail");
+                let message = invalid_arguments_message(error).map_err(TestCaseError::fail)?;
+                prop_assert_eq!(message, format!("position {line}:{column} is out of range for the target file 'a.rs'"));
+            }
+        }
+    }
+}

@@ -58,43 +58,10 @@ pub(super) fn line_col_to_byte_offset(
         tracing::Span::current()
             .record("file_path", tracing::field::display(target_path.display()));
     }
-    let Some((line_start, target_line)) = line_entry(content, line) else {
-        return Err(position_out_of_range(line, column, file_path));
-    };
-    let visible_line = trim_line_ending(target_line);
-    if column as usize > visible_line.chars().count().saturating_add(1) {
-        return Err(position_out_of_range(line, column, file_path));
-    }
-
-    let column_offset = visible_line
-        .char_indices()
-        .nth((column - 1) as usize)
-        .map_or(visible_line.len(), |(offset, _)| offset);
-    let offset = line_start.saturating_add(column_offset);
+    let offset = weaver_syntax::scalar_position_offset(content, line, column)
+        .map_err(|_| position_out_of_range(line, column, file_path))?;
     tracing::debug!("resolved position {line}:{column} to byte offset {offset}");
     Ok(offset)
-}
-
-/// Returns the byte offset and text of the requested one-indexed line.
-///
-/// Yields `None` when `source` has fewer lines than `target_line`.
-fn line_entry(source: &str, target_line: u32) -> Option<(usize, &str)> {
-    let mut start = 0usize;
-    for (index, line) in source.split_inclusive('\n').enumerate() {
-        if index + 1 == target_line as usize {
-            return Some((start, line));
-        }
-        start = start.saturating_add(line.len());
-    }
-    None
-}
-
-/// Removes a trailing `\n` or `\r\n` from a line slice without reallocating.
-fn trim_line_ending(line: &str) -> &str {
-    let without_newline = line.strip_suffix('\n').unwrap_or(line);
-    without_newline
-        .strip_suffix('\r')
-        .unwrap_or(without_newline)
 }
 
 /// Builds the invalid-arguments error for a position outside the target file.
