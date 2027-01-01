@@ -12,5 +12,6 @@
 # silently permits a runner family nobody reviewed.
 self-hosted-runner:
   labels:
+    - ubicloud-*
     - ubicloud-standard-2
     - ubicloud-standard-4
