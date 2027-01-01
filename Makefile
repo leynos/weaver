@@ -1,4 +1,4 @@
-.PHONY: help all clean test test-workflow-contracts build release lint fmt \
+.PHONY: help all clean test test-workflow-contracts build release lint fmt yamllint actionlint \
 	check-fmt markdownlint nixie typecheck install spelling
 
 TARGET ?= weaver
@@ -64,6 +64,10 @@ WHITAKER ?= whitaker
 # that reports only `Git operation failed` for a Git source missing from the
 # cache is not retried online: warm the cache once with `uv tool run`.
 UV_GATE ?= python3 scripts/uv_gate.py
+UV ?= uv
+# The helper finds uv on PATH, so a caller's UV=/path/to/uv is honoured by putting
+# that uv's directory first on PATH for every recipe.
+export PATH := $(if $(findstring /,$(UV)),$(patsubst %/,%,$(dir $(UV))):)$(PATH)
 
 # The CV-005 CodeScene contracts live in shared-actions and run from a full
 # commit, so a fix is a pin bump. `.github/cv005.toml` holds this repository's
@@ -101,7 +105,7 @@ test-workflow-contracts: ## Validate workflow caller and runner-placement contra
 target/%/$(TARGET): ## Build binary in debug or release mode
 	$(if $(filter release,$*),$(RELEASE_RUSTFLAGS),$(DEBUG_RUSTFLAGS)) $(CARGO) build $(BUILD_JOBS) $(if $(filter release,$*),--release) --bin $(TARGET)
 
-lint: ## Run Clippy with warnings denied
+lint: yamllint actionlint ## Run Clippy with warnings denied
 	RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(RUST_FLAGS) $(STANDARD_RUSTFLAGS)" RUSTDOCFLAGS="$(RUSTDOC_FLAGS)" $(CARGO) doc --no-deps --workspace
 	RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(RUST_FLAGS) $(STANDARD_RUSTFLAGS)" $(CARGO) clippy $(CLIPPY_FLAGS)
 	PATH="$(USER_BIN_PATH):$(PATH)" RUSTFLAGS="-D warnings" $(WHITAKER) --all -- $(CARGO_FLAGS)
@@ -164,3 +168,15 @@ help: ## Show available targets
 install: ## Install weaver and weaverd binaries
 	$(CARGO) install --locked --path crates/weaver-cli
 	$(CARGO) install --locked --path crates/weaverd
+
+YAMLLINT ?= yamllint
+ACTIONLINT ?= actionlint
+
+# yamllint reads `.yamllint.yml`, which extends `.yamllint-estate.yml`, and
+# resolves that path against the working directory, so it runs from the root.
+yamllint: ## Lint every tracked YAML file strictly
+	git ls-files --cached -- '*.yml' '*.yaml' >/dev/null
+	git ls-files -z '*.yml' '*.yaml' | xargs -0 -r $(YAMLLINT) --strict --
+
+actionlint: ## Lint the GitHub Actions workflows, including their shell scripts
+	$(ACTIONLINT)

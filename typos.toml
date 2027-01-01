@@ -47,6 +47,7 @@ extend-ignore-re = [
     "How to organise your Rust tests",
     "\\b(?:background|theme)_color\\b",
     "\\b(?:carousel|dropdown|footer|indicator|items|navbar|toast)-center\\b",
+    "\\b(NO|FORCE)_COLOR\\b",
     "\\bAppFactory<Ser\\b",
     "\\bGitHub\\s+Flavored\\s+Markdown\\b",
     "\\bHashiCorp\\b",

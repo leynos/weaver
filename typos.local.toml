@@ -15,6 +15,9 @@ accepted = []
 # broadly. Inline code spans were masked by the previous dictionary snapshot;
 # kept until the shared dictionary rules on it.
 ignore = [
+  # The vendored uv_gate.py names uv's colour variables; the file is
+  # byte-for-byte canonical, so exempt those two names.
+  '\b(NO|FORCE)_COLOR\b',
   "`[^`\\n]+`",
   "\\brust-analyzer\\b",
   "\\bRust\\s+Analyzer\\b",
