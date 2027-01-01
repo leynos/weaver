@@ -3549,3 +3549,10 @@ The harness requires a Unix host. `weaver-cli` uses `terminal_size` for stream
 sizes and, on Unix, `rustix` and `signal-hook` for terminal and pager
 behaviour; the `weaver-e2e` dev-dependencies enable `rustix`'s `pty`,
 `termios`, and `process` features under `cfg(unix)`.
+
+## YAML and workflow linting
+
+`make lint` runs `make yamllint`, which lints every tracked YAML file strictly,
+and `make actionlint`. `.yamllint.yml` extends the estate base in
+`.yamllint-estate.yml`. CI installs both tools with the shared
+`install-yaml-lint` action.

@@ -67,7 +67,7 @@ jobs:
       repo_name: ${{ steps.repo_name.outputs.value }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        # v7.0.0
+      # v7.0.0
       - id: repo_name
         name: Determine repository name
         run: echo "value=${GITHUB_REPOSITORY#*/}" >>"$GITHUB_OUTPUT"
@@ -185,7 +185,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        # v7.0.0
+      # v7.0.0
       - name: Ensure release exists (draft)
         shell: bash
         run: |

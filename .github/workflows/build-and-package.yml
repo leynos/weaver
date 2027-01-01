@@ -54,7 +54,7 @@ jobs:
       MAC_IDENTIFIER: "net.df12.weaver"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        # v7.0.0
+      # v7.0.0
 
       - name: Install uv
         if: inputs.platform != 'linux'

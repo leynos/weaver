@@ -1,4 +1,4 @@
-.PHONY: help all clean test test-workflow-contracts build release lint fmt \
+.PHONY: help all clean test test-workflow-contracts build release lint fmt yamllint actionlint \
 	check-fmt markdownlint nixie typecheck install spelling
 
 TARGET ?= weaver
@@ -101,7 +101,7 @@ test-workflow-contracts: ## Validate workflow caller and runner-placement contra
 target/%/$(TARGET): ## Build binary in debug or release mode
 	$(if $(filter release,$*),$(RELEASE_RUSTFLAGS),$(DEBUG_RUSTFLAGS)) $(CARGO) build $(BUILD_JOBS) $(if $(filter release,$*),--release) --bin $(TARGET)
 
-lint: ## Run Clippy with warnings denied
+lint: yamllint actionlint ## Run Clippy with warnings denied
 	RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(RUST_FLAGS) $(STANDARD_RUSTFLAGS)" RUSTDOCFLAGS="$(RUSTDOC_FLAGS)" $(CARGO) doc --no-deps --workspace
 	RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(RUST_FLAGS) $(STANDARD_RUSTFLAGS)" $(CARGO) clippy $(CLIPPY_FLAGS)
 	PATH="$(USER_BIN_PATH):$(PATH)" RUSTFLAGS="-D warnings" $(WHITAKER) --all -- $(CARGO_FLAGS)
@@ -164,3 +164,15 @@ help: ## Show available targets
 install: ## Install weaver and weaverd binaries
 	$(CARGO) install --locked --path crates/weaver-cli
 	$(CARGO) install --locked --path crates/weaverd
+
+YAMLLINT ?= yamllint
+ACTIONLINT ?= actionlint
+
+# yamllint reads `.yamllint.yml`, which extends `.yamllint-estate.yml`, and
+# resolves that path against the working directory, so it runs from the root.
+yamllint: ## Lint every tracked YAML file strictly
+	git ls-files --cached -- '*.yml' '*.yaml' >/dev/null
+	git ls-files -z '*.yml' '*.yaml' | xargs -0 -r $(YAMLLINT) --strict --
+
+actionlint: ## Lint the GitHub Actions workflows, including their shell scripts
+	$(ACTIONLINT)

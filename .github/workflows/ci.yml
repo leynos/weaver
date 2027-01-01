@@ -130,6 +130,8 @@ jobs:
         uses: leynos/shared-actions/.github/actions/install-whitaker@1b303411d7a667fb0e0054bdc97cb19a9ccc15da # shared-actions 56b5ee0b (whitaker-installer 0.2.12)
         with:
           cranelift: true
+      - name: Install the YAML lint tools
+        uses: leynos/shared-actions/.github/actions/install-yaml-lint@1b303411d7a667fb0e0054bdc97cb19a9ccc15da
       - name: Lint
         run: make lint
       - name: Workflow contract tests
@@ -155,12 +157,12 @@ jobs:
           # published as an artefact. The input exists from shared-actions
           # a5765019, which is why this action is pinned there.
           publish-artefact: 'false'
-      # No CodeScene step belongs in this workflow. The CodeScene
-      # command-line tool is installed from a URL at job time and is not
-      # pinned to a service contract: it calls CodeScene's API, and a change
-      # in what that returns fails this lane for a reason no change here
-      # caused. The upload
-      # happens once, on push to main, in coverage-main.yml; the
-      # changed-line gate a reviewer sees is CodeScene's own check against
-      # that upload and needs nothing from here.
-      # Asserted by `make test-workflow-contracts`.
+          # No CodeScene step belongs in this workflow. The CodeScene
+          # command-line tool is installed from a URL at job time and is not
+          # pinned to a service contract: it calls CodeScene's API, and a change
+          # in what that returns fails this lane for a reason no change here
+          # caused. The upload
+          # happens once, on push to main, in coverage-main.yml; the
+          # changed-line gate a reviewer sees is CodeScene's own check against
+          # that upload and needs nothing from here.
+          # Asserted by `make test-workflow-contracts`.

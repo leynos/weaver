@@ -56,10 +56,10 @@ jobs:
       BUILD_PROFILE: debug
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      # Ubicloud's cache proxy, published before sccache is configured. See
-      # the note in ci.yml. This lane carries no fork arm, so it is always on
-      # Ubicloud, but the guard stays: it is what keeps the step correct if
-      # the lane ever gains one.
+        # Ubicloud's cache proxy, published before sccache is configured. See
+        # the note in ci.yml. This lane carries no fork arm, so it is always on
+        # Ubicloud, but the guard stays: it is what keeps the step correct if
+        # the lane ever gains one.
         with:
           persist-credentials: false
       - name: Export Ubicloud cache credentials
