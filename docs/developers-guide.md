@@ -539,7 +539,7 @@ earlier placement of those lanes on Ubicloud.
 | `ci.yml`                | `build-test`        | pull request, dispatch | `ubicloud-standard-4`                                     | 75 min   |
 | `coverage-main.yml`     | `coverage-upload`   | push, dispatch         | `ubuntu-latest`                                           | 75 min   |
 | `coverage-main.yml`     | `coverage-baseline` | push, dispatch         | `ubicloud-standard-2`                                     | 15 min   |
-| `coverage-main.yml`     | `coverage-warmup`   | push, dispatch         | `ubicloud-standard-2`                                     | 50 min   |
+| `coverage-main.yml`     | `coverage-warmup`   | push, dispatch         | `ubicloud-standard-2`                                     | 70 min   |
 | `release.yml`           | `metadata`          | tag push, dry run      | tag push: `ubicloud-standard-2`; dry run: `ubuntu-latest` | 10 min   |
 | `release.yml`           | `release`           | tag push               | `ubicloud-standard-2`                                     | 15 min   |
 | `release.yml`           | `build-linux`       | tag push, dry run      | tag push: `ubicloud-standard-2`; dry run: `ubuntu-latest` | callee's |
@@ -599,7 +599,8 @@ cost is compiling and running the suite and Ubicloud minutes are the scarce
 ones. `coverage-baseline` saves the ratchet baseline on Ubicloud, where
 `ci.yml`'s ratchet reads it: the hosted job sets `publish-baseline: never` and
 hands the figure over as an artefact. `coverage-warmup` compiles the
-instrumented tests build-only on `ubicloud-standard-2`, so main's Ubicloud
+instrumented tests build-only on `ubicloud-standard-2` and then runs
+`make lint-rust`, the compiling half of `make lint`, so main's Ubicloud
 compiler cache stays warm for pull requests. The paragraphs below describe the
 trybuild margin, which held on the smaller shape and holds a fortiori on the
 hosted four vCPU.

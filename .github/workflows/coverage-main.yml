@@ -143,15 +143,17 @@ jobs:
 
   coverage-warmup:
     # Build-only: compiles the same instrumented test binaries as the
-    # pull-request lane so their compiler-cache entries sit in main's
-    # Ubicloud scope, which a pull request reads only if a main job on
-    # Ubicloud writes it. It runs no test and uploads nothing.
+    # pull-request lane, then runs its `make lint-rust`, so their
+    # compiler-cache entries sit in main's Ubicloud scope, which a pull
+    # request reads only if a main job on Ubicloud writes it. It runs no test
+    # and uploads nothing.
     runs-on: ${{ vars.UBICLOUD_RUNNERS == 'off' && 'ubuntu-latest' || 'ubicloud-standard-2' }}
     # Build-only compiles with no test run, and the longest sampled step took
-    # 106 s. Its explicit 1,800 s watchdog lets a cold build finish; this
-    # ceiling covers that window, a 60 s outside-work allowance, and the
+    # 106 s. Its explicit 1,800 s watchdog lets a cold build finish; the lint
+    # warm-up took up to 659 s cold on a larger runner, allowed 1,200 s here.
+    # This ceiling covers both, a 60 s outside-work allowance, and the
     # fifteen-minute safety margin.
-    timeout-minutes: 50
+    timeout-minutes: 70
     permissions:
       contents: read
     env:
@@ -177,3 +179,11 @@ jobs:
           # build-only step measured 97-106 s, leaving room for a cold compile.
           cargo-wait-timeout: '1800'
           build-only: 'true'
+      # The Lint job's compiling half, by the same make target, so a pull
+      # request's first lint reads these objects from main's compiler cache.
+      - name: Install Whitaker
+        uses: leynos/shared-actions/.github/actions/install-whitaker@66f936f1cafbddc24cb19587aebdc7f4c8dbd555 # shared-actions 66f936f1 (whitaker-installer 0.4.1)
+        with:
+          cranelift: true
+      - name: Warm the lint build
+        run: make lint-rust

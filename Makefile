@@ -105,7 +105,11 @@ test-workflow-contracts: ## Validate workflow caller and runner-placement contra
 target/%/$(TARGET): ## Build binary in debug or release mode
 	$(if $(filter release,$*),$(RELEASE_RUSTFLAGS),$(DEBUG_RUSTFLAGS)) $(CARGO) build $(BUILD_JOBS) $(if $(filter release,$*),--release) --bin $(TARGET)
 
-lint: yamllint actionlint ## Run Clippy with warnings denied
+lint: yamllint actionlint lint-rust ## Run Clippy with warnings denied
+
+# The part of `lint` that compiles. `coverage-warmup` runs it on `main`, so the
+# compiler cache holds what a pull request's first `lint` needs.
+lint-rust: ## Build the docs and run Clippy and Whitaker
 	RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(RUST_FLAGS) $(STANDARD_RUSTFLAGS)" RUSTDOCFLAGS="$(RUSTDOC_FLAGS)" $(CARGO) doc --no-deps --workspace
 	RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(RUST_FLAGS) $(STANDARD_RUSTFLAGS)" $(CARGO) clippy $(CLIPPY_FLAGS)
 	PATH="$(USER_BIN_PATH):$(PATH)" RUSTFLAGS="-D warnings" $(WHITAKER) --all -- $(CARGO_FLAGS)
