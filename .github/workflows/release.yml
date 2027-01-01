@@ -56,7 +56,7 @@ jobs:
     # runs hosted: minutes are free on a public repository, and a fork's pull
     # request has a runner to take.
     runs-on: >-
-      ${{ github.event_name == 'push'
+      ${{ github.event_name == 'push' && vars.UBICLOUD_RUNNERS != 'off'
       && 'ubicloud-standard-2' || 'ubuntu-latest' }}
     timeout-minutes: 10
     outputs:
@@ -114,7 +114,7 @@ jobs:
       # legs on ubuntu-latest with the same cross build, so the dry run still
       # rehearses the tag build.
       runner: >-
-        ${{ github.event_name == 'push'
+        ${{ github.event_name == 'push' && vars.UBICLOUD_RUNNERS != 'off'
         && 'ubicloud-standard-2' || 'ubuntu-latest' }}
       target: ${{ matrix.target }}
       version: ${{ needs.metadata.outputs.version }}
@@ -181,7 +181,7 @@ jobs:
     # to size from. Fifteen minutes is generous for creating a draft release
     # and uploading the staged artefacts, and can be re-sized from the first
     # real tag.
-    runs-on: ubicloud-standard-2
+    runs-on: ${{ vars.UBICLOUD_RUNNERS == 'off' && 'ubuntu-latest' || 'ubicloud-standard-2' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
