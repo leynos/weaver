@@ -57,12 +57,12 @@ gets it:
 Cargo applies a single `rustflags` source rather than merging them, and an
 assigned `RUSTFLAGS` replaces every source. So each source repeats the frontend
 flag, and the Makefile restates both flags through `STANDARD_RUSTFLAGS` for the
-targets that assign `RUSTFLAGS` (`test`, the `lint` rustdoc and Clippy commands,
-`typecheck`, and `build`; the Whitaker command in `lint` assigns only
-`-D warnings`), adding them to any `RUSTFLAGS` the recipe inherits (setup-rust
-exports one in CI) rather than replacing it. `make release` assigns the
-inherited `RUSTFLAGS`, which is empty when the caller exports none, and so adds
-neither standard flag (it does not remove one the caller exports); a bare
+targets that assign `RUSTFLAGS` (`test`, the `lint-rust` rustdoc and Clippy
+commands, `typecheck`, and `build`; the Whitaker command in `lint-rust` assigns
+only `-D warnings`), adding them to any `RUSTFLAGS` the recipe inherits
+(setup-rust exports one in CI) rather than replacing it. `make release` assigns
+the inherited `RUSTFLAGS`, which is empty when the caller exports none, and so
+adds neither standard flag (it does not remove one the caller exports); a bare
 `cargo build --release` still reads the configuration and takes both, because
 Cargo does not select `rustflags` by profile, so release artefacts come from
 `make release` or CI, whose coverage and release actions run under their own
@@ -166,7 +166,7 @@ a longer allowance than the default:
   steps, sized above the 35-minute whole-run timeout plus nextest's 10-second
   grace period, a 60-second safety margin, a 600-second cold build and a
   300-second report phase (3,070 seconds required), and 1,800 seconds on the
-  build-only warm-up. The coverage jobs' 50- and 75-minute ceilings sit above
+  build-only warm-up. The coverage jobs' 70- and 75-minute ceilings sit above
   their watchdog windows, the recorded outside work or allowance, and the
   shared-actions fifteen-minute safety margin, so nextest or the watchdog
   reports an overrun before the job is cancelled.
@@ -539,7 +539,7 @@ earlier placement of those lanes on Ubicloud.
 | `ci.yml`                | `build-test`        | pull request, dispatch | `ubicloud-standard-4`                                     | 75 min   |
 | `coverage-main.yml`     | `coverage-upload`   | push, dispatch         | `ubuntu-latest`                                           | 75 min   |
 | `coverage-main.yml`     | `coverage-baseline` | push, dispatch         | `ubicloud-standard-2`                                     | 15 min   |
-| `coverage-main.yml`     | `coverage-warmup`   | push, dispatch         | `ubicloud-standard-2`                                     | 50 min   |
+| `coverage-main.yml`     | `coverage-warmup`   | push, dispatch         | `ubicloud-standard-2`                                     | 70 min   |
 | `release.yml`           | `metadata`          | tag push, dry run      | tag push: `ubicloud-standard-2`; dry run: `ubuntu-latest` | 10 min   |
 | `release.yml`           | `release`           | tag push               | `ubicloud-standard-2`                                     | 15 min   |
 | `release.yml`           | `build-linux`       | tag push, dry run      | tag push: `ubicloud-standard-2`; dry run: `ubuntu-latest` | callee's |
@@ -599,10 +599,11 @@ cost is compiling and running the suite and Ubicloud minutes are the scarce
 ones. `coverage-baseline` saves the ratchet baseline on Ubicloud, where
 `ci.yml`'s ratchet reads it: the hosted job sets `publish-baseline: never` and
 hands the figure over as an artefact. `coverage-warmup` compiles the
-instrumented tests build-only on `ubicloud-standard-2`, so main's Ubicloud
-compiler cache stays warm for pull requests. The paragraphs below describe the
-trybuild margin, which held on the smaller shape and holds a fortiori on the
-hosted four vCPU.
+instrumented tests build-only on `ubicloud-standard-2` and then runs
+`make lint-rust`, the compiling half of `make lint` (`cargo doc`, Clippy and
+Whitaker, which it installs first), so main's Ubicloud compiler cache stays
+warm for pull requests. The paragraphs below describe the trybuild margin,
+which held on the smaller shape and holds a fortiori on the hosted four vCPU.
 
 What the ratchet fails depends on the baseline. With a baseline above the 85%
 floor, a pull request fails only when coverage falls below 85%, and a drop of
