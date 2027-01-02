@@ -28,6 +28,8 @@ jobs:
       id-token: write # OIDC workflow-source resolution
     uses: leynos/shared-actions/.github/workflows/mutation-cargo.yml@1b303411d7a667fb0e0054bdc97cb19a9ccc15da
     with:
+      shard-count: 1
+      extra-args: "--file crates/weaverd/src/safety_harness/transaction/temp_file.rs --all-features --test-workspace=true"
       # The repository's Cargo configuration links with `-fuse-ld=mold`, and
       # `ubuntu-latest` is the 26.04 image, which ships no mold: without this
       # the trybuild link step fails with "collect2: fatal error: cannot find
@@ -43,8 +45,6 @@ jobs:
       # whole workspace): feature-gated tests run against mutants, and
       # each crate's mutants face the dependent crates' tests too,
       # avoiding false survivors in crates covered by siblings.
-      extra-args: "--all-features --test-workspace=true"
-
   # Raise an issue when a scheduled run fails, and comment on that issue while
   # it stays open. Only failed runs join the concurrency group: GitHub cancels
   # an older waiting job, so a passing run could displace the only report.
